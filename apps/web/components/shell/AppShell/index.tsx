@@ -25,7 +25,12 @@ const EMPTY_RECENT: RecentResearch[] = []
 
 export function AppShell({ recentResearch = EMPTY_RECENT, children }: AppShellProps) {
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-window">
+    // `font-ui` 挂在根上——设计稿的字体是「拉丁字母与数字用 Instrument Sans，
+    // 中文回落苹方/思源黑体」（--font-ui 的定义）。挂在根上整块外壳都继承它，
+    // 组件里就不用逐个写 font-ui。
+    //
+    // 不挂的话会继承 body 的 Geist（全局 body 的字体），跟设计稿不符。
+    <div className="flex h-screen w-full overflow-hidden bg-window font-ui">
       <Sidebar recentResearch={recentResearch} />
       <div className="m-panel-inset flex min-w-0 flex-1 flex-col overflow-hidden rounded-panel bg-panel shadow-panel">
         {children}

@@ -291,7 +291,7 @@ body {
      （--color-title / --color-body）——Tailwind 的 text-* namespace 对
      颜色和字号是同一个，按 CSS 属性分流：text-title 生成颜色（因为
      --color-title 存在），字号那组另起名字，见下。 */
-  --font-ui: var(--font-ui);
+  --font-ui: var(--font-stack);
   --text-fs-title: var(--fs-title);
   --text-fs-title--line-height: var(--lh-title);
   --text-fs-h2: var(--fs-h2);
@@ -392,8 +392,11 @@ body {
   --panel-inset: 8px;
   --reading-width: 760px;
 
-  /* Type: 拉丁字母与数字用 Instrument Sans，中文用苹方 */
-  --font-ui: var(--font-instrument), 'PingFang SC', 'Noto Sans SC', sans-serif;
+  /* Type: 拉丁字母与数字用 Instrument Sans，中文用苹方。
+     源变量叫 --font-stack 而不是 --font-ui——@theme inline 里要把
+     `--font-ui` 映射成工具类，源与目标同名会生成 `--font-ui: var(--font-ui)`
+     这种自引用（CSS 里是循环引用，解析结果依赖声明顺序）。 */
+  --font-stack: var(--font-instrument), 'PingFang SC', 'Noto Sans SC', sans-serif;
   --fs-title: 26px; /* 页面标题 26/36/600 */
   --lh-title: 36px;
   --fs-h2: 19px; /* 小标题 19/28/600 */
