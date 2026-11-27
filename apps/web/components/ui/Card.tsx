@@ -2,14 +2,18 @@ import * as React from 'react'
 import { cn } from '@/lib/utils'
 
 /**
- * shadcn Card family. Aligned to Argus 47-token.
+ * shadcn Card family。配色走改版设计 token（globals.css 的设计变量段）。
+ *
+ * 卡片是白底（--bg-surface）+ 发丝描边（--ring）+ 圆角 14px（--radius-card）。
+ * 设计稿里进度卡、悬停卡那种半透明玻璃层用 `bg-glass shadow-glass`，
+ * 不走这个组件。
  */
 const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
     <div
       ref={ref}
       className={cn(
-        'border-outline-variant bg-surface-container-lowest text-on-surface rounded-xl border shadow-xs',
+        'border-hairline bg-surface text-body rounded-card border shadow-xs',
         className,
       )}
       {...props}
@@ -29,7 +33,7 @@ const CardTitle = React.forwardRef<HTMLParagraphElement, React.HTMLAttributes<HT
   ({ className, ...props }, ref) => (
     <h3
       ref={ref}
-      className={cn('font-headline-md text-on-surface font-semibold tracking-tight', className)}
+      className={cn('font-ui text-fs-h2 text-title font-semibold tracking-tight', className)}
       {...props}
     />
   ),
@@ -40,7 +44,7 @@ const CardDescription = React.forwardRef<
   HTMLParagraphElement,
   React.HTMLAttributes<HTMLParagraphElement>
 >(({ className, ...props }, ref) => (
-  <p ref={ref} className={cn('text-secondary text-sm', className)} {...props} />
+  <p ref={ref} className={cn('text-body-secondary text-fs-ui', className)} {...props} />
 ))
 CardDescription.displayName = 'CardDescription'
 
