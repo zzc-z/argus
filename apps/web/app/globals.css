@@ -46,7 +46,10 @@
   --color-on-primary-fixed-variant: #4f00d0;
   --color-primary-fixed: #e8deff;
   --color-surface-dim: #d9dadb;
-  --color-surface: #f8f9fa;
+  /* --color-surface 被删了：它跟 --color-background 同值（#f8f9fa），而且
+     全项目 0 处使用。它跟设计变量的 --bg-surface（卡片/输入框的纯白）
+     撞名——两处都定义时后者覆盖前者，bg-surface 的颜色取决于声明顺序。
+     删掉死的那个，让设计语义占住这个名字。 */
   --color-on-primary-container: #e9e0ff;
   --color-surface-container-high: #e7e8e9;
   --color-on-surface: #191c1d;
