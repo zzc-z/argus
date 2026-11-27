@@ -37,7 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import SessionLocal, get_session
 from app.gateway.deps import CurrentUser
-from app.models import DocumentChunk, Source, SourceStatus, SourceType
+from app.models import DocumentChunk, Source, SourceGroup, SourceStatus, SourceType
 from app.models.report import Report, ReportSource
 from app.schemas.source import (
     ChunkResponse,
@@ -273,6 +273,12 @@ async def create_version(
     所以直接归进它所在的组，不猜。
 
     归组判定之外的部分（查重、存盘、建行、后台摄取）复用同一套服务。
+
+    ## 未归组的资料
+
+    ``group_id`` 是 None 的资料没有组可归——新版本**自建一个组**，然后
+    跟原资料一起放进去。不能让新版本也留 ``group_id=None``：那它跟
+    原资料就是两个互不相干的独立资料，「版本」这个概念也就没了。
     """
     source = await _owned(db, source_id, user.id)
 
@@ -300,10 +306,28 @@ async def create_version(
             "这份资料已经上传过了",
         )
 
+    # 同 hash 的「未建成索引」旧行作废——与普通上传同一套处理。
+    # 不做这一步，用户重传同一份文件会建出两条 Source，各自切片各自索引，
+    # 最后**两份都生效、都进检索池**（普通上传路径靠
+    # ``create_source_from_upload`` 里的这一步挡）。
+    await grouping.supersede_stale_pending(db, user.id, digest)
+
+    # 目标组：原资料有组就归进去，没有就自建一个。
+    group_id = source.group_id
+    if group_id is None:
+        group = SourceGroup(user_id=user.id)
+        db.add(group)
+        await db.flush()
+        group_id = group.id
+        # 原资料也放进这个组——它是这个组的第一版。
+        source.group_id = group_id
+        source.version_no = 1
+        source.is_active = True
+
     # 组内版本号 = 当前最大 + 1。
     max_no = await db.scalar(
         select(func.max(Source.version_no)).where(
-            Source.group_id == source.group_id,
+            Source.group_id == group_id,
             Source.user_id == user.id,
         )
     )
@@ -316,7 +340,7 @@ async def create_version(
         size_bytes=len(payload),
         status=SourceStatus.PENDING,
         content_hash=digest,
-        group_id=source.group_id,
+        group_id=group_id,
         version_no=(max_no or 0) + 1,
         # **不生效**：用户要手动切。见上面的说明。
         is_active=False,

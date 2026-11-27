@@ -259,6 +259,93 @@ async def test_list_versions_excludes_other_users_group_members(
     assert theirs.id not in ids
 
 
+async def test_upload_version_of_ungrouped_source_creates_a_group(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """未归组资料的「新版本」要自建一个组，把原资料一起放进去。
+
+    不能让新版本也留 group_id=None——那它跟原资料是两个互不相干的独立
+    资料，「版本」这个概念就没了。
+    """
+    me = await _user(api_db, "v7@t.local")
+    original = await _source(api_db, me.id, group_id=None, version_no=1, is_active=True)
+    _auth(client, me)
+
+    resp = client.post(
+        f"/api/v1/sources/{original.id}/versions",
+        files={"file": ("v2.txt", "第二版内容".encode(), "text/plain")},
+    )
+
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["group_id"] is not None
+    assert body["version_no"] == 2
+
+    # 原资料也被放进这个组，成为第 1 版。
+    await api_db.refresh(original)
+    assert original.group_id == body["group_id"]
+    assert original.version_no == 1
+
+
+async def test_upload_version_version_no_does_not_leak_across_groups(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """组内版本号只跟自己组里的比。
+
+    SQLAlchemy 把 `group_id == None` 翻译成 IS NULL——不带这个约束的话，
+    版本号会跟**所有**未归组资料的最大值比，两个互不相干的资料会算出
+    同一个版本号。
+    """
+    me = await _user(api_db, "v8@t.local")
+    # 另一份未归组资料，version_no 已经被别的路径抬到 5。
+    await _source(api_db, me.id, group_id=None, version_no=5, is_active=True)
+    mine = await _source(api_db, me.id, group_id=None, version_no=1, is_active=True)
+    _auth(client, me)
+
+    resp = client.post(
+        f"/api/v1/sources/{mine.id}/versions",
+        files={"file": ("v2.txt", "我的第二版".encode(), "text/plain")},
+    )
+
+    assert resp.status_code == 201
+    assert resp.json()["version_no"] == 2
+
+
+async def test_upload_version_supersedes_stale_pending_duplicate(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """同 hash 的「未建成索引」旧行要作废。
+
+    不做这一步：用户重传同一份文件会建出两条 Source，各自切片各自索引，
+    最后两份都生效、都进检索池——检索会召回两份一模一样的证据。
+    """
+    from app.services.grouping import content_hash
+
+    me = await _user(api_db, "v9@t.local")
+    body = "重复上传的内容".encode()
+    gid = await _group(api_db, me.id)
+    stale = await _source(
+        api_db,
+        me.id,
+        group_id=gid,
+        version_no=1,
+        is_active=True,
+        status=SourceStatus.PENDING,
+        content_hash=content_hash(body),
+    )
+    _auth(client, me)
+
+    resp = client.post(
+        f"/api/v1/sources/{stale.id}/versions",
+        files={"file": ("same.txt", body, "text/plain")},
+    )
+
+    assert resp.status_code == 201
+    # 旧的 pending 行被作废。
+    await api_db.refresh(stale)
+    assert stale.status == SourceStatus.SUPERSEDED
+
+
 # ── POST /sources/{id}/versions ────────────────────────────
 def test_upload_version_requires_login(client: TestClient) -> None:
     resp = client.post("/api/v1/sources/1/versions", files={"file": ("a.txt", b"x", "text/plain")})
