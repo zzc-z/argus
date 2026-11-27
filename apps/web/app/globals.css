@@ -176,9 +176,9 @@ body {
   text-transform: none;
   display: inline-block;
   white-space: nowrap;
-  word-wrap: normal;
+  overflow-wrap: normal;
   direction: ltr;
-  -webkit-font-feature-settings: 'liga';
+  font-feature-settings: 'liga';
   -webkit-font-smoothing: antialiased;
 }
 
@@ -204,6 +204,104 @@ body {
   white-space: nowrap;
 }
 
+
+/* ── 设计变量 → Tailwind 工具类 ──────────────────────────────────
+   @theme inline：类名生成时直接内联 var() 的**当前值**，而不是把变量
+   复制进 Tailwind 的主题空间 —— 这样切换 data-theme 时颜色跟着变。
+
+   命名避让：Material 那边已占用 --color-surface / --color-secondary /
+   --color-tertiary / --text-headline-* / --text-body-*。
+   设计稿的 --text-secondary / --text-tertiary 因此映射成
+   text-body-secondary / text-body-tertiary（加 body 限定，语义也更准）。
+   其余按设计稿原名映射。 */
+@theme inline {
+  /* surfaces */
+  --color-window: var(--bg-window);
+  --color-panel: var(--bg-panel);
+  --color-surface: var(--bg-surface);
+  --color-subtle: var(--bg-subtle);
+  --color-muted: var(--bg-muted);
+  --color-selected: var(--bg-selected);
+  --color-glass: var(--glass);
+
+  /* text */
+  --color-title: var(--text-title);
+  --color-body: var(--text-body);
+  --color-body-secondary: var(--text-secondary);
+  --color-body-tertiary: var(--text-tertiary);
+  --color-disabled: var(--text-disabled);
+
+  /* lines */
+  --color-hairline: var(--ring);
+  --color-divider: var(--divider);
+  --color-strong: var(--border-strong);
+
+  /* 证据绿 */
+  --color-evidence: var(--green);
+  --color-evidence-text: var(--green-text);
+  --color-evidence-tint: var(--green-tint);
+  --color-evidence-highlight: var(--green-highlight);
+  --color-evidence-halo: var(--green-halo);
+  --color-evidence-process: var(--green-process);
+
+  /* 琥珀 */
+  --color-caution: var(--amber-text);
+  --color-caution-bg: var(--amber-bg);
+
+  /* 主按钮 */
+  --color-btn-primary: var(--btn-primary-bg);
+  --color-btn-primary-text: var(--btn-primary-text);
+
+  /* 文件类型 */
+  --color-file-pdf: var(--file-pdf);
+  --color-file-docx: var(--file-docx);
+  --color-file-md: var(--file-md);
+  --color-file-txt: var(--file-txt);
+  --color-file-html: var(--file-html);
+  --color-file-url: var(--file-url);
+  --color-source-github: var(--source-github);
+  --color-source-qdrant: var(--source-qdrant);
+
+  /* radius */
+  --radius-panel: 16px;
+  --radius-card: 14px;
+  --radius-composer: 22px;
+  --radius-row: 10px;
+  --radius-cite: 5px;
+  --radius-pill: 999px;
+
+  /* shadow */
+  --shadow-panel: var(--shadow-panel);
+  --shadow-glass: var(--shadow-glass);
+  --shadow-popover: var(--shadow-popover);
+
+  /* layout */
+  --spacing-sidebar: 228px;
+  --spacing-toolbar: 54px;
+  --spacing-panel-inset: 8px;
+  --spacing-reading: 760px;
+
+  /* type
+     字号用 --text-* 命名（Tailwind 的字号 namespace），但设计稿的字号
+     token 原名是 --fs-*（--fs-title / --fs-h2 / --fs-body / --fs-ui /
+     --fs-caption）。这里按 Tailwind 的约定映射成 text-title / text-h2 …，
+     值仍取自 --fs-*。
+
+     注意 text-title 与 text-body **同时**是颜色类的名字
+     （--color-title / --color-body）——Tailwind 的 text-* namespace 对
+     颜色和字号是同一个，按 CSS 属性分流：text-title 生成颜色（因为
+     --color-title 存在），字号那组另起名字，见下。 */
+  --font-ui: var(--font-ui);
+  --text-fs-title: var(--fs-title);
+  --text-fs-title--line-height: var(--lh-title);
+  --text-fs-h2: var(--fs-h2);
+  --text-fs-h2--line-height: var(--lh-h2);
+  --text-fs-body: var(--fs-body);
+  --text-fs-body--line-height: var(--lh-body);
+  --text-fs-ui: var(--fs-ui);
+  --text-fs-caption: var(--fs-caption);
+}
+
 /* ── Typography tokens — 1:1 with precision_technical_light/DESIGN.md ──
    11 scales × 4 sub-values (size / line-height / letter-spacing / weight)
    + 2 families. CSS Modules consume via `composes: <class> from global;`
@@ -213,6 +311,103 @@ body {
   /* families */
   --font-family-sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-family-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* ── 改版设计变量（UI redesign）──────────────────────────────
+     来源：docs/design/handoff/tokens/tokens.css —— 亮色默认，
+     [data-theme="dark"] 为暗色。色值逐字取自那里。
+
+     与下方 Material token 是**两套并存**：旧页面的 Material token 仍在
+     自己的 @theme 段里，两套命名互不重名（避让说明见 @theme inline）。
+     新页面（library / settings / explore + 新外壳）只用这一段。 */
+
+  /* Surfaces */
+  --bg-window: #eceef0; /* 窗口底色 / 侧边栏 */
+  --bg-panel: #fafbfc; /* 内容面板（离窗口 8px） */
+  --bg-surface: #ffffff; /* 卡片、输入框、列表行 */
+  --bg-subtle: #f4f5f7; /* 表头、安静填充 */
+  --bg-muted: #eef0f3; /* hover、chip、分段控件 */
+  --bg-selected: #edeef1; /* 选中列表行 */
+  --glass: rgb(255 255 255 / 80%); /* 进度卡、悬停卡、输入框、保存条 */
+  --glass-blur: blur(30px) saturate(170%);
+  --sidebar-active: rgb(255 255 255 / 62%);
+
+  /* Text */
+  --text-title: #1d1d1f;
+  --text-body: #2a2d34;
+  --text-secondary: #5e6470;
+  --text-tertiary: #80868f;
+  --text-disabled: #a6acb5;
+
+  /* Lines */
+  --ring: rgb(0 0 0 / 9%); /* 面板 / 卡片外圈 0.5px 发丝线 */
+  --divider: rgb(0 0 0 / 8%);
+  --border-strong: #bfc5cf; /* 空复选框 / 待办步骤环 */
+
+  /* 证据绿：唯一强调色。可用 / 已核对 / 可引用 */
+  --green: #08875a; /* 实心：悬停中的角标、成功图标 */
+  --green-text: #06704a; /* 浅底上的绿字 */
+  --green-tint: #e3f4ec; /* 空闲角标底、「可引用」pill */
+  --green-highlight: #ddf2e7; /* 被引句子下的荧光笔底色 */
+  --green-halo: #d7f0e3; /* 激活角标 / 步骤环的光晕 */
+  --green-process: #9ed6bb; /* 进行中的进度段 */
+
+  /* 琥珀：只表示存疑 / 需要处理 */
+  --amber-text: #9a4d00;
+  --amber-bg: #fdf0dc;
+
+  /* 主按钮（石墨底白字） */
+  --btn-primary-bg: #1d1d1f;
+  --btn-primary-text: #ffffff;
+
+  /* 文件类型色（两套主题共用） */
+  --file-pdf: #d9443b;
+  --file-docx: #2f63d6;
+  --file-md: #3a3f48;
+  --file-txt: #7d848f;
+  --file-html: #e07b24;
+  --file-url: #eef1f5;
+  --source-github: #24292f;
+  --source-qdrant: #d9466f;
+
+  /* Shadows */
+  --shadow-panel: 0 0 0 0.5px var(--ring), 0 8px 30px rgb(20 22 26 / 6%);
+  --shadow-glass:
+    0 0 0 0.5px rgb(0 0 0 / 14%), inset 0 1px 0 #fff,
+    inset 0 -1px 0 rgb(0 0 0 / 4%), 0 10px 30px rgb(20 22 26 / 9%);
+  --shadow-popover:
+    0 0 0 0.5px rgb(0 0 0 / 16%), inset 0 1px 0 #fff,
+    0 16px 40px rgb(20 22 26 / 14%);
+
+  /* Radius */
+  --radius-panel: 16px;
+  --radius-card: 14px;
+  --radius-composer: 22px;
+  --radius-row: 10px;
+  --radius-cite: 5px;
+  --radius-pill: 999px;
+
+  /* Layout */
+  --sidebar-width: 228px;
+  --toolbar-height: 54px;
+  --panel-inset: 8px;
+  --reading-width: 760px;
+
+  /* Type: 拉丁字母与数字用 Instrument Sans，中文用苹方 */
+  --font-ui: var(--font-instrument), 'PingFang SC', 'Noto Sans SC', sans-serif;
+  --fs-title: 26px; /* 页面标题 26/36/600 */
+  --lh-title: 36px;
+  --fs-h2: 19px; /* 小标题 19/28/600 */
+  --lh-h2: 28px;
+  --fs-body: 16px; /* 正文 16/29/400 */
+  --lh-body: 29px;
+  --fs-ui: 13.5px; /* 界面文字 13–14px */
+  --fs-caption: 12px;
+
+  /* Motion: 只用于入场与操作反馈 */
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-enter: 0.42s; /* 上移 6px + 淡入，错开约 50ms */
+  --dur-fold: 0.24s; /* 展开 / 收起 */
+  --dur-hover: 0.16s;
 
   /* background — referenced by body via var(--token-background);
      also feeds Tailwind's bg-background but raw var() needs an explicit
@@ -378,6 +573,51 @@ body {
    attribute and these tokens without any extra wiring. */
 html[data-theme='dark'] {
   color-scheme: dark;
+
+  /* ── 改版设计变量的暗色版 ────────────────────────────────────
+     结构与规矩不变，只换色值。来源同亮色版
+     （docs/design/handoff/tokens/tokens.css）。 */
+  --bg-window: #17181b;
+  --bg-panel: #1f2024;
+  --bg-surface: #2c2d32;
+  --bg-subtle: #2a2b30;
+  --bg-muted: #33343a;
+  --bg-selected: #33343a;
+  --glass: rgb(44 45 50 / 80%);
+  --sidebar-active: rgb(255 255 255 / 8%);
+
+  --text-title: #f2f2f4;
+  --text-body: #d7d8dc;
+  --text-secondary: #a2a6ad;
+  --text-tertiary: #7e838b;
+  --text-disabled: #6c7078;
+
+  --ring: rgb(255 255 255 / 12%);
+  --divider: rgb(255 255 255 / 10%);
+  --border-strong: #55585f;
+
+  --green: #08875a;
+  --green-text: #5bd196;
+  --green-tint: #1c3a2c;
+  --green-highlight: #214a36;
+  --green-halo: #1f4533;
+  --green-process: #2e6e50;
+
+  --amber-text: #f2a54a;
+  --amber-bg: #3b2a15;
+
+  --btn-primary-bg: #f2f2f4;
+  --btn-primary-text: #1d1d1f;
+
+  --source-github: #3b3f46;
+
+  --shadow-panel: 0 0 0 0.5px var(--ring), 0 8px 30px rgb(0 0 0 / 18%);
+  --shadow-glass:
+    0 0 0 0.5px rgb(255 255 255 / 17%), inset 0 1px 0 rgb(255 255 255 / 6%),
+    0 10px 30px rgb(0 0 0 / 27%);
+  --shadow-popover:
+    0 0 0 0.5px rgb(255 255 255 / 19%), inset 0 1px 0 rgb(255 255 255 / 6%),
+    0 16px 40px rgb(0 0 0 / 42%);
 
   /* surfaces — dark backgrounds, scale from darkest (lowest) to lightest (bright) */
   --token-surface: #111418;
