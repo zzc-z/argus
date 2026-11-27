@@ -38,12 +38,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import SessionLocal, get_session
 from app.gateway.deps import CurrentUser
 from app.models import DocumentChunk, Source, SourceStatus, SourceType
-from app.models.report import ReportSource
+from app.models.report import Report, ReportSource
 from app.schemas.source import (
     ChunkResponse,
+    SourceCitationListResponse,
+    SourceCitationResponse,
     SourceCreate,
     SourceListResponse,
     SourceResponse,
+    SourceVersionListResponse,
+    SourceVersionResponse,
 )
 from app.services import grouping, source_versions, storage
 from app.services.fetcher import FetchError, fetch_for_ingest
@@ -187,9 +191,7 @@ async def read_source(source_id: int, user: CurrentUser, db: DbSession) -> Sourc
     # citation_count 在这里也要算：否则同一个字段在列表端点有值、详情
     # 端点恒为 0（落到 schema 默认值），前端轮询时会看到数字自己掉回 0。
     counts = await _citation_counts(db, [source.id])
-    return _to_response(source).model_copy(
-        update={"citation_count": counts.get(source.id, 0)}
-    )
+    return _to_response(source).model_copy(update={"citation_count": counts.get(source.id, 0)})
 
 
 @router.get("/{source_id}/chunks", response_model=list[ChunkResponse], summary="列出切片")
@@ -202,6 +204,199 @@ async def list_chunks(
     await _owned(db, source_id, user.id)
     chunks = await DocumentChunk.list_for_source(db, source_id)
     return [ChunkResponse.model_validate(c) for c in chunks]
+
+
+@router.get(
+    "/{source_id}/versions",
+    response_model=SourceVersionListResponse,
+    summary="列出这份资料的全部版本",
+)
+async def list_versions(
+    source_id: int,
+    user: CurrentUser,
+    db: DbSession,
+) -> SourceVersionListResponse:
+    """返回与这份资料同组的全部版本，按版本号升序。
+
+    **未归组的资料只返回它自己**——它没有「别的版本」可列。
+
+    组内生效版本不是自动定的：用户可以手动把旧版切回来（``activate``
+    端点），所以这里如实列出每一版的 ``is_active``，前端标出来即可。
+    """
+    source = await _owned(db, source_id, user.id)
+
+    if source.group_id is None:
+        return SourceVersionListResponse(items=[_to_version_response(source)])
+
+    versions = (
+        (
+            await db.execute(
+                select(Source)
+                .where(
+                    Source.group_id == source.group_id,
+                    Source.user_id == user.id,
+                )
+                .order_by(Source.version_no)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    return SourceVersionListResponse(items=[_to_version_response(v) for v in versions])
+
+
+@router.post(
+    "/{source_id}/versions",
+    response_model=SourceResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="上传这份资料的新版本",
+)
+async def create_version(
+    source_id: int,
+    user: CurrentUser,
+    db: DbSession,
+    file: Annotated[UploadFile, File(description="新版本文件")],
+) -> SourceResponse:
+    """上传一个新版本，归入**同一个组**、版本号 +1、**不自动生效**。
+
+    ## 为什么新版本默认不生效
+
+    用户上传的可能是「还没改完的一版」。自动顶掉生效版，那他正在检索的
+    资料就换成了新内容——用户没说要换。要换他自己点「设为生效版」
+    （``PATCH /{id}/activate``）。
+
+    ## 与普通上传的区别
+
+    普通上传（``POST /sources``）走内容相似度**猜**归组——那是「这份资料
+    是不是另一个东西的改版」的问题。这里用户已经明说了「这是它的新版本」，
+    所以直接归进它所在的组，不猜。
+
+    归组判定之外的部分（查重、存盘、建行、后台摄取）复用同一套服务。
+    """
+    source = await _owned(db, source_id, user.id)
+
+    source_type = _EXT_TO_TYPE.get(_suffix(file.filename))
+    if source_type is None:
+        raise HTTPException(
+            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            "只支持 PDF / DOCX / HTML / TXT / Markdown 文件",
+        )
+
+    payload = await file.read()
+    if not payload:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "文件内容为空")
+
+    try:
+        stored = storage.save_upload(payload, file.filename or "upload")
+    except storage.UploadTooLarge as exc:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, str(exc)) from exc
+
+    digest = grouping.content_hash(payload)
+    duplicate = await grouping.find_duplicate_hash(db, user.id, digest)
+    if duplicate is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "这份资料已经上传过了",
+        )
+
+    # 组内版本号 = 当前最大 + 1。
+    max_no = await db.scalar(
+        select(func.max(Source.version_no)).where(
+            Source.group_id == source.group_id,
+            Source.user_id == user.id,
+        )
+    )
+
+    new_source = Source(
+        user_id=user.id,
+        title=file.filename or source.title,
+        source_type=source_type,
+        storage_path=stored,
+        size_bytes=len(payload),
+        status=SourceStatus.PENDING,
+        content_hash=digest,
+        group_id=source.group_id,
+        version_no=(max_no or 0) + 1,
+        # **不生效**：用户要手动切。见上面的说明。
+        is_active=False,
+    )
+    db.add(new_source)
+    await db.commit()
+    await db.refresh(new_source)
+
+    _schedule_ingest(new_source.id, payload)
+    return _to_response(new_source)
+
+
+@router.get(
+    "/{source_id}/citations",
+    response_model=SourceCitationListResponse,
+    summary="列出引用了这份资料的研究",
+)
+async def list_citations(
+    source_id: int,
+    user: CurrentUser,
+    db: DbSession,
+) -> SourceCitationListResponse:
+    """返回引用过这份资料的研究，以及被引用的页码。
+
+    ## 口径
+
+    一篇报告引用同一份资料的 5 个切片，算**一篇**研究（跟列表页的
+    ``citation_count`` 同一个口径）。
+
+    ``pages`` 是被引切片的 PDF 页码，**去重后升序**。非 PDF 的资料
+    （网页、纯文本）没有页码——那些切片�� ``page`` 是 null，页码列表
+    为空，但研究本身照样列出。
+
+    ## 一条 SQL 拉齐
+
+    引用关系在 ``report_sources``（report_id + chunk_id），页码在
+    ``document_chunks``。两条 join 一次拉完，在 Python 里按 report_id
+    聚合——单用户的数据量下返回行数与「报告数 × 每篇切片数」同阶，
+    一次拉完比 N+1 好。
+    """
+    await _owned(db, source_id, user.id)
+
+    rows = (
+        await db.execute(
+            select(
+                ReportSource.report_id,
+                Report.id,
+                Report.question,
+                ReportSource.chunk_id,
+                DocumentChunk.page,
+            )
+            .join(ReportSource, ReportSource.report_id == Report.id)
+            .join(DocumentChunk, DocumentChunk.id == ReportSource.chunk_id)
+            .where(
+                DocumentChunk.source_id == source_id,
+                Report.user_id == user.id,
+            )
+            .order_by(Report.created_at.desc())
+        )
+    ).all()
+
+    by_report: dict[int, SourceCitationResponse] = {}
+    for report_id, _rid, question, _chunk_id, page in rows:
+        entry = by_report.get(report_id)
+        if entry is None:
+            entry = SourceCitationResponse(
+                report_id=report_id,
+                question=question,
+                pages=[],
+                cite_count=0,
+            )
+            by_report[report_id] = entry
+        entry.cite_count += 1
+        if page is not None and page not in entry.pages:
+            entry.pages.append(page)
+
+    for entry in by_report.values():
+        entry.pages.sort()
+
+    return SourceCitationListResponse(items=list(by_report.values()))
 
 
 @router.delete("/{source_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -235,6 +430,25 @@ def _to_response(source: Source) -> SourceResponse:
     """
     return SourceResponse.model_validate(source).model_copy(
         update={"version_label": grouping.version_label(source.group_id, source.version_no)}
+    )
+
+
+def _to_version_response(source: Source) -> SourceVersionResponse:
+    """版本行 → 响应。
+
+    ``version_label`` 同样由后端算（理由见 ``_to_response``）——版本清单
+    与列表页显示的标记必须一致。
+    """
+    return SourceVersionResponse(
+        id=source.id,
+        title=source.title,
+        source_type=source.source_type,
+        status=source.status,
+        version_no=source.version_no,
+        version_label=grouping.version_label(source.group_id, source.version_no),
+        is_active=source.is_active,
+        chunk_count=source.chunk_count,
+        created_at=source.created_at,
     )
 
 

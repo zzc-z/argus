@@ -1,0 +1,442 @@
+"""新加的 4 个端点的测试：资料版本清单、上传新版本、引用明细、改个人资料。
+
+覆盖四件事：
+1. **鉴权**——每个端点都要校验归属，越权一律 404（不是 403）。
+2. **口径**——引用明细按「报告」去重（跟列表页的 citation_count 同口径）；
+   页码去重升序；非 PDF 的引用页码为空但研究照样列出。
+3. **不生效**——上传新版本默认不顶掉生效版（用户手动切）。
+4. **协议约束**——头像只接受 http/https（`javascript:` 是 XSS 载体）。
+
+摄取走后台任务，端点本身不跑管线，所以这里把 `_schedule_ingest` 换掉。
+"""
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import (
+    DocumentChunk,
+    Report,
+    ReportSource,
+    Source,
+    SourceGroup,
+    SourceStatus,
+    SourceType,
+    User,
+)
+
+
+# ── fixtures ───────────────────────────────────────────────
+@pytest.fixture(autouse=True)
+def _tmp_upload_dir(tmp_path: Path) -> None:
+    """上传目录指向临时目录，别污染仓库。"""
+    from app.config import get_settings
+
+    get_settings().source_upload_dir = str(tmp_path / "uploads")
+
+
+@pytest.fixture(autouse=True)
+def _no_background_ingest(monkeypatch: pytest.MonkeyPatch) -> None:
+    """把后台摄取换成空实现——端点测试不该跑管线。"""
+    monkeypatch.setattr("app.gateway.sources._schedule_ingest", lambda _sid, _p: None)
+    monkeypatch.setattr("app.gateway.sources._schedule_url_ingest", lambda *_a: None)
+
+
+# ── helpers ───────────────────────────────────────────────
+async def _user(db: AsyncSession, email: str) -> User:
+    user = User(email=email, display_name=email.split("@")[0])
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+    return user
+
+
+async def _source(db: AsyncSession, user_id: int, **kw: Any) -> Source:
+    data: dict[str, Any] = {
+        "title": "资料",
+        "source_type": SourceType.TEXT,
+        "status": SourceStatus.INDEXED,
+    }
+    data.update(kw)
+    row = Source(user_id=user_id, **data)
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return row
+
+
+async def _group(db: AsyncSession, user_id: int) -> int:
+    """建一个资料组，返回 group_id。
+
+    group_id 有外键指向 source_groups.id——不能随便编一个数字，
+    得先建真的组行。
+    """
+    group = SourceGroup(user_id=user_id)
+    db.add(group)
+    await db.commit()
+    await db.refresh(group)
+    return group.id
+
+
+async def _chunk(
+    db: AsyncSession, source_id: int, page: int | None, chunk_index: int = 0
+) -> DocumentChunk:
+    chunk = DocumentChunk(
+        source_id=source_id,
+        chunk_index=chunk_index,
+        content="正文",
+        page=page,
+        start_offset=0,
+        end_offset=2,
+    )
+    db.add(chunk)
+    await db.commit()
+    await db.refresh(chunk)
+    return chunk
+
+
+async def _report(db: AsyncSession, user_id: int, question: str) -> Report:
+    report = Report(user_id=user_id, question=question, session_id="s1", content="正文")
+    db.add(report)
+    await db.commit()
+    await db.refresh(report)
+    return report
+
+
+async def _cite(db: AsyncSession, report_id: int, chunk_id: int, n: int = 1) -> ReportSource:
+    row = ReportSource(report_id=report_id, chunk_id=chunk_id, n=n)
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return row
+
+
+def _auth(client: TestClient, user: User | int) -> None:
+    from app.services.token import create_access_token
+
+    uid = user.id if isinstance(user, User) else user
+    client.cookies.set("argus_session", create_access_token(uid))
+
+
+# ── PATCH /me ─────────────────────────────────────────────
+def test_patch_me_requires_login(client: TestClient) -> None:
+    resp = client.patch("/api/v1/me", json={"display_name": "x"})
+    assert resp.status_code == 401
+
+
+async def test_patch_me_updates_display_name(client: TestClient, api_db: AsyncSession) -> None:
+    me = await _user(api_db, "me@t.local")
+    _auth(client, me)
+
+    resp = client.patch("/api/v1/me", json={"display_name": "新的名字"})
+
+    assert resp.status_code == 200
+    assert resp.json()["display_name"] == "新的名字"
+    await api_db.refresh(me)
+    assert me.display_name == "新的名字"
+
+
+async def test_patch_me_rejects_javascript_avatar(client: TestClient, api_db: AsyncSession) -> None:
+    """`javascript:` 协议会变成 XSS 载体——前端把它塞进 <img src>。"""
+    me = await _user(api_db, "me2@t.local")
+    _auth(client, me)
+
+    resp = client.patch("/api/v1/me", json={"avatar_url": "javascript:alert(1)"})
+
+    assert resp.status_code == 422
+
+
+async def test_patch_me_accepts_empty_avatar_as_clear(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """空串 = 清空头像（前端清空按钮发空串，不是 null）。"""
+    me = await _user(
+        api_db,
+        "me3@t.local",
+    )
+    me.avatar_url = "https://example.test/a.png"
+    await api_db.commit()
+    _auth(client, me)
+
+    resp = client.patch("/api/v1/me", json={"avatar_url": ""})
+
+    assert resp.status_code == 200
+    assert resp.json()["avatar_url"] is None
+
+
+async def test_patch_me_rejects_unknown_field(client: TestClient, api_db: AsyncSession) -> None:
+    """拼错的字段名要报错，不能静默忽略——用户以为改成功了其实没改。"""
+    me = await _user(api_db, "me4@t.local")
+    _auth(client, me)
+
+    resp = client.patch("/api/v1/me", json={"displayname": "typo"})
+
+    assert resp.status_code == 422
+
+
+async def test_patch_me_cannot_change_email(client: TestClient, api_db: AsyncSession) -> None:
+    """email 是登录身份的一部分，不许在这个端点改。"""
+    me = await _user(api_db, "me5@t.local")
+    _auth(client, me)
+
+    resp = client.patch("/api/v1/me", json={"email": "other@t.local"})
+
+    assert resp.status_code == 422
+
+
+# ── GET /sources/{id}/versions ─────────────────────────────
+def test_list_versions_requires_login(client: TestClient) -> None:
+    assert client.get("/api/v1/sources/1/versions").status_code == 401
+
+
+async def test_list_versions_of_other_users_source_returns_404(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    me = await _user(api_db, "v1@t.local")
+    owner = await _user(api_db, "v2@t.local")
+    sid = (await _source(api_db, owner.id)).id
+    _auth(client, me)
+
+    assert client.get(f"/api/v1/sources/{sid}/versions").status_code == 404
+
+
+async def test_list_versions_of_ungrouped_source_returns_itself(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """未归组的资料没有「别的版本」可列——只返回它自己。"""
+    me = await _user(api_db, "v3@t.local")
+    sid = (await _source(api_db, me.id, title="孤本")).id
+    _auth(client, me)
+
+    resp = client.get(f"/api/v1/sources/{sid}/versions")
+
+    assert resp.status_code == 200
+    items = resp.json()["items"]
+    assert len(items) == 1
+    assert items[0]["id"] == sid
+
+
+async def test_list_versions_returns_all_versions_in_group(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    me = await _user(api_db, "v4@t.local")
+    gid = await _group(api_db, me.id)
+    v1 = await _source(api_db, me.id, group_id=gid, version_no=1, is_active=True)
+    v2 = await _source(api_db, me.id, group_id=gid, version_no=2, is_active=False)
+    _auth(client, me)
+
+    resp = client.get(f"/api/v1/sources/{v1.id}/versions")
+
+    assert resp.status_code == 200
+    items = resp.json()["items"]
+    assert [i["id"] for i in items] == [v1.id, v2.id]
+    # 版本标记由后端算（第 1 版不标，第 2 版标）。
+    assert items[0]["version_label"] == ""
+    assert items[1]["version_label"] == "第 2 版"
+    assert items[0]["is_active"] is True
+    assert items[1]["is_active"] is False
+
+
+async def test_list_versions_excludes_other_users_group_members(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """同 group_id 但属于别人的资料不能出现在清单里。"""
+    me = await _user(api_db, "v5@t.local")
+    other = await _user(api_db, "v6@t.local")
+    gid = await _group(api_db, me.id)
+    mine = await _source(api_db, me.id, group_id=gid, version_no=1, is_active=True)
+    theirs = await _source(api_db, other.id, group_id=gid, version_no=2, is_active=False)
+    _auth(client, me)
+
+    resp = client.get(f"/api/v1/sources/{mine.id}/versions")
+
+    assert resp.status_code == 200
+    ids = [i["id"] for i in resp.json()["items"]]
+    assert ids == [mine.id]
+    assert theirs.id not in ids
+
+
+# ── POST /sources/{id}/versions ────────────────────────────
+def test_upload_version_requires_login(client: TestClient) -> None:
+    resp = client.post("/api/v1/sources/1/versions", files={"file": ("a.txt", b"x", "text/plain")})
+    assert resp.status_code == 401
+
+
+async def test_upload_version_of_other_users_source_returns_404(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    me = await _user(api_db, "u1@t.local")
+    owner = await _user(api_db, "u2@t.local")
+    sid = (await _source(api_db, owner.id)).id
+    _auth(client, me)
+
+    resp = client.post(
+        f"/api/v1/sources/{sid}/versions",
+        files={"file": ("a.txt", "新内容".encode(), "text/plain")},
+    )
+
+    assert resp.status_code == 404
+
+
+async def test_upload_version_joins_group_and_does_not_activate(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """新版本归入同一个组、版本号 +1、**不自动生效**。"""
+    me = await _user(api_db, "u3@t.local")
+    gid = await _group(api_db, me.id)
+    v1 = await _source(api_db, me.id, group_id=gid, version_no=1, is_active=True)
+    _auth(client, me)
+
+    resp = client.post(
+        f"/api/v1/sources/{v1.id}/versions",
+        files={"file": ("v2.txt", "第二版内容".encode(), "text/plain")},
+    )
+
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["group_id"] == gid
+    assert body["version_no"] == 2
+    # **不生效**：用户要手动切。
+    assert body["is_active"] is False
+
+    # 原来的生效版不受影响。
+    await api_db.refresh(v1)
+    assert v1.is_active is True
+
+
+async def test_upload_version_rejects_duplicate_content(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """内容完全相同 → 409。"""
+    from app.services.grouping import content_hash
+
+    me = await _user(api_db, "u4@t.local")
+    body = "一模一样的内容".encode()
+    gid = await _group(api_db, me.id)
+    v1 = await _source(
+        api_db,
+        me.id,
+        group_id=gid,
+        version_no=1,
+        is_active=True,
+        content_hash=content_hash(body),
+    )
+    _auth(client, me)
+
+    resp = client.post(
+        f"/api/v1/sources/{v1.id}/versions",
+        files={"file": ("same.txt", body, "text/plain")},
+    )
+
+    assert resp.status_code == 409
+
+
+async def test_upload_version_rejects_unsupported_type(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    me = await _user(api_db, "u5@t.local")
+    sid = (await _source(api_db, me.id)).id
+    _auth(client, me)
+
+    resp = client.post(
+        f"/api/v1/sources/{sid}/versions",
+        files={"file": ("a.exe", b"x", "application/octet-stream")},
+    )
+
+    assert resp.status_code == 415
+
+
+# ── GET /sources/{id}/citations ────────────────────────────
+def test_list_citations_requires_login(client: TestClient) -> None:
+    assert client.get("/api/v1/sources/1/citations").status_code == 401
+
+
+async def test_list_citations_of_other_users_source_returns_404(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    me = await _user(api_db, "c1@t.local")
+    owner = await _user(api_db, "c2@t.local")
+    sid = (await _source(api_db, owner.id)).id
+    _auth(client, me)
+
+    assert client.get(f"/api/v1/sources/{sid}/citations").status_code == 404
+
+
+async def test_list_citations_groups_by_report_and_dedups_pages(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """同一篇报告引了这份资料的 3 个切片 → 算一篇研究；页码去重升序。"""
+    me = await _user(api_db, "c3@t.local")
+    src = await _source(api_db, me.id)
+    report = await _report(api_db, me.id, "研究问题")
+    c1 = await _chunk(api_db, src.id, page=5, chunk_index=0)
+    c2 = await _chunk(api_db, src.id, page=3, chunk_index=1)
+    c3 = await _chunk(api_db, src.id, page=3, chunk_index=2)
+    for i, chunk in enumerate([c1, c2, c3], start=1):
+        await _cite(api_db, report.id, chunk.id, n=i)
+    _auth(client, me)
+
+    resp = client.get(f"/api/v1/sources/{src.id}/citations")
+
+    assert resp.status_code == 200
+    items = resp.json()["items"]
+    assert len(items) == 1
+    assert items[0]["report_id"] == report.id
+    assert items[0]["question"] == "研究问题"
+    # 页码去重后升序。
+    assert items[0]["pages"] == [3, 5]
+    # 被引 3 次（按切片数）。
+    assert items[0]["cite_count"] == 3
+
+
+async def test_list_citations_keeps_non_pdf_reports_with_empty_pages(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """非 PDF 的引用没有页码——但研究本身照样要列出。"""
+    me = await _user(api_db, "c4@t.local")
+    src = await _source(api_db, me.id)
+    report = await _report(api_db, me.id, "网页来源的研究")
+    chunk = await _chunk(api_db, src.id, page=None)
+    await _cite(api_db, report.id, chunk.id)
+    _auth(client, me)
+
+    resp = client.get(f"/api/v1/sources/{src.id}/citations")
+
+    assert resp.status_code == 200
+    items = resp.json()["items"]
+    assert len(items) == 1
+    assert items[0]["pages"] == []
+
+
+async def test_list_citations_excludes_other_users_reports(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """别人的报告引用了我的资料，也不能出现在我的引用清单里。"""
+    me = await _user(api_db, "c5@t.local")
+    other = await _user(api_db, "c6@t.local")
+    src = await _source(api_db, me.id)
+    their_report = await _report(api_db, other.id, "别人的研究")
+    chunk = await _chunk(api_db, src.id, page=1)
+    await _cite(api_db, their_report.id, chunk.id)
+    _auth(client, me)
+
+    resp = client.get(f"/api/v1/sources/{src.id}/citations")
+
+    assert resp.status_code == 200
+    assert resp.json()["items"] == []
+
+
+async def test_list_citations_returns_empty_for_uncited_source(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    me = await _user(api_db, "c7@t.local")
+    src = await _source(api_db, me.id)
+    _auth(client, me)
+
+    resp = client.get(f"/api/v1/sources/{src.id}/citations")
+
+    assert resp.status_code == 200
+    assert resp.json()["items"] == []

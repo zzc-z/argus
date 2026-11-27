@@ -95,11 +95,56 @@ class ChunkResponse(BaseModel):
     end_offset: int
 
 
+class SourceVersionResponse(BaseModel):
+    """一个版本。资料库行展开时列出的版本清单。"""
+
+    id: int
+    title: str
+    source_type: str
+    status: str
+    version_no: int
+    version_label: str
+    """展示用的版本标记（如「第 2 版」）。空串 = 不标。"""
+    is_active: bool
+    """是否是组内生效版本。"""
+    chunk_count: int
+    created_at: datetime
+
+
+class SourceVersionListResponse(BaseModel):
+    """一个资料的全部版本。"""
+
+    items: list[SourceVersionResponse]
+    """按版本号升序。"""
+
+
+class SourceCitationResponse(BaseModel):
+    """引用了这份资料的某一篇研究。"""
+
+    report_id: int
+    question: str
+    """报告的标题——后端不另存标题，报告的标题就是原始提问。"""
+    pages: list[int]
+    """被引用的页码（PDF 页码）。空列表 = 引用来自非 PDF（网页/文本），没有页码。"""
+    cite_count: int
+    """这份资料在这篇报告里被引了几次（按切片数）。"""
+
+
+class SourceCitationListResponse(BaseModel):
+    """引用了这份资料的全部研究。"""
+
+    items: list[SourceCitationResponse]
+
+
 __all__ = [
     "ChunkResponse",
+    "SourceCitationListResponse",
+    "SourceCitationResponse",
     "SourceCreate",
     "SourceListResponse",
     "SourceResponse",
     "SourceStatus",
     "SourceType",
+    "SourceVersionListResponse",
+    "SourceVersionResponse",
 ]

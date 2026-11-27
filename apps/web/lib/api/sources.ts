@@ -98,6 +98,74 @@ export function activateSource(sourceId: number, signal?: AbortSignal): Promise<
   })
 }
 
+/** 一个版本。资料库行展开时列出的版本清单。 */
+export interface SourceVersionV {
+  id: number
+  title: string
+  source_type: string
+  status: string
+  version_no: number
+  /** 展示标记（如「第 2 版」）。空串 = 不标。 */
+  version_label: string
+  /** 是否是组内生效版本。 */
+  is_active: boolean
+  chunk_count: number
+  created_at: string
+}
+
+/** 列出这份资料的全部版本。未归组的资料只返回它自己。 */
+export function fetchSourceVersions(
+  sourceId: number,
+  signal?: AbortSignal,
+): Promise<{ items: SourceVersionV[] }> {
+  return apiFetch<{ items: SourceVersionV[] }>(
+    `/api/v1/sources/${sourceId}/versions`,
+    signal ? { signal } : undefined,
+  )
+}
+
+/**
+ * 上传这份资料的新版本。
+ *
+ * 新版本归入**同一个组**、版本号 +1、**不自动生效**——用户要手动点
+ * 「设为生效版」。自动顶掉生效版的话，用户上传的可能是还没改完的一版，
+ * 那他正在检索的资料就换成了新内容。
+ */
+export function uploadSourceVersion(
+  sourceId: number,
+  file: File,
+  signal?: AbortSignal,
+): Promise<SourceV> {
+  const form = new FormData()
+  form.append('file', file)
+  return apiFetch<SourceV>(
+    `/api/v1/sources/${sourceId}/versions`,
+    signal ? { method: 'POST', body: form, signal } : { method: 'POST', body: form },
+  )
+}
+
+/** 引用了这份资料的某一篇研究。 */
+export interface SourceCitationV {
+  report_id: number
+  /** 报告标题——后端不另存标题，报告的标题就是原始提问。 */
+  question: string
+  /** 被引用的 PDF 页码，去重升序。空数组 = 引用来自非 PDF。 */
+  pages: number[]
+  /** 这份资料在这篇研究里被引了几次（按切片数）。 */
+  cite_count: number
+}
+
+/** 列出引用了这份资料的研究。 */
+export function fetchSourceCitations(
+  sourceId: number,
+  signal?: AbortSignal,
+): Promise<{ items: SourceCitationV[] }> {
+  return apiFetch<{ items: SourceCitationV[] }>(
+    `/api/v1/sources/${sourceId}/citations`,
+    signal ? { signal } : undefined,
+  )
+}
+
 /** 从错误响应体里取 `detail`。422 时它是**数组**（字段级校验），拼成人话。 */
 async function detailOf(res: Response): Promise<string> {
   try {
