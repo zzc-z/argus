@@ -53,7 +53,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       {/* 字体已由上方 next/font 的 geist / jetbrainsMono 变量注入。
           不要再加 Google Fonts 的 <link>——那会重复请求一次，
           并绕过 next/font 的自托管与预加载优化。 */}
-      <body className="min-h-screen bg-[var(--token-background)] text-[var(--token-on-background)] antialiased">
+      <body className="min-h-screen bg-(--token-background) text-(--token-on-background) antialiased">
         <UserProvider>
           <NotificationsProvider>{children}</NotificationsProvider>
         </UserProvider>
