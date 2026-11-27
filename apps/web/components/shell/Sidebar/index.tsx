@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation'
 
 import { IconSpan } from '@/components/common/IconSpan'
 import { ThemeToggle } from '@/components/common/ThemeToggle'
-import { useUser } from '@/lib/auth'
+import { UserMenu } from '@/app/(dashboard)/components/UserMenu'
 
 import type { RecentResearch } from '../types'
 
@@ -34,7 +34,6 @@ const NAV_ITEMS = [
 
 export function Sidebar({ recentResearch = EMPTY_RECENT }: SidebarProps) {
   const pathname = usePathname()
-  const { user } = useUser()
 
   return (
     <aside
@@ -116,14 +115,14 @@ export function Sidebar({ recentResearch = EMPTY_RECENT }: SidebarProps) {
 
       <div className="flex-1" />
 
-      {/* 底部：头像 + 设置 + 主题 */}
+      {/* 底部：用户菜单（含登出）+ 设置 + 主题 */}
       <div className="flex items-center gap-2.5 px-2.5 py-2">
-        <span className="flex h-[26px] w-[26px] items-center justify-center rounded-full bg-body text-[12px] font-semibold text-btn-primary-text">
-          {(user?.display_name ?? user?.email ?? '?').slice(0, 1).toUpperCase()}
-        </span>
-        <span className="truncate text-[13.5px] text-body">
-          {user?.display_name ?? user?.email ?? '未登录'}
-        </span>
+        {/*
+          用户菜单复用旧外壳的 UserMenu——它带**登出**功能，新设计稿的
+          侧边栏没画这个入口，但功能不能丢。它的样式在自己的 CSS Module 里
+          （仍是 Material token），新外壳里其余部分走设计 token。
+        */}
+        <UserMenu />
         <Link
           href="/settings"
           aria-label="设置"

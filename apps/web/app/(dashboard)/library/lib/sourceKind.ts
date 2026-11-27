@@ -1,11 +1,11 @@
 /**
- * 资料类型 → 展示标签与图标。**sources 页与 add-sources 页共用这一份。**
+ * 资料类型 → 展示标签与图标。**资料库页与添加资料弹窗共用这一份。**
  *
  * ## 为什么提取出来
  *
  * 之前两个页面各有一份 `Record`：
  * - `sources/lib/sourceTypes.ts` 的 `KIND_LABEL` / `ICON_NAME`
- * - `add-sources/lib/queueTypes.ts` 的 `KIND`
+ * - `library/lib/AddSources/queueTypes.ts` 的 `KIND`
  *
  * 两份各自都是 `Record<ApiSourceType, ...>`，后端加一个 `SourceType`
  * 时 TS 会同时在两处报错（这部分是好的），但**改了措辞不会**——
