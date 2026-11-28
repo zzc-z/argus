@@ -3,9 +3,9 @@
 import type { Route } from 'next'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Database, FileText, Moon, PanelLeft, Plus, Rss, Settings, Sun, type LucideIcon } from 'lucide-react'
 
-import { IconSpan } from '@/components/common/IconSpan'
-import { ThemeToggle } from '@/components/common/ThemeToggle'
 import { UserMenu } from '@/app/(dashboard)/components/UserMenu'
 
 import type { RecentResearch } from '../types'
@@ -13,11 +13,16 @@ import type { RecentResearch } from '../types'
 /**
  * 新外壳的侧边栏。
  *
- * 视觉规格来自设计稿 `docs/design/handoff/components/Sidebar.dc.html`：
- * 228px 宽、贴窗口边缘不浮动、顶部红黄绿窗口按钮、logo、新研究按钮
- * （带 ⌘K）、三个导航项、最近研究列表、底部头像与主题切换。
+ * 逐项照设计稿 `docs/design/handoff/components/Sidebar.dc.html`（暗色对照
+ * `dark/SidebarDark.dc.html`）：228px 宽、贴窗口边缘不浮动；从上到下是
+ * 窗口按钮 + 收起、logo、「新研究 ⌘K」、三个导航项、最近研究、底栏
+ * （头像 + 名字、设置、主题切换）。
  *
- * 配色全部走设计 token（globals.css 的设计变量段）。
+ * 画板里不在 tokens.css 的几个取值（新研究按钮的 72% 底、最近研究的
+ * 文字色、头像底色等）补在 globals.css 的「侧边栏专用」变量里，亮暗两套。
+ *
+ * 图标：画板是内联 SVG（17px、线宽 1.7），这里用形状一致的 lucide 图标、
+ * 同样的尺寸与线宽。
  */
 export interface SidebarProps {
   /** 最近研究列表（由 AppShell 传入，页面负责取数）。 */
@@ -26,11 +31,18 @@ export interface SidebarProps {
 
 const EMPTY_RECENT: RecentResearch[] = []
 
-const NAV_ITEMS = [
-  { href: '/reports', icon: 'article', label: '报告' },
-  { href: '/library', icon: 'dataset', label: '资料库' },
-  { href: '/topics', icon: 'dynamic_feed', label: '主题订阅' },
-] as const
+const NAV_ITEMS: ReadonlyArray<{ href: Route; icon: LucideIcon; label: string }> = [
+  { href: '/reports', icon: FileText, label: '报告' },
+  { href: '/library', icon: Database, label: '资料库' },
+  { href: '/topics', icon: Rss, label: '主题订阅' },
+]
+
+/** 导航项与最近研究行共用的底样式（画板 `off`）。 */
+const ROW = 'flex items-center rounded-[9px] px-[11px] py-[7px] text-[13.5px] no-underline'
+
+/** 选中态（画板 `on`）：半透明白底 + 顶部高光 + 发丝外圈 + 字重 500。 */
+const ROW_ACTIVE =
+  'aria-[current=page]:bg-sidebar-active aria-[current=page]:font-medium aria-[current=page]:text-title aria-[current=page]:shadow-sidebar-active'
 
 export function Sidebar({ recentResearch = EMPTY_RECENT }: SidebarProps) {
   const pathname = usePathname()
@@ -38,37 +50,37 @@ export function Sidebar({ recentResearch = EMPTY_RECENT }: SidebarProps) {
   return (
     <aside
       aria-label="主导航"
-      className="flex h-full w-sidebar shrink-0 flex-col bg-window pb-3 pl-2.5 pr-2.5 pt-4"
+      className="flex h-full min-h-[600px] w-sidebar shrink-0 flex-col bg-window px-2.5 pt-4 pb-3 text-title"
     >
       {/* 窗口按钮 + 收起侧边栏 */}
-      <div className="flex items-center gap-2 px-2 pb-[18px]">
-        <WindowDot color="#ff5f57" />
-        <WindowDot color="#febc2e" />
-        <WindowDot color="#28c840" />
+      <div className="flex items-center gap-2 px-2 pt-0.5 pb-[18px]">
+        <WindowDot className="bg-window-close" />
+        <WindowDot className="bg-window-minimize" />
+        <WindowDot className="bg-window-zoom" />
         <span className="flex-1" />
         <button
           type="button"
           aria-label="收起侧边栏"
-          className="flex h-7 w-7 items-center justify-center rounded-lg bg-transparent text-body-secondary transition-colors hover:bg-muted"
+          className="flex h-7 w-7 items-center justify-center rounded-lg bg-transparent text-body-secondary"
         >
-          <IconSpan name="menu" size={16} />
+          <PanelLeft aria-hidden="true" size={17} strokeWidth={1.7} />
         </button>
       </div>
 
       {/* logo */}
-      <div className="flex items-center gap-2.5 px-2 pb-3.5">
+      <div className="flex items-center gap-[9px] px-2 pb-3.5">
         <span className="flex h-[22px] w-[22px] items-center justify-center rounded-md bg-btn-primary">
-          <span className="h-1.5 w-1.5 rounded-full bg-btn-primary-text" />
+          <span className="h-1.5 w-1.5 rounded-full bg-sidebar-logo-dot" />
         </span>
-        <span className="text-[15px] font-semibold tracking-tight text-title">Argus</span>
+        <span className="text-[15px] font-semibold tracking-[-0.01em]">Argus</span>
       </div>
 
       {/* 新研究 */}
       <Link
         href="/explore"
-        className="mb-3 flex items-center gap-2.5 rounded-[11px] bg-glass px-[11px] py-2 text-[13.5px] text-title shadow-[0_0_0_0.5px_rgb(0_0_0/0.14),inset_0_1px_0_#fff,inset_0_-1px_0_rgb(0_0_0/0.04),0_1px_3px_rgb(20_22_26/0.08)]"
+        className="mb-3 flex items-center gap-[9px] rounded-[11px] bg-sidebar-new px-[11px] py-2 text-[13.5px] text-title no-underline shadow-sidebar-new"
       >
-        <IconSpan name="add" size={16} className="text-body-secondary" />
+        <Plus aria-hidden="true" size={16} strokeWidth={2} className="text-body-secondary" />
         新研究
         <span className="ml-auto flex gap-[3px]">
           <Kbd>⌘</Kbd>
@@ -76,36 +88,34 @@ export function Sidebar({ recentResearch = EMPTY_RECENT }: SidebarProps) {
         </span>
       </Link>
 
-      {/* 导航 */}
-      <nav className="flex flex-col gap-0.5">
+      {/* 导航：画板里三项紧挨着，没有间距 */}
+      <nav className="flex flex-col">
         {NAV_ITEMS.map((item) => (
-          <SidebarLink
+          <Link
             key={item.href}
             href={item.href}
-            icon={item.icon}
-            label={item.label}
-            active={isActive(pathname, item.href)}
-          />
+            aria-current={isActive(pathname, item.href) ? 'page' : undefined}
+            className={`${ROW} gap-2.5 text-title ${ROW_ACTIVE}`}
+          >
+            <item.icon aria-hidden="true" size={17} strokeWidth={1.7} className="text-body-secondary" />
+            {item.label}
+          </Link>
         ))}
       </nav>
 
       {/* 最近研究 */}
       {recentResearch.length > 0 ? (
         <>
-          <div className="px-[11px] pb-1.5 pt-[18px] text-[12px] font-semibold text-body-secondary">
-            最近研究
-          </div>
-          <div className="flex flex-col gap-0.5">
+          <div className="px-[11px] pt-[18px] pb-1.5 text-[12px] font-semibold text-body-secondary">最近研究</div>
+          <div className="flex flex-col">
             {recentResearch.map((item) => (
               <Link
                 key={item.href}
                 href={item.href as Route}
                 aria-current={isActive(pathname, item.href) ? 'page' : undefined}
-                className="flex items-center gap-2 rounded-[9px] px-[11px] py-[7px] text-[13.5px] text-body transition-colors hover:bg-muted"
+                className={`${ROW} gap-2 text-sidebar-recent ${ROW_ACTIVE}`}
               >
-                {item.running ? (
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-evidence" />
-                ) : null}
+                {item.running ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-evidence" /> : null}
                 <span className="truncate">{item.title}</span>
               </Link>
             ))}
@@ -115,74 +125,73 @@ export function Sidebar({ recentResearch = EMPTY_RECENT }: SidebarProps) {
 
       <div className="flex-1" />
 
-      {/* 底部：用户菜单（含登出）+ 通知 + 设置 + 主题 */}
+      {/* 底栏：头像 + 名字（点开是用户菜单，含通知中心与登出）、设置、主题 */}
       <div className="flex items-center gap-2.5 px-2.5 py-2">
-        {/*
-          用户菜单复用旧外壳的 UserMenu——它带**登出**功能，新设计稿的
-          侧边栏没画这个入口，但功能不能丢。它的样式在自己的 CSS Module 里
-          （仍是 Material token），新外壳里其余部分走设计 token。
-        */}
         <UserMenu />
-        <Link
-          href="/notifications"
-          aria-label="通知中心"
-          aria-current={isActive(pathname, '/notifications') ? 'page' : undefined}
-          className="ml-auto flex h-7 w-7 items-center justify-center rounded-lg text-body-secondary transition-colors hover:bg-muted"
-        >
-          <IconSpan name="notifications" size={16} />
-        </Link>
         <Link
           href="/settings"
           aria-label="设置"
           aria-current={isActive(pathname, '/settings') ? 'page' : undefined}
-          className="flex h-7 w-7 items-center justify-center rounded-lg text-body-secondary transition-colors hover:bg-muted"
+          className="ml-auto flex h-7 w-7 items-center justify-center rounded-lg text-body-secondary no-underline aria-[current=page]:bg-sidebar-active aria-[current=page]:text-title aria-[current=page]:shadow-sidebar-active"
         >
-          <IconSpan name="settings" size={16} />
+          <Settings aria-hidden="true" size={16} strokeWidth={1.7} />
         </Link>
-        <ThemeToggle />
+        <ThemeButton />
       </div>
     </aside>
   )
 }
 
-function WindowDot({ color }: { color: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="h-3 w-3 rounded-full shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.18)]"
-      style={{ background: color }}
-    />
-  )
+function WindowDot({ className }: { className: string }) {
+  return <span aria-hidden="true" className={`h-3 w-3 rounded-full shadow-window-dot ${className}`} />
 }
 
-function Kbd({ children }: { children: React.ReactNode }) {
+function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="rounded-[5px] bg-black/[0.06] px-[5px] text-[11px] leading-[18px] text-body-secondary">
+    <kbd className="rounded-[5px] bg-sidebar-kbd px-[5px] font-[inherit] text-[11px] leading-[18px] text-body-secondary">
       {children}
     </kbd>
   )
 }
 
-function SidebarLink({
-  href,
-  icon,
-  label,
-  active,
-}: {
-  href: string
-  icon: string
-  label: string
-  active: boolean
-}) {
+/** localStorage 里存主题的键。与 components/common/ThemeToggle（登录页在用）同一个。 */
+const THEME_KEY = 'argus.theme'
+
+/**
+ * 主题切换（画板底栏最右那个月亮）。
+ *
+ * 机制与 `components/common/ThemeToggle` 相同：读写 localStorage 的
+ * `argus.theme`、往 `<html>` 上写 `data-theme`。不直接复用那个组件——
+ * 它是 Material 图标 + 旧样式，登录页还在用，改它会连带改旧页面。
+ */
+function ThemeButton() {
+  const [dark, setDark] = useState(false)
+
+  useEffect(() => {
+    const isDark = window.localStorage.getItem(THEME_KEY) === 'dark'
+    document.documentElement.dataset.theme = isDark ? 'dark' : 'light'
+    // localStorage 只在浏览器侧可读，首帧只能先按亮色渲染、挂载后再同步。
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDark(isDark)
+  }, [])
+
+  const toggle = () => {
+    const next = !dark
+    setDark(next)
+    document.documentElement.dataset.theme = next ? 'dark' : 'light'
+    window.localStorage.setItem(THEME_KEY, next ? 'dark' : 'light')
+  }
+
+  const Icon = dark ? Sun : Moon
   return (
-    <Link
-      href={href as Route}
-      aria-current={active ? 'page' : undefined}
-      className="flex items-center gap-2.5 rounded-[9px] px-[11px] py-[7px] text-[13.5px] text-body transition-colors hover:bg-muted aria-[current=page]:bg-sidebar-active aria-[current=page]:text-title aria-[current=page]:shadow-[inset_0_1px_0_rgb(255_255_255/0.9),0_0_0_0.5px_rgb(0_0_0/0.08)]"
+    <button
+      type="button"
+      onClick={toggle}
+      aria-label={dark ? '切换为亮色主题' : '切换为暗色主题'}
+      className="flex h-7 w-7 items-center justify-center rounded-lg bg-transparent text-body-secondary"
     >
-      <IconSpan name={icon} size={18} className="text-body-secondary" />
-      {label}
-    </Link>
+      <Icon aria-hidden="true" size={16} strokeWidth={1.7} />
+    </button>
   )
 }
 

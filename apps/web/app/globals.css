@@ -134,6 +134,10 @@
 
      不补的话这些类**根本不生成**——不报错，只是元素悄悄没了颜色。
      透明度变体（bg-red-500/10）需要基色存在才生成。 */
+  /* macOS 窗口按钮（侧边栏左上角）。亮暗不变——设计规范：窗口按钮保持原色。 */
+  --color-window-close: #ff5f57;
+  --color-window-minimize: #febc2e;
+  --color-window-zoom: #28c840;
   --color-red-300: #fca5a5;
   --color-red-500: #ef4444;
   --color-red-600: #dc2626;
@@ -255,6 +259,11 @@ body {
   --color-selected: var(--bg-selected);
   --color-glass: var(--glass);
   --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-new: var(--sidebar-new-bg);
+  --color-sidebar-kbd: var(--sidebar-kbd-bg);
+  --color-sidebar-recent: var(--sidebar-recent-text);
+  --color-sidebar-avatar: var(--sidebar-avatar-bg);
+  --color-sidebar-logo-dot: var(--sidebar-logo-dot);
 
   /* text */
   --color-title: var(--text-title);
@@ -310,6 +319,9 @@ body {
   --shadow-panel: var(--shadow-stack-panel);
   --shadow-glass: var(--shadow-stack-glass);
   --shadow-popover: var(--shadow-stack-popover);
+  --shadow-sidebar-active: var(--sidebar-active-shadow);
+  --shadow-sidebar-new: var(--sidebar-new-shadow);
+  --shadow-window-dot: inset 0 0 0 0.5px var(--window-dot-ring);
 
   /* layout */
   --spacing-sidebar: 228px;
@@ -357,7 +369,7 @@ body {
      新页面（library / settings / explore + 新外壳）只用这一段。 */
 
   /* Surfaces */
-  --bg-window: #eceef0; /* 窗口底色 / 侧边栏 */
+  --bg-window: #ecedf0; /* 窗口底色 / 侧边栏 */
   --bg-panel: #fafbfc; /* 内容面板（离窗口 8px） */
   --bg-surface: #ffffff; /* 卡片、输入框、列表行 */
   --bg-subtle: #f4f5f7; /* 表头、安静填充 */
@@ -366,6 +378,17 @@ body {
   --glass: rgb(255 255 255 / 80%); /* 进度卡、悬停卡、输入框、保存条 */
   --glass-blur: blur(30px) saturate(170%);
   --sidebar-active: rgb(255 255 255 / 62%);
+  /* 侧边栏专用（tokens.css 没有，取值来自 components/Sidebar.dc.html 与 dark/SidebarDark.dc.html） */
+  --sidebar-active-shadow: inset 0 1px 0 rgb(255 255 255 / 90%), 0 0 0 0.5px rgb(0 0 0 / 8%);
+  --sidebar-new-bg: rgb(255 255 255 / 72%);
+  --sidebar-new-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 14%), inset 0 1px 0 #fff, inset 0 -1px 0 rgb(0 0 0 / 4%),
+    0 1px 3px rgb(20 22 26 / 8%);
+  --sidebar-kbd-bg: rgb(0 0 0 / 6%);
+  --sidebar-recent-text: #30343c;
+  --sidebar-avatar-bg: #2a2d34;
+  --sidebar-logo-dot: #fff;
+  --window-dot-ring: rgb(0 0 0 / 18%);
 
   /* Text */
   --text-title: #1d1d1f;
@@ -624,6 +647,16 @@ html[data-theme='dark'] {
   --bg-selected: #33343a;
   --glass: rgb(44 45 50 / 80%);
   --sidebar-active: rgb(255 255 255 / 8%);
+  --sidebar-active-shadow: inset 0 1px 0 rgb(255 255 255 / 6%), 0 0 0 0.5px rgb(255 255 255 / 11%);
+  --sidebar-new-bg: rgb(44 45 50 / 72%);
+  --sidebar-new-shadow:
+    0 0 0 0.5px rgb(255 255 255 / 17%), inset 0 1px 0 rgb(255 255 255 / 6%),
+    inset 0 -1px 0 rgb(0 0 0 / 4%), 0 1px 3px rgb(0 0 0 / 24%);
+  --sidebar-kbd-bg: rgb(255 255 255 / 8%);
+  --sidebar-recent-text: #c8cacf;
+  --sidebar-avatar-bg: #4a4c53;
+  --sidebar-logo-dot: #2c2d32;
+  --window-dot-ring: rgb(255 255 255 / 21%);
 
   --text-title: #f2f2f4;
   --text-body: #d7d8dc;
