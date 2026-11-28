@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Argus 资料库：批量删除（暗色）</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Noto+Sans+SC:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#F2F2F4}
+button{font:inherit;color:inherit}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes barUp{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
+.it{animation:rise .42s cubic-bezier(.2,.7,.2,1) both}
+.bar-up{animation:barUp .24s cubic-bezier(.2,.7,.2,1) both}
+.lib-row .lib-check{opacity:0}
+.lib-row:hover .lib-check,.lib-row.is-hover .lib-check,.sel .lib-check{opacity:1}
+.lib-fold{transition:grid-template-rows .24s cubic-bezier(.2,.7,.2,1),opacity .18s ease}
+@media (prefers-reduced-motion: reduce){.it,.bar-up{animation:none}.lib-fold{transition:none}}
+</style>
+</helmet>
+<div style="height: 100vh; width: 100%">
+  <dc-import name="LibListDark" selecting="{{ true }}" confirm="{{ true }}" hint-size="100%,100%"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

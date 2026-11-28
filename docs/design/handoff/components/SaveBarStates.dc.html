@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>保存结果的四种样式</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Noto+Sans+SC:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit}
+</style>
+</helmet>
+<div style="width: 760px; height: 360px; box-sizing: border-box; padding: 28px 100px; background: #FAFBFC; display: flex; flex-direction: column; gap: 22px; font-family: 'Instrument Sans', 'PingFang SC', 'Noto Sans SC', sans-serif; color: #1D1D1F">
+  <dc-import name="SaveBar" kind="dirty" count="{{ 1 }}" hint-size="560px,56px"></dc-import>
+  <dc-import name="SaveBar" kind="saved" hint-size="560px,56px"></dc-import>
+  <dc-import name="SaveBar" kind="nochange" hint-size="560px,56px"></dc-import>
+  <dc-import name="SaveBar" kind="failed" hint-size="560px,56px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":360}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
