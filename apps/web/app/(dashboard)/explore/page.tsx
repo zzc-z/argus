@@ -38,13 +38,13 @@ import {
 } from 'react'
 import { useSearchParams } from 'next/navigation'
 
+import { InspectorDrawer } from './components/InspectorDrawer'
 import {
-  InspectorDrawer,
   buildCitationPayload,
   emptyInspectorPayload,
   type InspectorPayload,
   type SourceTextState,
-} from './components/InspectorDrawer'
+} from './inspector'
 import type { ReportCitation } from './components/ReportBody'
 import { ResearchView } from './components/ResearchView'
 import type { ResearchTemplate } from './components/ResearchEmpty'
