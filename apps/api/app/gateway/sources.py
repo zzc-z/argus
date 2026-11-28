@@ -235,6 +235,11 @@ async def list_versions(
                 .where(
                     Source.group_id == source.group_id,
                     Source.user_id == user.id,
+                    # **过滤 superseded**：那是被重复上传路径作废的行，
+                    # 用户从没 knowingly 上传过它。列表页（``list_owned``）
+                    # 也过滤了——两处口径必须一致，否则版本清单里会冒出
+                    # 用户不认识的「幽灵版本」。
+                    Source.status != SourceStatus.SUPERSEDED,
                 )
                 .order_by(Source.version_no)
             )
@@ -344,6 +349,9 @@ async def create_version(
         version_no=(max_no or 0) + 1,
         # **不生效**：用户要手动切。见上面的说明。
         is_active=False,
+        # 摄取成功后**也不自动接管**——``grouping.activate_if_newest``
+        # 会看这一列。用户上传的可能是还没改完的一版。
+        auto_activate=False,
     )
     db.add(new_source)
     await db.commit()
@@ -390,6 +398,7 @@ async def list_citations(
                 Report.id,
                 Report.question,
                 ReportSource.chunk_id,
+                ReportSource.cite_count,
                 DocumentChunk.page,
             )
             .join(ReportSource, ReportSource.report_id == Report.id)
@@ -403,7 +412,7 @@ async def list_citations(
     ).all()
 
     by_report: dict[int, SourceCitationResponse] = {}
-    for report_id, _rid, question, _chunk_id, page in rows:
+    for report_id, _rid, question, _chunk_id, cite_count, page in rows:
         entry = by_report.get(report_id)
         if entry is None:
             entry = SourceCitationResponse(
@@ -413,7 +422,12 @@ async def list_citations(
                 cite_count=0,
             )
             by_report[report_id] = entry
-        entry.cite_count += 1
+        # **用 ReportSource.cite_count**（这个切片在正文里被引了几次），
+        # 不是切片数。一份报告把同一个切片引 5 次，引用次数是 5——
+        # 报告详情页（``gateway/reports.py`` 的 ``_load_citations``）读的是
+        # 同一个字段，两处口径必须一致，否则同一份数据在两个页面给出
+        # 不同的数字。
+        entry.cite_count += cite_count
         if page is not None and page not in entry.pages:
             entry.pages.append(page)
 

@@ -73,6 +73,12 @@ class SourceResponse(BaseModel):
     **由后端算好，不让前端拼**——拼法要跟「什么算一组」保持一致，
     两处各拼一次必然漂移。
     """
+    auto_activate: bool = True
+    """摄取成功后是否自动接管生效位。
+
+    False = 用户手动上传的新版本，**不会**自动接管——前端要提示用户
+    「要不要设为生效版」，而不是等它悄悄换掉检索内容。
+    """
 
 
 class SourceListResponse(BaseModel):
@@ -127,7 +133,12 @@ class SourceCitationResponse(BaseModel):
     pages: list[int]
     """被引用的页码（PDF 页码）。空列表 = 引用来自非 PDF（网页/文本），没有页码。"""
     cite_count: int
-    """这份资料在这篇报告里被引了几次（按切片数）。"""
+    """这份资料在这篇报告里被引了几次。
+
+    取 ``ReportSource.cite_count``（切片在正文里被引的次数）求和——
+    与报告详情页 ``_load_citations`` 同一口径。一份报告把同一个切片
+    引 5 次，这里是 5，不是 1。
+    """
 
 
 class SourceCitationListResponse(BaseModel):

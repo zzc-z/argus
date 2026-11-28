@@ -106,8 +106,10 @@ async def _report(db: AsyncSession, user_id: int, question: str) -> Report:
     return report
 
 
-async def _cite(db: AsyncSession, report_id: int, chunk_id: int, n: int = 1) -> ReportSource:
-    row = ReportSource(report_id=report_id, chunk_id=chunk_id, n=n)
+async def _cite(
+    db: AsyncSession, report_id: int, chunk_id: int, n: int = 1, cite_count: int = 1
+) -> ReportSource:
+    row = ReportSource(report_id=report_id, chunk_id=chunk_id, n=n, cite_count=cite_count)
     db.add(row)
     await db.commit()
     await db.refresh(row)
@@ -527,3 +529,123 @@ async def test_list_citations_returns_empty_for_uncited_source(
 
     assert resp.status_code == 200
     assert resp.json()["items"] == []
+
+
+async def test_list_citations_uses_real_cite_count(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """引用次数要用 ReportSource.cite_count，不是切片数。
+
+    一份报告把同一个切片引 5 次，``cite_count`` 是 5。报告详情页
+    （``_load_citations``）读的是同一个字段——两处口径必须一致，
+    否则同一份数据在两个页面给出不同的数字。
+    """
+    me = await _user(api_db, "c8@t.local")
+    src = await _source(api_db, me.id)
+    report = await _report(api_db, me.id, "多次引用的研究")
+    chunk = await _chunk(api_db, src.id, page=1)
+    await _cite(api_db, report.id, chunk.id, n=1, cite_count=5)
+    _auth(client, me)
+
+    resp = client.get(f"/api/v1/sources/{src.id}/citations")
+
+    assert resp.status_code == 200
+    items = resp.json()["items"]
+    assert len(items) == 1
+    # 5 次引用，不是 1 个切片。
+    assert items[0]["cite_count"] == 5
+
+
+async def test_list_versions_excludes_superseded_rows(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """版本清单要过滤 superseded——那是重复上传路径作废的行。
+
+    列表页（``list_owned``）过滤了它，两处口径必须一致，否则版本清单里
+    会冒出用户不认识的「幽灵版本」。
+    """
+    me = await _user(api_db, "v10@t.local")
+    gid = await _group(api_db, me.id)
+    live = await _source(api_db, me.id, group_id=gid, version_no=1, is_active=True)
+    await _source(
+        api_db,
+        me.id,
+        group_id=gid,
+        version_no=2,
+        is_active=False,
+        status=SourceStatus.SUPERSEDED,
+    )
+    _auth(client, me)
+
+    resp = client.get(f"/api/v1/sources/{live.id}/versions")
+
+    assert resp.status_code == 200
+    ids = [i["id"] for i in resp.json()["items"]]
+    assert ids == [live.id]
+
+
+async def test_upload_version_does_not_auto_activate_after_ingest(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """新版本摄取成功后**不接管**生效位——等用户自己确认。
+
+    摄取路径会调 ``grouping.activate_if_newest``，它无条件把最新版本
+    设为生效版。不挡住它的话，用户上传半成品时检索内容会静默换掉。
+    """
+    from app.services import grouping
+
+    me = await _user(api_db, "u10@t.local")
+    gid = await _group(api_db, me.id)
+    v1 = await _source(api_db, me.id, group_id=gid, version_no=1, is_active=True)
+    _auth(client, me)
+
+    resp = client.post(
+        f"/api/v1/sources/{v1.id}/versions",
+        files={"file": ("v2.txt", "第二版内容".encode(), "text/plain")},
+    )
+    assert resp.status_code == 201
+    new_id = resp.json()["id"]
+
+    new_source = await api_db.get(Source, new_id)
+    assert new_source is not None
+    assert new_source.auto_activate is False
+
+    # 模拟摄取成功：状态转 indexed，然后走激活逻辑。
+    new_source.status = SourceStatus.INDEXED
+    await api_db.commit()
+
+    await grouping.activate_if_newest(api_db, new_source)
+    await api_db.commit()
+
+    # 新版本没有接管。
+    await api_db.refresh(new_source)
+    await api_db.refresh(v1)
+    assert new_source.is_active is False
+    # 旧版仍然是生效版。
+    assert v1.is_active is True
+
+
+async def test_activate_endpoint_can_switch_to_new_version(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """用户确认后可以手动切到新版本（走已有的 activate 端点）。"""
+    me = await _user(api_db, "u11@t.local")
+    gid = await _group(api_db, me.id)
+    v1 = await _source(api_db, me.id, group_id=gid, version_no=1, is_active=True)
+    v2 = await _source(
+        api_db,
+        me.id,
+        group_id=gid,
+        version_no=2,
+        is_active=False,
+        status=SourceStatus.INDEXED,
+    )
+    _auth(client, me)
+
+    resp = client.patch(f"/api/v1/sources/{v2.id}/activate")
+
+    assert resp.status_code == 200
+    await api_db.refresh(v1)
+    await api_db.refresh(v2)
+    assert v2.is_active is True
+    assert v1.is_active is False
