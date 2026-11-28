@@ -6,8 +6,8 @@
 ## 一句话状态
 
 **阶段 0（地基）+ CR 两轮已 merge 进 master**（`6d4889a`）。**阶段 1 进行中**：
-1A（研究页）完成；1B（资料库）完成并已合进 master（`bc92183`）；
-**1C（设置）未完成**——它的 agent 因套餐额度触顶（429）中途停止，只写了约 490 行。
+**三页全部完成并合进 master**：1A 研究页、1B 资料库（`bc92183`）、1C 设置（`cf883d6`）。
+三页不再有 `.module.css` 与 Material 图标。下一步：阶段 2 的 `/code-review high`。
 
 ## 分支与提交
 
@@ -20,6 +20,8 @@
 | --- | --- | --- |
 | 1A | `9105590` `62fabd3` `b07ece1` `c95e26b` `abbab22` | 研究页改版：进度卡 / 引用来源卡 / 空状态 / 玻璃追问框 + 停止键 |
 | 1B | `f458623` `18551bd`，合并 `bc92183` | 资料库改版：可展开文件列表 + 添加资料弹窗；`/add-sources` 删除并 308 到 `/library` |
+| 1A 补 | `43ca81f` `c661c45` `9a5a570` | 引用校验面板 / 模板菜单 / 详情抽屉换 token；修「跑过一次研究后进不了空状态」 |
+| 1C | `6bff8d7`，合并 `cf883d6` | 设置页改版：从上到下一整页 + 保存条；删旧组件与 view.ts 死映射 |
 
 | 阶段 | 提交 | 内容 |
 | --- | --- | --- |
@@ -117,7 +119,19 @@
 | --- | --- | --- | --- |
 | 1A 研究页 | 主会话 | master（直接改） | **已完成** |
 | 1B 资料库 | Sonnet agent + 主会话收尾 | `/Users/zzc-z/argus-stage1-library` / `feat/stage1-library` | **已完成，已合进 master** |
-| 1C 设置 | Sonnet agent | `/Users/zzc-z/argus-stage1-settings` / `feat/stage1-settings` | **中断**（额度 429），半成品未提交：`ProfileSection/` `SettingsField/` `useCredentialsForm.ts`，另有一个临时文件 `__scratch.tsx` 待删 |
+| 1C 设置 | Sonnet agent（额度中断后续派）+ 主会话收尾 | `/Users/zzc-z/argus-stage1-settings` / `feat/stage1-settings` | **已完成，已合进 master** |
+
+两个 worktree（`argus-stage1-library` / `argus-stage1-settings`）已无用，可删：
+`git worktree remove ../argus-stage1-library && git worktree remove ../argus-stage1-settings`
+（沙箱里跑不了，要在自己终端或放行后跑）。
+
+1C 交付说明里的待定项（进 CR / 阶段 3 一并看）：
+- 三个模型框是文本输入不是下拉——后端没有「可选模型列表」接口
+- `SaveBar` 的 `nochange` 态不渲染，「没有需要保存的改动」改用 Toast
+- 个人资料编辑：`PATCH /api/v1/me` 已备好，但 `UserContextValue` 类型没声明
+  `updateProfile`，且编辑交互设计稿没画
+- 检索索引告警文案改成「还有 N 个切片没建立检索索引」——后端只给切片数没有份数
+- 旧版「核对模型与复杂任务模型相同」的警告没保留（设计稿说默认跟随）
 
 1B 主会话收尾时修的两处（agent 写法会在实际使用中出错）：
 - 上传新版本后弹窗立刻让点「设为生效版」，但上传返回 `pending`、后端对未建好索引的版本激活返回 409——改成弹窗轮询到 `indexed` 才可点
@@ -140,8 +154,8 @@
 
 接下来：
 
-1. 1C 设置页：续派 agent（额度重置后）或主会话自己做——待用户定
-2. 合并 1C → 复跑门禁 → `/code-review high`（≤2 轮）
+1. `/code-review high`（≤2 轮），范围 `6d4889a..HEAD`
+2. 视觉 / 动效审查
 3. 阶段 3 文档统一更新（清单见 `IMPLEMENTATION-PLAN.md` 的「阶段 3 要改的规则」）
 
 ### 派 agent 时的三个约束（别踩）
