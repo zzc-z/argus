@@ -106,11 +106,13 @@
   新增 motion / lucide-react / tw-animate-css 依赖；图标规则同上。
 - `docs/CONVENTIONS.md`、`apps/web/CONTRIBUTING.md`：token 速查表与字号表。
 
-## 待决（旧外壳砍掉入口但页面还留着）
+## 已定的路由去留
 
-- `/dashboard`（研究看板）：新侧边栏没有它的入口，设计稿也没画这一项。
-  现在只剩 404 页的「返回首页」按钮能到。**待用户定**：加入口 / 重定向到
-  `/explore` 并删页 / 保留现状。
+- `/dashboard`（研究看板）：**保留路由，不进新侧边栏**（已定决策 3）。
+  设计稿没有这一项；404 页的「返回首页」按钮仍指向它。
 - `/explore`：侧边栏的「新研究」按钮指向它，可达。
-- `ServiceStatusCard` / `SessionBadge`：旧外壳删了之后 0 处引用，成了死代码。
-  等 `/dashboard` 的去留定了再一起处理。
+- `ServiceStatusCard` / `SessionBadge` / `ServiceStatusPill`：旧外壳删除后
+  0 引用，**已删**（`UserMenu` 已覆盖用户标识；设计稿侧边栏底部不画服务状态）。
+- `dashboard/components/Sidebar` 与 `dashboard/components/TopBar`：master 上
+  就已是死代码（旧 layout 用的是 `(dashboard)/components/`），**本次不动**——
+  既有存量问题，不在改版范围内。

@@ -5,14 +5,13 @@
 
 ## 一句话状态
 
-**阶段 0（地基）已完成并通过 CR 两轮审查**，19 个提交在 `feat/ui-redesign` 分支上，
-**尚未 merge 进 master**。下一步：用户定一件事（`/dashboard` 去留）→ merge → 派阶段 1
-的两个 agent（资料库 / 设置）。
+**阶段 0（地基）已完成并通过 CR 两轮审查**，20 个提交在 `feat/ui-redesign` 分支上，
+**尚未 merge 进 master**。下一步：merge → 派阶段 1 的两个 agent（资料库 / 设置）。
 
 ## 分支与提交
 
 分支：`feat/ui-redesign`（从 master `9d86a69` 起）
-提交范围：`ff91f69~1..8a8069d`（19 个提交）
+提交范围：`ff91f69~1..HEAD`（20 个提交）
 
 | 阶段 | 提交 | 内容 |
 | --- | --- | --- |
@@ -93,18 +92,20 @@
 匹配上 `text-red-3000`）；最可靠的验证是浏览器里 `getComputedStyle`。
 
 
-## 待用户决定（1 件）
+## 路由去留（已定）
 
-**`/dashboard`（研究看板）的去留**。新侧边栏按设计稿只有三个导航项（报告/资料库/
-主题订阅），`/dashboard` 没有入口，只剩 404 页的「返回首页」按钮能到。
-三种走法：加入口 / 重定向到 `/explore` 并删页 / 保留现状。
+**`/dashboard`（研究看板）保留路由、不进新侧边栏**——这本来就是 IMPLEMENTATION-PLAN.md
+的**已定决策 3**，后半截「待决」是同一件事的重复表述，现已合并。
 
-连带：`ServiceStatusCard` / `SessionBadge` 因旧外壳删除而 0 引用，成了死代码，
-等这个决定一起处理。
+连带处理：`ServiceStatusCard` / `SessionBadge` / `ServiceStatusPill` 因旧外壳删除而
+0 引用，**已删**（`UserMenu` 已覆盖用户标识；设计稿侧边栏底部不画服务状态）。
+
+`dashboard/components/Sidebar` 与 `TopBar` 在 master 上就已是死代码（旧 layout 用的是
+`(dashboard)/components/`），**本次不动**——既有存量，不在改版范围。
 
 ## 接下来要做（阶段 1）
 
-1. 用户定 `/dashboard` → merge `feat/ui-redesign` 进 master
+1. merge `feat/ui-redesign` 进 master
 2. 从 master 拉两个 worktree，派两个 agent（Sonnet）并行：
    - **1B 资料库**：`app/(dashboard)/library/**` + 「添加资料」弹窗（`/add-sources` 页面删掉）
    - **1C 设置**：`app/(dashboard)/settings/**` + 保存条
