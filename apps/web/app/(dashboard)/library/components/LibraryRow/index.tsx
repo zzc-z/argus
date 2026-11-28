@@ -13,6 +13,7 @@ import {
   formatRelativeTime,
   groupStatus,
   groupUpdatedAt,
+  processingVersion,
   type RowStatus,
   type SourceGroup,
 } from '../../lib/libraryTypes'
@@ -77,7 +78,7 @@ export function LibraryRow({
 
         <CitationCell group={group} status={status} onOpen={toggle} />
 
-        <LibraryStatus status={status} stage={primary.status} />
+        <LibraryStatus status={status} stage={processingVersion(group)?.status} />
 
         <span className="whitespace-nowrap text-[12.5px] text-body-tertiary">
           {formatRelativeTime(groupUpdatedAt(group))}

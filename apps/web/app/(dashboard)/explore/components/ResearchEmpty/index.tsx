@@ -1,8 +1,8 @@
 'use client'
 
-import { useState } from 'react'
 import { m } from 'motion/react'
-import { ChevronDown, FolderOpen, Plus } from 'lucide-react'
+import Link from 'next/link'
+import { FolderOpen, Plus } from 'lucide-react'
 
 import { enterVariants, staggerContainer } from '@/lib/motion'
 
@@ -37,6 +37,10 @@ export interface ResearchEmptyProps {
   lastReportId?: number
   /** 三张模板卡。 */
   templates: ResearchTemplate[]
+  /** 输入框的值。受控——父级持有它（预填的 `?question=` 要能显示出来）。 */
+  value: string
+  /** 输入框内容变化。 */
+  onChange: (value: string) => void
   /** 提交问题。 */
   onSubmit: (question: string) => void
   /** 打开模板菜单。 */
@@ -59,11 +63,11 @@ export function ResearchEmpty({
   lastQuestion,
   lastReportId,
   templates,
+  value,
+  onChange,
   onSubmit,
   onOpenTemplates,
 }: ResearchEmptyProps) {
-  const [value, setValue] = useState('')
-
   const submit = () => {
     const trimmed = value.trim()
     if (!trimmed) return
@@ -108,28 +112,31 @@ export function ResearchEmpty({
           id="new-ask"
           rows={3}
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => onChange(e.target.value)}
           placeholder="提一个研究问题，比如“中小团队做 RAG，用 pgvector 还是专用向量数据库？”"
           className="h-[72px] w-full resize-none border-0 bg-transparent p-0 text-[16px] leading-6 text-title outline-none placeholder:text-body-tertiary"
         />
         <div className="mt-1.5 ml-[-6px] flex items-center gap-2">
-          <button
-            type="button"
+          {/* 添加资料：去资料库页的添加弹窗。 */}
+          <Link
+            href="/library"
             aria-label="添加资料"
-            onClick={onOpenTemplates}
             className="flex h-8 w-8 items-center justify-center rounded-pill bg-transparent text-body-secondary transition-colors hover:bg-muted"
           >
             <Plus aria-hidden="true" size={19} strokeWidth={1.8} />
-          </button>
-          <button
-            type="button"
-            onClick={onOpenTemplates}
-            className="flex h-[30px] items-center gap-[7px] rounded-pill bg-transparent px-[11px] text-[13px] text-body shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.16)] transition-colors hover:bg-muted"
-          >
+          </Link>
+          {/*
+            检索范围：**静态说明**，不是可点的下拉。
+
+            后端 `AskRequest`（apps/api/app/schemas/research.py:13）只有
+            question 与 replace_run_id，没有 scope 字段——没有可切换的范围。
+            画板上它画成下拉是因为设计稿画的是完整形态；这里不能给它挂一个
+            「点了什么也不发生」的按钮，那比不做更糟。
+          */}
+          <span className="flex h-[30px] items-center gap-[7px] rounded-pill bg-transparent px-[11px] text-[13px] text-body shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.16)]">
             <FolderOpen aria-hidden="true" size={14} strokeWidth={1.9} className="text-body-secondary" />
             你的资料和公开网络
-            <ChevronDown aria-hidden="true" size={11} strokeWidth={2.4} className="text-body-secondary" />
-          </button>
+          </span>
           <button
             type="button"
             onClick={onOpenTemplates}
@@ -169,7 +176,7 @@ export function ResearchEmpty({
         <div className="px-1 pb-2.5 text-[12.5px] text-body-tertiary">从模板开始</div>
         <div className="grid grid-cols-3 gap-3">
           {templates.map((tpl) => (
-            <TemplateCard key={tpl.title} template={tpl} onPick={() => setValue(tpl.prompt)} />
+            <TemplateCard key={tpl.title} template={tpl} onPick={() => onChange(tpl.prompt)} />
           ))}
         </div>
       </m.div>

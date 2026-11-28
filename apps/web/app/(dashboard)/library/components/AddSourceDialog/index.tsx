@@ -135,10 +135,17 @@ export function AddSourceDialog({ open, onClose }: AddSourceDialogProps) {
 
   // 在 **effect 里**同步（不是渲染期写 ref——那在并发渲染下会拿到
   // 未提交的队列），定时器读 ref 拿到的永远是最近一次提交后的值。
+  //
+  // **弹窗关闭时停掉所有链**：这个组件是常驻的（`open` 只控制内部内容
+  // 的条件渲染，组件本身一直在），所以卸载时的清理帮不上忙。少了这一
+  // 支，用户传完资料关掉弹窗，后台仍每 1.5s 打一批 fetchSource——
+  // 弹窗没了，流量还在。
   useEffect(() => {
-    if (open) {
-      syncPollingChains(pollingRef, sources, setSources)
+    if (!open) {
+      stopAllChains(pollingRef.current)
+      return
     }
+    syncPollingChains(pollingRef, sources, setSources)
   }, [sources, open])
 
   // 组件卸载时停掉所有链——否则 setState 打在已卸载组件上。
@@ -298,6 +305,12 @@ export function AddSourceDialog({ open, onClose }: AddSourceDialogProps) {
  * 放在组件外（而不是内联在 effect 里）是为了让 effect 只做「同步」——
  * 链的创建与销毁是独立的职责，混在一起会让依赖数组很难读。
  */
+/** 停掉所有轮询链并清空。弹窗关闭时与组件卸载时都调它。 */
+function stopAllChains(chains: Map<number, () => void>): void {
+  for (const stop of chains.values()) stop()
+  chains.clear()
+}
+
 function syncPollingChains(
   pollingRef: React.RefObject<Map<number, () => void>>,
   sources: readonly SourceV[],

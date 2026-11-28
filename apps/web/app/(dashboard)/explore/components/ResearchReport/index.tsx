@@ -119,6 +119,11 @@ export function ResearchReport({
             >
               <span aria-hidden="true">⚠</span>
               {faithfulnessSummary.doubtfulCount} 处存疑
+              {/* 画板的按钮带这句提示（ResearchDone.dc.html 的 doubtHint）：
+                  告诉用户点了会发生什么。 */}
+              <span className="font-normal text-body-secondary">
+                {showDoubtful ? '，已在正文标出' : '，点击在正文标出'}
+              </span>
             </button>
           ) : null}
         </div>

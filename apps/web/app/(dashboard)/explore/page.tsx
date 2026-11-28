@@ -80,6 +80,7 @@ import {
   writeLastRun,
 } from './lastRun'
 import { writeActiveRunId } from './activeRun'
+import { useRunClock } from './useRunClock'
 import { useRunSession } from './useRunSession'
 import { formatClock, formatDuration, formatElapsed } from './formatElapsed'
 import { toMiniProgress, toMiniText, toProgressSteps, toSourceText } from './steps'
@@ -804,12 +805,25 @@ export default function ExplorePage() {
 
     void (async () => {
       try {
-        await fetch(`${API_BASE}/api/v1/research/runs/${encodeURIComponent(runId)}`, {
+        const response = await fetch(`${API_BASE}/api/v1/research/runs/${encodeURIComponent(runId)}`, {
           method: 'DELETE',
           credentials: 'include',
         })
-      } catch {
-        // 取消失败不该挡住界面——用户要的是「别再往下写了」。
+        if (!response.ok) {
+          throw new Error(`取消失败：HTTP ${response.status}`)
+        }
+      } catch (err) {
+        // **取消失败必须告诉用户**。
+        //
+        // 静默切「已完成」的话，用户以为这一轮停了、重新提问——而服务端
+        // 那一轮其实还在跑，继续烧 token 并占着并发槽位。用户既看不到
+        // 提示，也查不出为什么新的一轮起不来。
+        setErrorInfo({
+          code: 'cancel_failed',
+          message: `没能取消这一轮研究（${err instanceof Error ? err.message : String(err)}）。它可能还在后台运行。`,
+          retryable: true,
+        })
+        return
       }
       setRunState('completed')
       setFaithfulness((prev) => (prev.kind === 'pending' ? { kind: 'abort' } : prev))
@@ -880,8 +894,21 @@ export default function ExplorePage() {
 
   // ── 派生给展示层的数据 ──
 
+  /**
+   * 每秒一跳的时钟，只在研究进行中走动。
+   *
+   * 进度卡右侧的实时耗时（画板：`0:18`）是「基线 + 本段已过时间」，
+   * 「本段已过时间」要靠现在的时刻减「本段开始的时刻」——没有这个
+   * 时钟，正在跑的那一步右侧永远是空的，用户分不清「在跑但慢」与
+   * 「卡死了」。
+   */
+  const now = useRunClock(runState === 'running')
+
+  /** 非运行态不显示实时耗时（`timeOf` 收到 null 就不显示）。 */
+  const stepClock = runState === 'running' ? now : null
+
   /** 五步骤（设计稿的动作名，不是智能体名）。 */
-  const steps = toProgressSteps(nodes, null)
+  const steps = toProgressSteps(nodes, stepClock)
   /** 收起时显示的迷你进度条。 */
   const miniProgress = toMiniProgress(steps)
   /** 收起时显示的进度文案。 */
@@ -922,11 +949,21 @@ export default function ExplorePage() {
     return map
   }, [faithfulness])
 
-  /** 存疑的原句（供正文高亮定位）。 */
+  /**
+   * 存疑的原句（供正文高亮定位）。
+   *
+   * **受 `showDoubtful` 控制**：设计稿 `ResearchDone.dc.html` 的
+   * `showDoubt` 默认 false——正文一开始是干净的，用户点「N 处存疑」
+   * 才铺琥珀底（提交 `9105590` 的说明也写了「点了才铺，没点不铺」）。
+   *
+   * 不受控的话按钮点了纹丝不动（`aria-pressed` 变了、画面不变），
+   * 用户以为按钮坏了。
+   */
   const doubtfulSentences = useMemo(() => {
+    if (!showDoubtful) return []
     if (faithfulness.kind !== 'done') return []
     return faithfulness.report.unsupported.map((u) => u.sentence)
-  }, [faithfulness])
+  }, [faithfulness, showDoubtful])
 
   /** 引用核对结论的摘要行。设计稿：「23 处引用里 21 处找到原文支持」。 */
   const faithfulnessSummary = useMemo(() => {

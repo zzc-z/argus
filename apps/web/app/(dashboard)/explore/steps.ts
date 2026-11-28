@@ -47,10 +47,16 @@ const STEP_BY_STAGE: Record<(typeof STEP_ORDER)[number], { label: string; who: s
  *
  * 所以这一版不画 parallel：那个圈画出来会是假的（用户会以为两个步骤
  * 同时在跑，实际上后端做不到）。等后端真支持并行再画。
+ *
+ * ## failed 不合成 pending
+ *
+ * 后端 `app/services/agent_nodes.py:164` 会在节点崩掉时发
+ * `lifecycle="failed"`。画成 pending（灰圈「未开始」）等于告诉用户
+ * 「还在排队」——而实际上那一轮早就断了，用户在干等。
  */
 function stepStatus(node: AgentNode): StepStatus {
   if (node.lifecycle === 'completed') return 'done'
-  if (node.lifecycle === 'failed') return 'pending'
+  if (node.lifecycle === 'failed') return 'failed'
   if (node.lifecycle === 'active') return 'active'
   return 'pending'
 }
@@ -140,17 +146,23 @@ export function toMiniText(steps: ProgressStep[]): string {
 }
 
 /**
- * 标题行的来源摘要。
+ * 标题行的引用摘要。
  *
- * 进行中「已查阅 N 个来源」、完成后「N 个来源」（画板）。N 来自引用表的
- * 长度。引用表还没来时**不显示数字**：编一个「0 个来源」会让用户以为
- * 资料库里什么都没有。
+ * **数的是引用条数，不是来源个数**——两者不相等：一份资料被多个切片
+ * 引用时，每个切片各占一个角标编号。画板写的是「23 个来源」，但那个
+ * 数字的后端语义是引用数；直接说「个来源」会让用户以为资料库里有 23
+ * 份资料，而实际可能只有 3 份。
+ *
+ * 所以这里说「处引用」——那是引用数准确的叫法。胶囊左边叠放的图标仍
+ * 按**去重后的来源**画（图标是来源的图标），两者各说各的，不混。
+ *
+ * 引用表还没来时**不显示数字**：编一个「0 处引用」会让用户以为
+ * 什么都没查到。
  */
 export function toSourceText(citationCount: number, running: boolean): string {
   if (citationCount === 0) return ''
-  return running ? `已查阅 ${citationCount} 个来源` : `${citationCount} 个来源`
+  return running ? `已查阅 ${citationCount} 处引用` : `${citationCount} 处引用`
 }
-
 /**
  * 进行中标题行的文字（画板：「正在核对证据」）。
  *

@@ -6,6 +6,7 @@ import { ProgressCard, type ProgressStep } from '@/components/argus/ProgressCard
 import { Toolbar } from '@/components/shell'
 
 import type { AgentNode, Citation, SlashCommand, ToolCall } from '../../constants'
+import { toProgressSources } from '../../sources'
 import { PromptInput } from '../PromptInput'
 import type { DoubtInfo, ReportCitation } from '../ReportBody'
 import { ResearchActions } from '../ResearchActions'
@@ -218,6 +219,8 @@ export function ResearchView(props: ResearchViewProps) {
           templates={templates}
           lastQuestion={lastQuestion}
           lastReportId={lastRun?.reportId}
+          value={promptValue}
+          onChange={setPromptValue}
           onSubmit={handlePromptSubmit}
           onOpenTemplates={() => setPromptValue('/')}
         />
@@ -240,6 +243,7 @@ export function ResearchView(props: ResearchViewProps) {
                   miniProgress={miniProgress}
                   miniText={miniText}
                   sourceText={sourceText}
+                  sources={toProgressSources(citations)}
                   timeText={timeText}
                   detail={
                     <ResearchDetail
@@ -247,6 +251,7 @@ export function ResearchView(props: ResearchViewProps) {
                       toolCalls={toolCalls}
                       citations={citations}
                       runState={runState}
+                      errorInfo={errorInfo}
                     />
                   }
                 />

@@ -108,6 +108,22 @@ export interface SourceGroup {
   versions: SourceV[]
 }
 
+/**
+ * 正在处理的那一版（没有则 undefined）。
+ *
+ * ## 为什么不能直接用 `primary.status`
+ *
+ * `primary` 是组内**生效**的那条。用户刚上传新版本时，它还在建索引，
+ * 而 `primary` 仍是上一版（已 indexed）——那就会把「处理中」那一行
+ * 的进度条画成第 1 段「排队中」，而实际它在第 3 段。
+ *
+ * `groupStatus` 已经是「组内最坏的一条」的口径（见它的注释），阶段条
+ * 必须跟它同口径：**同一条版本**既决定状态，也决定阶段。
+ */
+export function processingVersion(group: SourceGroup): SourceV | undefined {
+  return group.versions.find((v) => PROCESSING.has(v.status))
+}
+
 /** 组的展示状态。 */
 export function groupStatus(group: SourceGroup): RowStatus {
   if (group.versions.some((v) => PROCESSING.has(v.status))) return 'processing'

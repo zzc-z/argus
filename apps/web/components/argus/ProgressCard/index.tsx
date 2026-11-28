@@ -21,8 +21,14 @@ import { SourceIcon, type SourceIconProps } from '../SourceIcon'
  * 「减少动态效果」时跳过）。
  */
 
-/** 步骤状态。 */
-export type StepStatus = 'done' | 'active' | 'parallel' | 'pending'
+/**
+ * 步骤状态。
+ *
+ * `failed`：后端把节点标成 failed（`app/services/agent_nodes.py:164` 的
+ * `lifecycle="failed"`）。它与 `pending` 是两回事——pending 是「还没开始」，
+ * failed 是「跑了但崩了」。合成 pending 会让用户以为还在排队。
+ */
+export type StepStatus = 'done' | 'active' | 'parallel' | 'pending' | 'failed'
 
 export interface ProgressStep {
   /** 步骤名（动作名，不是智能体名）。 */
@@ -247,6 +253,7 @@ const SEGMENT: Record<StepStatus, string> = {
   active: 'bg-evidence-process',
   parallel: 'bg-[linear-gradient(90deg,var(--green-process)_50%,var(--progress-pending)_50%)]',
   pending: 'bg-progress-pending',
+  failed: 'bg-caution',
 }
 
 function MiniProgress({ segments, text }: { segments: StepStatus[]; text?: string }) {
@@ -271,6 +278,7 @@ const ROW_BY_STATUS: Record<StepStatus, string> = {
   done: 'font-medium',
   parallel: 'font-medium',
   pending: 'text-quiet',
+  failed: 'font-medium text-caution',
 }
 
 /** 耗时文字：当前步骤绿色加粗，「同时进行」深绿，其余次级灰。 */
@@ -279,6 +287,7 @@ const TIME_BY_STATUS: Record<StepStatus, string> = {
   parallel: 'text-[12px] font-medium text-evidence-text',
   done: 'text-[12px] text-body-secondary',
   pending: 'text-[12px] text-body-secondary',
+  failed: 'text-[12px] text-caution',
 }
 
 function StepRow({ step }: { step: ProgressStep }) {
@@ -306,6 +315,7 @@ const INDICATOR_LABEL: Record<StepStatus, string> = {
   active: '进行中',
   parallel: '同时进行中',
   pending: '未开始',
+  failed: '失败',
 }
 
 const INDICATOR_SHAPE: Record<StepStatus, string> = {
@@ -313,6 +323,7 @@ const INDICATOR_SHAPE: Record<StepStatus, string> = {
   active: 'border-2 border-evidence bg-surface shadow-[0_0_0_3px_var(--green-halo)]',
   parallel: 'border-[1.5px] border-dashed border-evidence bg-evidence-tint',
   pending: 'border-[1.5px] border-strong',
+  failed: 'flex items-center justify-center bg-caution-bg text-caution',
 }
 
 function StepIndicator({ status }: { status: StepStatus }) {
@@ -320,6 +331,20 @@ function StepIndicator({ status }: { status: StepStatus }) {
     <>
       <span aria-hidden="true" className={`h-4 w-4 shrink-0 rounded-full ${INDICATOR_SHAPE[status]}`}>
         {status === 'done' ? <Check size={9} strokeWidth={3.4} /> : null}
+        {status === 'failed' ? (
+          <svg
+            width="9"
+            height="9"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3.4"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        ) : null}
       </span>
       <span className="sr-only">{INDICATOR_LABEL[status]}</span>
     </>

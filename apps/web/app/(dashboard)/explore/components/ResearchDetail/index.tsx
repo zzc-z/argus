@@ -26,15 +26,20 @@ export function ResearchDetail({
   toolCalls,
   citations,
   runState,
+  errorInfo,
 }: {
   nodes: AgentNode[]
   toolCalls: ToolCall[]
   citations: Citation[]
   runState: RunState
+  /** 本轮的错误信息。有值 = 这一轮失败了。 */
+  errorInfo: { code: string; message: string; retryable: boolean } | null
 }) {
   const active = nodes.find((n) => n.lifecycle === 'active')
   const doneTools = toolCalls.filter((t) => t.ok === true)
   const failedTools = toolCalls.filter((t) => t.ok === false)
+  // 失败的节点。后端 `agent_nodes.py:164` 会发 lifecycle='failed'。
+  const failed = nodes.find((n) => n.lifecycle === 'failed')
 
   return (
     <div className="rounded-[10px] bg-surface p-3.5 pb-3 shadow-[0_0_0_0.5px_rgb(0_0_0/0.1),0_1px_3px_rgb(20_22_26/0.06)]">
@@ -50,8 +55,12 @@ export function ResearchDetail({
         </span>
       </div>
 
-      <p className="mt-1.5 mb-0 text-[15px] leading-[22px] font-semibold text-title">
-        {active ? (active.detail || active.role) : '报告已写完，每处引用都核对过'}
+      <p
+        className={`mt-1.5 mb-0 text-[15px] leading-[22px] font-semibold ${
+          errorInfo ? 'text-caution' : 'text-title'
+        }`}
+      >
+        {headline(active, failed, errorInfo)}
       </p>
 
       {toolCalls.length > 0 ? (
@@ -80,6 +89,26 @@ export function ResearchDetail({
       ) : null}
     </div>
   )
+}
+
+/**
+ * 右栏标题行。
+ *
+ * **失败时不能说「每处引用都核对过」**——那一轮压根没跑完，校验也没
+ * 跑过。用户看到红色横幅说「失败了」、这里说「每处都核对过」，两句话
+ * 互相矛盾，用户不知道该信哪个。
+ *
+ * 优先级：失败 > 正在跑 > 完成。
+ */
+function headline(
+  active: AgentNode | undefined,
+  failed: AgentNode | undefined,
+  errorInfo: { code: string; message: string; retryable: boolean } | null,
+): string {
+  if (errorInfo) return errorInfo.message
+  if (failed) return failed.detail || failed.note || '这一步没能完成'
+  if (active) return active.detail || active.role
+  return '报告已写完，每处引用都核对过'
 }
 
 /**
