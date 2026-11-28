@@ -1,0 +1,273 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+
+import type { SaveBarKind } from '@/components/argus'
+import { saveCredentials, type CredentialsUpdate, type CredentialsV } from '@/lib/api/settings'
+
+/**
+ * 设置页的凭据表单状态（阶段 1C 重写后的展示层数据源）。
+ *
+ * ## 保存语义（沿用后端 `CredentialsUpdate` 的约定）
+ *
+ * | 前端发的 | 含义 |
+ * |---|---|
+ * | 有值 | 设成这个值 |
+ * | `null` | **清空**这一项（回落到共享默认 / 部署默认） |
+ * | 不发这个键 | 不改 |
+ *
+ * **只有用户动过的字段才提交**——`values` 里**有键** = 用户碰过这个
+ * 输入框（`setValue` 只在用户输入时写它）。所以：
+ *
+ * - 有键且非空 → 发值
+ * - 有键但空串 → 用户**主动清空** → 发 `null`
+ * - 没键 → 没碰过 → 不发
+ *
+ * ⚠️ **主动清空必须发 `null`，不能发空串**：后端把空串当「没填」
+ * 忽略，于是用户层里**旧的值原封不动保留**。典型后果：用户清空
+ * 中转站地址、换上一把官方 key，保存后旧的中转站地址还在——那把
+ * 官方 key 就被发到中转站，密钥外泄且界面无任何提示。
+ *
+ * ## 为什么不自己管 loading / error
+ *
+ * 取数在 `useCredentials`（三态分开），保存结果在保存条上（`SaveBar`）。
+ * 本模块只管「用户改了什么」与「怎么把它变成一次请求」。
+ */
+
+/** key 字段 → 它配对的 base_url 字段。 */
+const PAIRED_URL_FIELD: Record<string, string> = {
+  anthropic_api_key: 'anthropic_base_url',
+  embedding_api_key: 'embedding_base_url',
+}
+
+/**
+ * 字段 → 后端回显的**当前值**。用来判断用户到底改没改。
+ *
+ * 没有这一层的话，用户把框里的值改回原样也算「一处改动」，
+ * 保存条上写着「有 1 处改动未保存」，用户保存后后端说没变化——
+ * 界面在骗人。
+ */
+const SAVED_VALUE: Record<string, (c: CredentialsV) => string> = {
+  anthropic_api_key: (c) => c.anthropic_api_key_value ?? '',
+  anthropic_base_url: (c) => c.anthropic_base_url_value ?? '',
+  tavily_api_key: (c) => c.tavily_api_key_value ?? '',
+  embedding_api_key: (c) => c.embedding_api_key_value ?? '',
+  embedding_base_url: (c) => c.embedding_base_url_value ?? '',
+  anthropic_complex_model: (c) => c.anthropic_complex_model,
+  anthropic_default_model: (c) => c.anthropic_default_model,
+  // 引用核对模型：与复杂任务模型相同时**显示「跟随复杂任务模型」**
+  // （后端的回落链就是这样：用户配了 complex 而没配 critic 时，
+  // critic 跟着 complex 走）。所以这里的「原值」是空串而不是模型名，
+  // 否则界面一打开就会说「有 1 处改动」。
+  anthropic_critic_model: (c) =>
+    c.anthropic_critic_model === c.anthropic_complex_model ? '' : c.anthropic_critic_model,
+}
+
+export interface CredentialsFormOptions {
+  /** 后端回显的凭据。null = 还没加载出来。 */
+  credentials: CredentialsV | null
+  /** 保存成功后调用（页面据此重拉两个端点）。 */
+  onSaved: () => void
+  /** 没有任何改动时调用（页面据此给一句提示）。 */
+  onNoChange: () => void
+}
+
+/** 一个输入框要的全部绑定。 */
+export interface FieldBinding {
+  value: string
+  onChange: (value: string) => void
+  onFocus?: () => void
+  onBlur?: () => void
+  /** 只在用户改过之后才有。 */
+  onClear?: () => void
+}
+
+/** 保存成功的提示停多久（毫秒）后自动收起。 */
+const SAVED_VISIBLE_MS = 3000
+
+export interface CredentialsForm {
+  /** 真正改动过的字段数（保存条上「有 N 处改动未保存」）。 */
+  dirtyCount: number
+  /**
+   * 一个输入框的绑定。`prefill` 是后端回显的当前值——用户没动过时框里显示它；
+   * 「放弃」把所有改动清掉，框就回到它（即后端最新值）。
+   */
+  bind: (key: string, prefill: string) => FieldBinding
+  /** 放弃全部改动，表单回到后端最新值。 */
+  discard: () => void
+  /** 保存。 */
+  save: () => Promise<void>
+  /** 保存条的状态。null = 不显示。 */
+  barKind: SaveBarKind | null
+  /** 保存失败的原因（保存条上显示）。 */
+  failureReason: string | null
+  /** 正在保存。 */
+  saving: boolean
+}
+
+export function useCredentialsForm({
+  credentials,
+  onSaved,
+  onNoChange,
+}: CredentialsFormOptions): CredentialsForm {
+  const [values, setValues] = useState<Record<string, string>>({})
+  // null = 没浮出保存条；其余四种对应设计稿的四种结果。
+  const [result, setResult] = useState<SaveBarKind | null>(null)
+  const [failureReason, setFailureReason] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  const changed = changedKeys(values, credentials)
+  const maskedKeys = new Set(credentials?.masked_key_fields)
+
+  // 「保存成功」的提示停几秒后自己收起。SaveBar 本身不带定时器。
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (result === 'saved') setResult(null)
+    }, SAVED_VISIBLE_MS)
+    return () => clearTimeout(timer)
+  }, [result])
+
+  const setValue = (key: string, value: string) => {
+    setValues((prev) => ({ ...prev, [key]: value }))
+    setResult('dirty')
+    setFailureReason(null)
+  }
+
+  const revertValue = (key: string) => {
+    // 不写 `delete next[key]`——动态计算的键名删除被 oxlint 拦
+    // （no-dynamic-delete）。filter 出不含它的项重建即可。
+    setValues((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => k !== key)))
+    setResult(null)
+    setFailureReason(null)
+  }
+
+  const bind = (key: string, prefill: string): FieldBinding => {
+    const touched = key in values
+    const value = values[key] ?? prefill
+    // 占位串（别人配的 key）：点进框就清空、失焦仍为空则恢复——
+    // 不给用户在占位串上局部修改的机会（会改出半截假 key）。
+    // 提交侧的兜底见 buildPayload。
+    const masked = maskedKeys.has(key)
+    return {
+      value,
+      onChange: (next) => setValue(key, next),
+      onFocus: masked && !touched ? () => setValue(key, '') : undefined,
+      onBlur: masked && touched && value.trim() === '' ? () => revertValue(key) : undefined,
+      onClear: touched ? () => revertValue(key) : undefined,
+    }
+  }
+
+  const discard = () => {
+    setValues({})
+    setResult(null)
+    setFailureReason(null)
+  }
+
+  const save = async () => {
+    if (!credentials || saving) return
+    const payload = buildPayload(values, changed, credentials)
+    if (Object.keys(payload).length === 0) {
+      // SaveBar 的 nochange 态不画任何东西，所以改由页面弹一句提示。
+      setResult(null)
+      onNoChange()
+      return
+    }
+    setSaving(true)
+    try {
+      await saveCredentials(payload)
+      setValues({})
+      setFailureReason(null)
+      setResult('saved')
+      onSaved()
+    } catch (err) {
+      // 保存失败要说出原因——保存条上直接显示它，改动还在，可以再试。
+      setFailureReason(err instanceof Error ? err.message : '保存失败')
+      setResult('failed')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // 保存条：先看「结果态」，再看有没有改动。
+  // 「保存成功」时 values 已清空，但结果态要留着给用户看。
+  let barKind: SaveBarKind | null = null
+  if (result === 'saved' || result === 'failed') {
+    barKind = result
+  } else if (changed.length > 0) {
+    barKind = 'dirty'
+  }
+
+  return {
+    dirtyCount: changed.length,
+    bind,
+    discard,
+    save,
+    barKind,
+    failureReason,
+    saving,
+  }
+}
+
+/** 真正改动过的字段名。 */
+function changedKeys(values: Record<string, string>, credentials: CredentialsV | null): string[] {
+  if (!credentials) return []
+  const maskedKeys = new Set(credentials.masked_key_fields)
+  return Object.keys(values).filter((key) => {
+    const saved = SAVED_VALUE[key]
+    const original = saved ? saved(credentials) : ''
+    const current = (values[key] ?? '').trim()
+    // 占位串（别人配的 key）被清空 = 「保留原来的密钥」，不是改动；
+    // 含 `•` 的值是占位串本身，不提交也就不算改动（与 buildPayload 同口径）。
+    if (maskedKeys.has(key) && (current === '' || current.includes('•'))) return false
+    return current !== original.trim()
+  })
+}
+
+/**
+ * 用户改动 → 一次请求的 payload。
+ *
+ * `changed` 之外的键一律不发（后端收到就是「不改」）。
+ */
+function buildPayload(
+  values: Record<string, string>,
+  changed: string[],
+  credentials: CredentialsV,
+): CredentialsUpdate {
+  const payload: CredentialsUpdate = {}
+  const maskedKeys = new Set(credentials.masked_key_fields)
+
+  for (const key of changed) {
+    const trimmed = (values[key] ?? '').trim()
+    // **占位串（含 `•`）和清空的掩码框都不提交**。占位串被提交会加密存成
+    // 用户的 key，之后每次调用 401 而界面显示「已配置」。
+    // 但掩码框里**填了新 key 必须提交**——那是用户在覆盖共享默认的 key。
+    if (maskedKeys.has(key) && (trimmed === '' || trimmed.includes('•'))) continue
+    payload[key as keyof CredentialsUpdate] = trimmed.length > 0 ? trimmed : null
+  }
+
+  // **改了 key 就把它配对的 base_url 一起提交。**
+  //
+  // 后端要求 key 与 base_url 成对（见 services/credentials.py 的 `_pair`）：
+  // 用户层只存 key 而不存 url 时，那把 key 会走官方端点——中转站的 key
+  // 走到官方端点必然认证失败。
+  //
+  // ⚠️ **只用用户自己填过的 url**，不回退「当前生效的 url」（那可能是
+  // 共享默认层 / 部署层的中转站——把用户的官方 key 发到那里就是密钥外泄）。
+  // 用户没碰过 url 时**不提交**它：用户层没有 url 时 `_pair` 会让整层走
+  // 用户层（key 走官方端点），这正是「用户只想用官方 key」的场景。
+  const currentUrls: Record<string, string> = {
+    anthropic_base_url: credentials.user_anthropic_base_url ?? '',
+    embedding_base_url: credentials.user_embedding_base_url ?? '',
+  }
+  for (const [key, urlKey] of Object.entries(PAIRED_URL_FIELD)) {
+    // 没提交这把 key → 不用配对；用户碰过这个 url 框 → 用它的值
+    //（可能是空串＝清空，已在上面处理）
+    if (!(key in payload) || urlKey in values) continue
+    const currentValue = currentUrls[urlKey] ?? ''
+    if (currentValue.trim().length > 0) {
+      payload[urlKey as keyof CredentialsUpdate] = currentValue.trim()
+    }
+  }
+
+  return payload
+}

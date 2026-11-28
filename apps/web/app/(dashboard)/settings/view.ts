@@ -4,41 +4,14 @@
  * 原本这里是一整份 `mock.ts`（假供应商、假向量索引进度、假用户资料）。
  * 假数据已删——现在这些值都来自后端：
  *   - 供应商配置状态、向量索引规模 → `GET /api/v1/settings/status`
- *   - 当前用户资料 → `GET /api/v1/me`（由全局 UserContext 拉取，见 `lib/auth`）
  *
- * 剩下的常量只有两类：左侧导航项的静态文案，以及「后端字段 → 组件形状」
- * 的映射函数。映射放在这里而不是组件里，组件就只管渲染。
+ * 这里只剩「后端字段 → 组件形状」的映射函数。映射放在这里而不是组件里，
+ * 组件就只管渲染。（改版后左侧导航与个人资料横幅都没了，它们的映射一并删除。）
  *
  * Lives next to the route (per project convention).
  */
 
 import type { ProviderStatusV, VectorIndexV } from '@/lib/api/settings'
-import type { CurrentUser } from '@/lib/auth'
-
-/* ── 左侧导航 ────────────────────────────────────────────────────────── */
-
-export type SettingsNavId = 'profile' | 'api-keys' | 'prompts' | 'tools' | 'quota' | 'danger'
-
-export interface SettingsNavItem {
-  id: SettingsNavId
-  label: string
-  hint: string
-  icon: string
-  danger?: boolean
-}
-
-/**
- * 「记忆与偏好」条目已删：它指向的长期记忆规则区与记忆条目区没有后端
- * 数据源（后端无 memory_rules 表），整块删掉了。
- */
-export const settingsNavItems: readonly SettingsNavItem[] = [
-  { id: 'profile', label: '个人资料', hint: 'Profile', icon: 'badge' },
-  { id: 'api-keys', label: '模型与 API 密钥', hint: 'Keys', icon: 'key' },
-  { id: 'prompts', label: '智能体提示词模版', hint: 'Prompts', icon: 'terminal' },
-  { id: 'tools', label: '第三方工具集成', hint: 'Tools', icon: 'hub' },
-  { id: 'quota', label: '订阅与算力配额', hint: 'Quota', icon: 'credit_card' },
-  { id: 'danger', label: '安全与危险区域', hint: 'Danger', icon: 'warning', danger: true },
-] as const
 
 /* ── 供应商状态 ──────────────────────────────────────────────────────── */
 
@@ -117,37 +90,4 @@ function describeVectorIndex(total: number, used: number, ratio: number): string
   if (ratio >= 1) return '已就绪'
   if (used === 0) return '未开始'
   return '正在构建'
-}
-
-/* ── 个人资料横幅 ────────────────────────────────────────────────────── */
-
-export interface ProfileBannerData {
-  name: string
-  roleTag: string
-  email: string
-  emailVerifiedTag: string
-  primaryAction: { label: string; icon: string }
-  secondaryAction: { label: string; icon: string }
-}
-
-/**
- * 当前用户 → 横幅内容。
- *
- * `/api/v1/me` 只有 id / email / display_name / avatar_url 四个字段：
- * 没有角色，也没有「邮箱是否已验证」的标记。所以：
- *   - 角色标签是**静态产品标签**（这个产品就是给研究员用的），不是用户角色。
- *   - 验证标签只能反映「邮箱有没有绑上」——后端没给验证状态，不能瞎写
- *     「已验证」。
- */
-export function toProfileBanner(user: CurrentUser | null): ProfileBannerData {
-  const displayName = user?.display_name?.trim() ?? ''
-  const email = user?.email?.trim() ?? ''
-  return {
-    name: displayName.length > 0 ? displayName : email.length > 0 ? email : '未命名用户',
-    roleTag: '研究员',
-    email: email.length > 0 ? email : '未绑定邮箱',
-    emailVerifiedTag: email.length > 0 ? '邮箱已绑定' : '邮箱未绑定',
-    primaryAction: { label: '管理资料', icon: 'id_card' },
-    secondaryAction: { label: '同步 SSO 凭据', icon: 'sync' },
-  }
 }
