@@ -23,6 +23,8 @@
  * `/research/ask` 的 SSE 流。
  */
 
+import { Layers, List, Table2 } from 'lucide-react'
+
 import {
   Suspense,
   useCallback,
@@ -413,19 +415,19 @@ const TEMPLATES: ResearchTemplate[] = [
     title: '深度检索',
     description: '多来源交叉核对，写成完整报告，适合技术选型和行业调研',
     prompt: '请围绕以下主题做深度检索，多来源交叉核对，写成完整报告：',
-    icon: '◈',
+    icon: Layers,
   },
   {
     title: '对照矩阵',
     description: '把几个选项按你关心的维度并排比较，每格都标出处',
     prompt: '请以对照矩阵的形式比较以下主题的关键参数，逐项给出差异并标明出处：',
-    icon: '▦',
+    icon: Table2,
   },
   {
     title: '结论摘要',
     description: '先给结论，再列关键证据',
     prompt: '请把以下主题压缩成核心结论摘要，不超过 5 条：',
-    icon: '☰',
+    icon: List,
   },
 ]
 

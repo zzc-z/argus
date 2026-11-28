@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { m } from 'motion/react'
+import { ArrowUp, ChevronDown, FolderOpen, Layers, Plus } from 'lucide-react'
 
 import { enterVariants, staggerContainer } from '@/lib/motion'
 
@@ -46,8 +47,8 @@ export interface ResearchTemplate {
   description: string
   /** 填进输入框的文本。 */
   prompt: string
-  /** 图标名（lucide-react）。 */
-  icon: string
+  /** 图标。lucide-react 的组件。 */
+  icon: typeof Layers
 }
 
 export function ResearchEmpty({
@@ -111,19 +112,16 @@ export function ResearchEmpty({
             onClick={onOpenTemplates}
             className="flex h-8 w-8 items-center justify-center rounded-pill bg-transparent text-body-secondary transition-colors hover:bg-muted"
           >
-            <span aria-hidden="true" className="text-[19px] leading-none">
-              +
-            </span>
+            <Plus aria-hidden="true" size={19} strokeWidth={1.8} />
           </button>
           <button
             type="button"
             onClick={onOpenTemplates}
             className="flex h-[30px] items-center gap-[7px] rounded-pill bg-transparent px-[11px] text-[13px] text-body shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.16)] transition-colors hover:bg-muted"
           >
+            <FolderOpen aria-hidden="true" size={14} strokeWidth={1.9} className="text-body-secondary" />
             你的资料和公开网络
-            <span aria-hidden="true" className="text-[11px] text-body-secondary">
-              ⌄
-            </span>
+            <ChevronDown aria-hidden="true" size={11} strokeWidth={2.4} className="text-body-secondary" />
           </button>
           <button
             type="button"
@@ -140,11 +138,9 @@ export function ResearchEmpty({
             type="submit"
             aria-label="开始研究"
             disabled={value.trim() === ''}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-btn-primary text-btn-primary-text shadow-[inset_0_1px_0_rgb(255_255_255/0.18)] transition-opacity disabled:opacity-40"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-btn-primary text-btn-primary-text shadow-[inset_0_1px_0_rgb(255_255_255/0.18)] transition-opacity disabled:opacity-30"
           >
-            <span aria-hidden="true" className="text-[16px] leading-none">
-              ↑
-            </span>
+            <ArrowUp aria-hidden="true" size={16} strokeWidth={2.3} />
           </button>
         </div>
       </m.form>
@@ -187,7 +183,7 @@ function TemplateCard({ template, onPick }: { template: ResearchTemplate; onPick
           aria-hidden="true"
           className="flex h-[26px] w-[26px] items-center justify-center rounded-[8px] bg-surface text-body shadow-[0_0_0_0.5px_rgb(0_0_0/0.08)]"
         >
-          <span className="text-[14px] leading-none">{template.icon}</span>
+          <template.icon aria-hidden="true" size={14} strokeWidth={1.9} />
         </span>
         <span className="text-[14px] font-semibold text-title">{template.title}</span>
       </span>
