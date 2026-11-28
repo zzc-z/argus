@@ -1,6 +1,14 @@
 @import 'tailwindcss';
 
-@custom-variant dark (&:is(.dark *));
+/**
+ * 暗色变体指向 `data-theme="dark"`，不是 `.dark` 类。
+ *
+ * 项目的主题机制是 ThemeToggle 往 `<html>` 上写 `data-theme` 属性
+ * （components/common/ThemeToggle）——它**从不**加 `.dark` 类。
+ * 指向 `.dark` 的话 `dark:` 变体在本项目里是死的：写了不生效，
+ * 而且 debug 时很难想到是这个 mismatch。
+ */
+@custom-variant dark (&:is([data-theme='dark'], [data-theme='dark'] *));
 
 @theme {
   --color-inverse-primary: #cdbdff;
