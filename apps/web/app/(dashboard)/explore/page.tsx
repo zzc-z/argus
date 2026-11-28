@@ -48,7 +48,7 @@ import {
 import type { ReportCitation } from './components/ReportBody'
 import { ResearchView } from './components/ResearchView'
 import type { ResearchTemplate } from './components/ResearchEmpty'
-import { ApiError, type SseEvent } from '@/lib/api/client'
+import { API_BASE, ApiError, type SseEvent } from '@/lib/api/client'
 import { clearChunkCache, fetchChunks } from '@/lib/api/sources'
 import { parseEvent } from '@/lib/api/sse'
 import { useStickToBottom } from '@/lib/hooks/useStickToBottom'
@@ -143,8 +143,8 @@ function applyNode(node: AgentNode, nv: NodeEventV, receivedAt: number): AgentNo
     note: nv.note ?? node.note,
     lifecycle: nv.lifecycle as NodeLifecycle,
     // **耗时只在完成时用后端的权威值**。运行中显示固定的「运行中」——
-    // 实时秒数由 AgentDAG 自己按 elapsedBaseMs 算，不走这里（避免每秒
-    // setState 整个 nodes 数组）。
+    // 实时秒数不在这里算（那要每秒 setState 整个 nodes 数组，
+    // 整个 explore 页跟着重渲染——正文可能有几千字的 DOM）。
     latency: isActive
       ? '运行中'
       : nv.elapsed_ms != null
@@ -464,7 +464,7 @@ export default function ExplorePage() {
   // Popover 仅在输入恰好是单个 '/' 时显示；输入更多字符即隐藏。
   const slashVisible = promptValue === '/'
 
-  // 运行态：驱动 DAG 节点推进 + StreamingReport 尾段打字机。
+  // 运行态：驱动进度卡的五步骤推进 + 报告尾段打字机。
   const [runState, setRunState] = useState<RunState>('idle')
   const [nodes, setNodes] = useState<AgentNode[]>(initialNodes)
   const [streamedText, setStreamedText] = useState('')
@@ -788,6 +788,36 @@ export default function ExplorePage() {
     })()
   }, [buildHandlers, session])
 
+  /**
+   * 停止当前这一轮。
+   *
+   * 后端有 `DELETE /api/v1/research/runs/{run_id}`（取消一轮正在进行的研究）。
+   * 取消时已生成的半截报告会**落盘**（服务端行为，标 truncated），用户能在
+   * 历史报告里看到它——与主流项目一致（ChatGPT 的停止按钮）。
+   *
+   * 取消后把界面切回「已完成」态：正文留着（用户已经看到的半截不该消失），
+   * 但输入框解锁，用户可以追问或重开。
+   */
+  const handleStop = useCallback(() => {
+    const { runId } = session
+    if (!runId) return
+
+    void (async () => {
+      try {
+        await fetch(`${API_BASE}/api/v1/research/runs/${encodeURIComponent(runId)}`, {
+          method: 'DELETE',
+          credentials: 'include',
+        })
+      } catch {
+        // 取消失败不该挡住界面——用户要的是「别再往下写了」。
+      }
+      setRunState('completed')
+      setFaithfulness((prev) => (prev.kind === 'pending' ? { kind: 'abort' } : prev))
+    })()
+    // session 整个进依赖：它的身份只在内容真的变了时才变（hook 里 memo 了），
+    // 与页面里其它用到 session 的 effect 同一套写法。
+  }, [session])
+
   const handlePromptSubmit = useCallback(
     (value: string) => {
       const trimmed = value.trim()
@@ -955,6 +985,7 @@ export default function ExplorePage() {
         onNewSession={handleNewSession}
         onToggleInspector={handleToggleInspector}
           onReask={handleReask}
+          onStop={handleStop}
           inspectorOpen={inspectorOpen}
       />
 

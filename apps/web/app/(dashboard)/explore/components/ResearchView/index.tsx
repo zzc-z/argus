@@ -123,6 +123,8 @@ export interface ResearchViewProps {
   onNewSession: () => void
   onToggleInspector: () => void
   onReask: (value: string) => void
+  /** 停止当前这一轮。 */
+  onStop?: () => void
   /** 检查器抽屉是否展开（操作行按钮的 aria-pressed）。 */
   inspectorOpen: boolean
 }
@@ -175,6 +177,7 @@ export function ResearchView(props: ResearchViewProps) {
     onNewSession,
     onToggleInspector,
     onReask,
+    onStop,
     inspectorOpen,
   } = props
 
@@ -299,6 +302,7 @@ export function ResearchView(props: ResearchViewProps) {
                 disabled={runState === 'running'}
                 onSlashSelect={onSlashSelect}
                 inputRef={promptInputRef}
+                onStop={onStop}
               />
               <p className="mt-2 mb-0 text-center text-[12px] text-body-tertiary">
                 内容由 AI 生成，结论请以引用原文为准

@@ -1,11 +1,11 @@
 'use client'
 
-import * as React from 'react'
-import { IconSpan } from '@/components/common/IconSpan'
-import { KbdHint } from '@/components/common/KbdHint'
-import { SlashCommandPopover } from '../SlashCommandPopover'
+import { useRef, useState } from 'react'
+import { ArrowUp, Plus, Square } from 'lucide-react'
+
 import type { SlashCommand } from '../../constants'
-import styles from './index.module.css'
+
+import { SlashCommandPopover } from '../SlashCommandPopover'
 
 export interface PromptInputProps {
   value: string
@@ -23,13 +23,25 @@ export interface PromptInputProps {
    * 组件内部已经有 input 的 ref，这里只是把它透出去。
    */
   inputRef?: React.RefObject<HTMLInputElement | null>
+  /**
+   * 停止当前这一轮。
+   *
+   * 研究进行中时右下角那个圆按钮是「停止」而不是「发送」——设计稿
+   * （MacV3.dc.html）明确画了这个状态。没给这个回调就画成发送。
+   */
+  onStop?: () => void
 }
 
 /**
- * 48px single-line prompt input with:
- *   - Slash command popover (parent-driven visibility)
- *   - ⌘+↵ shortcut hint
- *   - Submit button
+ * 底部的追问输入框。
+ *
+ * 视觉规格来自设计稿 `docs/design/handoff/screens/research/MacV3.dc.html`：
+ * 浮在底部的玻璃面板（22px 圆角）、上面一行 textarea、下面一行按钮
+ * （左边加号与「/ 模板」、右边的圆形发送/停止键）、最底部一行免责文案。
+ *
+ * 与空状态那个居中大输入框（`ResearchEmpty`）是同一套外观——
+ * 空状态时用那个（视觉重心在那里），研究开始后用这个（面板一长，
+ * 居中的那个就跑到视口外了）。
  */
 export function PromptInput({
   value,
@@ -40,13 +52,14 @@ export function PromptInput({
   onSlashSelect,
   disabled = false,
   inputRef: externalRef,
+  onStop,
 }: PromptInputProps) {
-  const localRef = React.useRef<HTMLInputElement | null>(null)
+  const localRef = useRef<HTMLInputElement | null>(null)
   // 外部 ref 与内部 ref 二选一：外部给了就用外部的（调用方要控制焦点），
   // 没给就用内部的。
   const inputRef = externalRef ?? localRef
   // popover 里当前高亮的行。-1 = 没有高亮（还没按过方向键）。
-  const [activeIndex, setActiveIndex] = React.useState(-1)
+  const [activeIndex, setActiveIndex] = useState(-1)
 
   const submit = () => {
     const trimmed = value.trim()
@@ -91,8 +104,10 @@ export function PromptInput({
     }
   }
 
+  const running = disabled && onStop != null
+
   return (
-    <div className={styles.wrap}>
+    <div className="relative w-full">
       <SlashCommandPopover
         visible={slashVisible}
         commands={slashCommands}
@@ -100,28 +115,58 @@ export function PromptInput({
         onSelect={onSlashSelect}
       />
 
-      <div className={styles.bar}>
-        <span className={styles.toggleIcon}>
-          <IconSpan name="swap_vert" size={16} />
-        </span>
+      {/* 玻璃面板 */}
+      <div className="rounded-composer bg-glass p-3.5 pb-3 pl-5 pr-3.5 shadow-glass">
+        <label htmlFor="followup-ask" className="sr-only">
+          继续追问
+        </label>
         <input
+          id="followup-ask"
           ref={inputRef}
           type="text"
-          className={styles.input}
-          placeholder={disabled ? '研究中…' : "输入任何问题... (键入 '/' 获取提问模板)"}
           value={value}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKeyDown}
+          placeholder={disabled ? '研究中…' : '继续追问，研究结束后会接着回答…'}
+          className="h-10 w-full border-0 bg-transparent p-0 text-[15px] leading-6 text-title outline-none placeholder:text-body-tertiary disabled:cursor-not-allowed"
         />
-        <div className={styles.rightCluster}>
-          <div className={styles.shortcut}>
-            <KbdHint tone="light">⌘+↵ 发送</KbdHint>
-          </div>
-          <button type="button" className={styles.sendBtn} onClick={submit} disabled={disabled}>
-            <span>发送</span>
-            <IconSpan name="arrow_forward" size={13} />
+
+        <div className="mt-1 flex items-center gap-3.5">
+          <button
+            type="button"
+            aria-label="添加资料"
+            className="flex h-[30px] w-[30px] items-center justify-center rounded-pill bg-transparent text-body-secondary transition-colors hover:bg-muted"
+          >
+            <Plus aria-hidden="true" size={20} strokeWidth={1.7} />
           </button>
+          <span className="flex items-center gap-1.5 text-[13px] text-body-secondary">
+            <kbd className="rounded-[5px] bg-black/[0.06] px-1.5 py-px text-[11px] leading-[18px] text-body">
+              /
+            </kbd>
+            模板
+          </span>
+          <span className="flex-1" />
+          {running ? (
+            <button
+              type="button"
+              onClick={onStop}
+              aria-label="停止研究"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-btn-primary text-btn-primary-text shadow-[inset_0_1px_0_rgb(255_255_255/0.18)] transition-opacity hover:opacity-85"
+            >
+              <Square aria-hidden="true" size={11} strokeWidth={0} fill="currentColor" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={submit}
+              disabled={disabled || value.trim() === ''}
+              aria-label="发送"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-btn-primary text-btn-primary-text shadow-[inset_0_1px_0_rgb(255_255_255/0.18)] transition-opacity disabled:opacity-30"
+            >
+              <ArrowUp aria-hidden="true" size={16} strokeWidth={2.3} />
+            </button>
+          )}
         </div>
       </div>
     </div>

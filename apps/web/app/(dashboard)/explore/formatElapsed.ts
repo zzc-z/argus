@@ -1,8 +1,8 @@
 /**
  * 耗时格式化。
  *
- * 单独一个文件而不是放在 page.tsx 里：page.tsx 导入 AgentDAG，
- * AgentDAG 也要用它——放一起会形成循环依赖。
+ * 单独一个文件而不是放在 page.tsx 里：page.tsx 与 steps.ts 都要用它，
+ * 放一起会形成循环依赖。
  */
 
 /**
