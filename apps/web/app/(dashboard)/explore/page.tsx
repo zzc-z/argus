@@ -834,13 +834,6 @@ export default function ExplorePage() {
     setPromptValue(value)
   }, [])
 
-  // 「重新提问」：把上次的问题填回输入框。
-  //
-  // **不自动提交**——理由同 QuestionPrefill：自动提交等于替用户花一次
-  // 真金白银的模型调用，且不可撤销。
-  const handleReask = useCallback((value: string) => {
-    setPromptValue(value)
-  }, [])
 
   // 卸载时中断挂起的原文请求，否则组件没了 fetch 还在跑。
   //
@@ -984,7 +977,6 @@ export default function ExplorePage() {
         onScrollToBottom={() => stick.scrollToBottom()}
         onNewSession={handleNewSession}
         onToggleInspector={handleToggleInspector}
-          onReask={handleReask}
           onStop={handleStop}
           inspectorOpen={inspectorOpen}
       />

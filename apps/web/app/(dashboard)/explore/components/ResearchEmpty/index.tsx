@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { m } from 'motion/react'
-import { ArrowUp, ChevronDown, FolderOpen, Layers, Plus } from 'lucide-react'
+import { ArrowUp, ChevronDown, FolderOpen, Plus, type LucideIcon } from 'lucide-react'
 
 import { enterVariants, staggerContainer } from '@/lib/motion'
 
@@ -31,6 +31,8 @@ import { enterVariants, staggerContainer } from '@/lib/motion'
 export interface ResearchEmptyProps {
   /** 上次研究的问题。有值才显示「上次研究已保存」。 */
   lastQuestion?: string
+  /** 上次研究落盘的报告 id。链接直达那份报告。 */
+  lastReportId?: number
   /** 三张模板卡。 */
   templates: ResearchTemplate[]
   /** 提交问题。 */
@@ -48,11 +50,12 @@ export interface ResearchTemplate {
   /** 填进输入框的文本。 */
   prompt: string
   /** 图标。lucide-react 的组件。 */
-  icon: typeof Layers
+  icon: LucideIcon
 }
 
 export function ResearchEmpty({
   lastQuestion,
+  lastReportId,
   templates,
   onSubmit,
   onOpenTemplates,
@@ -149,7 +152,7 @@ export function ResearchEmpty({
       {lastQuestion ? (
         <m.a
           variants={enterVariants}
-          href="/reports"
+          href={lastReportId != null ? `/report/${lastReportId}` : '/reports'}
           className="mt-3 inline-flex items-center gap-1.5 text-[12.5px] text-body-secondary no-underline hover:text-title"
         >
           上次研究已保存：

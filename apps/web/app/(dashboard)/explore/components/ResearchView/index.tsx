@@ -12,7 +12,6 @@ import { ResearchActions } from '../ResearchActions'
 import { ResearchDetail } from '../ResearchDetail'
 import { ResearchEmpty, type ResearchTemplate } from '../ResearchEmpty'
 import { ResearchReport } from '../ResearchReport'
-import { ResumeRunCard } from '../ResumeRunCard'
 
 /**
  * 研究页的渲染层。
@@ -122,7 +121,6 @@ export interface ResearchViewProps {
   onScrollToBottom: () => void
   onNewSession: () => void
   onToggleInspector: () => void
-  onReask: (value: string) => void
   /** 停止当前这一轮。 */
   onStop?: () => void
   /** 检查器抽屉是否展开（操作行按钮的 aria-pressed）。 */
@@ -176,17 +174,21 @@ export function ResearchView(props: ResearchViewProps) {
     onScrollToBottom,
     onNewSession,
     onToggleInspector,
-    onReask,
     onStop,
     inspectorOpen,
   } = props
 
   // ── 局部别名：JSX 里的名字与 prop 名不完全一致（历史原因）──
-  const isBlank = runState === 'idle' && streamedText === '' && !summary && !lastRun
+  // 空态：这一轮还没开始（没在跑、没正文、没收尾统计）。
+  //
+  // **不看 lastRun**：「上次研究」由空状态里那行链接承担（设计稿
+  // ResearchEmpty.dc.html）。早先这里多了 `!lastRun`，结果只要跑过一次
+  // 研究，/explore 就再也进不了空状态，而是显示一张五步全灰、标题却写着
+  // 「研究完成」的进度卡。
+  const isBlank = runState === 'idle' && streamedText === '' && !summary
   const handlePromptSubmit = onPromptSubmit
   const setPromptValue = onPromptChange
   const handleSelectCitation = onSelectCitation
-  const handleReask = onReask
   const doubtfulNumbers = doubtful
 
   return (
@@ -216,6 +218,7 @@ export function ResearchView(props: ResearchViewProps) {
         <ResearchEmpty
           templates={templates}
           lastQuestion={lastQuestion}
+          lastReportId={lastRun?.reportId}
           onSubmit={handlePromptSubmit}
           onOpenTemplates={() => setPromptValue('/')}
         />
@@ -265,10 +268,6 @@ export function ResearchView(props: ResearchViewProps) {
                   <p className="mt-1 mb-0 text-[13px]">{errorInfo.message}</p>
                 </div>
               ) : null}
-
-              {/* 恢复条只在**本轮还没跑**时出现。跑完的当次，summary 行里
-                  已经有「查看完整报告 ↗」了，两处入口重复。 */}
-              {!summary && lastRun ? <ResumeRunCard run={lastRun} onReask={handleReask} /> : null}
 
               {/* 报告区 */}
               <ResearchReport
