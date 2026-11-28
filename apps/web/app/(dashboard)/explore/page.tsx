@@ -501,6 +501,8 @@ export default function ExplorePage() {
   // chunk_id 真拉一次原文。拉到的按 chunk_id 缓存——同一份资料的多个
   // 角标指向同一片原文时不用重复拉。
   const [citationBodies, setCitationBodies] = useState<Record<number, string>>({})
+  // 正在拉原文的 chunk。用来在来源卡上显示「正在取回原文…」。
+  const [loadingChunks, setLoadingChunks] = useState<ReadonlySet<number>>(new Set())
   // 存疑高亮是否展开。设计稿里「N 处存疑」是个按钮，点了才铺琥珀底——
   // 不点就满屏黄，反而看不清正常结论。
   const [showDoubtful, setShowDoubtful] = useState(false)
@@ -669,6 +671,40 @@ export default function ExplorePage() {
   )
 
 
+
+  /**
+   * 悬停角标时预取原文。
+   *
+   * 来源卡要在**悬停**时就显示带绿线的原文（设计稿），而角标自带的
+   * excerpt 只有 120 字——那截断够不着结论，用户正想核对时看到的却只是
+   * 半句。悬停就拉，拉完缓存起来，点角标时直接用。
+   *
+   * 拉取失败**不报错**：来源卡退回 excerpt 照样显示出处，只是不带全文。
+   */
+  const prefetchCitationBody = useCallback(
+    (citation: Citation) => {
+      if (citationBodies[citation.chunk_id]) return
+      setLoadingChunks((prev) => new Set(prev).add(citation.chunk_id))
+      void fetchChunks(citation.source_id)
+        .then((chunks) => {
+          const chunk = chunks.find((c) => c.id === citation.chunk_id)
+          if (!chunk) return null
+          setCitationBodies((prev) => ({ ...prev, [citation.chunk_id]: chunk.content }))
+          return chunk.content
+        })
+        .catch(() => {
+          // 拉不到就让它退回 excerpt——来源卡仍显示出处，只是不带全文。
+        })
+        .finally(() => {
+          setLoadingChunks((prev) => {
+            const next = new Set(prev)
+            next.delete(citation.chunk_id)
+            return next
+          })
+        })
+    },
+    [citationBodies],
+  )
 
   const handleToggleInspector = useCallback(() => {
     setInspectorOpen((v) => !v)
@@ -840,10 +876,12 @@ export default function ExplorePage() {
       map.set(c.n, {
         reference: c,
         body: citationBodies[c.chunk_id],
+        loading: loadingChunks.has(c.chunk_id),
+        onHover: () => prefetchCitationBody(c),
       })
     }
     return map
-  }, [citations, citationBodies])
+  }, [citations, citationBodies, loadingChunks, prefetchCitationBody])
 
   /** 存疑的角标编号。后端 faithfulness 判定的无原文支撑项。 */
   const doubtfulNumbers = useMemo(() => {

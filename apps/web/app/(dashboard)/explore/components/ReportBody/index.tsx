@@ -40,6 +40,14 @@ export interface ReportCitation {
   body?: string
   /** 拉原文失败的原因。 */
   error?: string
+  /**
+   * 鼠标移到这个角标上。
+   *
+   * 来源卡要在**悬停**时就显示带绿线的原文（设计稿），而角标自带的
+   * `excerpt` 只有 120 字（后端截断）——够不着「这句话到底有没有出处」
+   * 这个结论。所以悬停就触发预取，拉到的原文缓存起来。
+   */
+  onHover?: () => void
 }
 
 /** 默认值：模块级常量，避免每次渲染新建数组（默认 prop 用数组字面量是错的）。 */
@@ -431,21 +439,26 @@ function CiteBadge({ id, citations, onSelect, doubtful }: CiteBadgeProps) {
   const { reference } = entry
 
   return (
-    <CitationBadge
-      n={id}
-      resolvable
-      doubtful={doubtful?.has(id) ?? false}
-      onClick={() => onSelect(reference)}
-      popover={
-        <SourcePopover
-          citation={reference}
-          loading={entry.loading}
-          body={entry.body}
-          error={entry.error}
-          href={reference.url}
-        />
-      }
-    />
+    <span
+      onMouseEnter={() => entry.onHover?.()}
+      onFocus={() => entry.onHover?.()}
+    >
+      <CitationBadge
+        n={id}
+        resolvable
+        doubtful={doubtful?.has(id) ?? false}
+        onClick={() => onSelect(reference)}
+        popover={
+          <SourcePopover
+            citation={reference}
+            loading={entry.loading}
+            body={entry.body}
+            error={entry.error}
+            href={reference.url}
+          />
+        }
+      />
+    </span>
   )
 }
 
