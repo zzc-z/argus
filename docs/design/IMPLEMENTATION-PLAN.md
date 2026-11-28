@@ -90,3 +90,27 @@
 推荐：步骤状态切换、来源头像叠放与数字滚动、思考摘要逐行与收起、存疑高亮依次扫过、研究完成收起与发送/停止切换、分段控件滑块、批量条与删除补位、添加弹窗阶段条、侧边栏选中滑块与收起宽度。
 可选（只做这一项）：空状态问题飞成标题（layoutId）。
 不做：逐字动画、闪烁光标、悬停上浮、脉冲/抖动。全局 `MotionConfig reducedMotion="user"`。
+
+## 阶段 3 要改的规则（文档统一更新时一起做）
+
+- `.claude/rules/web.md` **W6**：图标来源从「只用 Material Symbols」改为
+  「改版页面用 lucide-react，旧页面保留 Material Symbols」。
+  依据：设计稿的图标全是内联 SVG（35 个 .dc.html 约 150 处），lucide 的
+  线性图标比 Material Symbols 更接近；lucide-react `sideEffects: false`，
+  按需 import 正常 tree-shake。
+  **lucide-react 现在 0 处 import 是正常的**——阶段 1 的页面实现才用。
+- `.claude/rules/web.md` **W1/W2**：文件夹形式保留，但样式改为只用 Tailwind、
+  不建 CSS 文件（改版页面）。
+- `AGENTS.md` §2/§8/§10/§11/§13/§16：新增 `components/shell`、
+  `components/argus` 目录；token 真源改为 `globals.css` 的 `@theme inline`；
+  新增 motion / lucide-react / tw-animate-css 依赖；图标规则同上。
+- `docs/CONVENTIONS.md`、`apps/web/CONTRIBUTING.md`：token 速查表与字号表。
+
+## 待决（旧外壳砍掉入口但页面还留着）
+
+- `/dashboard`（研究看板）：新侧边栏没有它的入口，设计稿也没画这一项。
+  现在只剩 404 页的「返回首页」按钮能到。**待用户定**：加入口 / 重定向到
+  `/explore` 并删页 / 保留现状。
+- `/explore`：侧边栏的「新研究」按钮指向它，可达。
+- `ServiceStatusCard` / `SessionBadge`：旧外壳删了之后 0 处引用，成了死代码。
+  等 `/dashboard` 的去留定了再一起处理。
