@@ -19,23 +19,36 @@
 
 import type { Transition, Variants } from 'motion/react'
 
-/** 设计 token 的时长。CSS 变量由 globals.css 定义，改那里一处就够。 */
+/**
+ * 动效时长（秒）。
+ *
+ * **必须是数字**——Motion 的 `duration` 不接受 CSS 变量的字符串形式。
+ * 这三个值与 globals.css 的 `--dur-enter` / `--dur-fold` / `--dur-hover`
+ * 一一对应（0.42 / 0.24 / 0.16 秒）；CSS 变量那一份给纯 CSS 过渡用
+ * （荧光笔扫过、hover 反馈），JS 这一份给 Motion 用。
+ *
+ * 改节奏时**两处都要改**——CSS 变量改不了 JS 里的数字。
+ */
 export const DURATION = {
   /** 入场：上移 6px + 淡入 */
-  enter: 'var(--dur-enter)',
+  enter: 0.42,
   /** 展开 / 收起 */
-  fold: 'var(--dur-fold)',
+  fold: 0.24,
   /** hover 反馈 */
-  hover: 'var(--dur-hover)',
+  hover: 0.16,
 } as const
 
-/** 设计 token 的缓动。 */
-export const EASE = 'var(--ease-out)'
+/**
+ * 缓动曲线（对应设计 token 的 `--ease-out`）。
+ *
+ * Motion 的 `ease` 要贝塞尔数组或具名缓动，不接受 CSS 变量字符串。
+ */
+export const EASE: [number, number, number, number] = [0.2, 0.7, 0.2, 1]
 
 /** 统一的过渡曲线。height 动画要显式给 ease，否则浏览器默认的 linear 很生硬。 */
 export const transition: Transition = {
-  duration: 0.24,
-  ease: [0.2, 0.7, 0.2, 1],
+  duration: DURATION.fold,
+  ease: EASE,
 }
 
 /**

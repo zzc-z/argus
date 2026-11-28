@@ -226,6 +226,7 @@ body {
   --color-muted: var(--bg-muted);
   --color-selected: var(--bg-selected);
   --color-glass: var(--glass);
+  --color-sidebar-active: var(--sidebar-active);
 
   /* text */
   --color-title: var(--text-title);

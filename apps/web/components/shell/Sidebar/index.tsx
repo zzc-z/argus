@@ -115,7 +115,7 @@ export function Sidebar({ recentResearch = EMPTY_RECENT }: SidebarProps) {
 
       <div className="flex-1" />
 
-      {/* 底部：用户菜单（含登出）+ 设置 + 主题 */}
+      {/* 底部：用户菜单（含登出）+ 通知 + 设置 + 主题 */}
       <div className="flex items-center gap-2.5 px-2.5 py-2">
         {/*
           用户菜单复用旧外壳的 UserMenu——它带**登出**功能，新设计稿的
@@ -124,10 +124,18 @@ export function Sidebar({ recentResearch = EMPTY_RECENT }: SidebarProps) {
         */}
         <UserMenu />
         <Link
+          href="/notifications"
+          aria-label="通知中心"
+          aria-current={isActive(pathname, '/notifications') ? 'page' : undefined}
+          className="ml-auto flex h-7 w-7 items-center justify-center rounded-lg text-body-secondary transition-colors hover:bg-muted"
+        >
+          <IconSpan name="notifications" size={16} />
+        </Link>
+        <Link
           href="/settings"
           aria-label="设置"
           aria-current={isActive(pathname, '/settings') ? 'page' : undefined}
-          className="ml-auto flex h-7 w-7 items-center justify-center rounded-lg text-body-secondary transition-colors hover:bg-muted"
+          className="flex h-7 w-7 items-center justify-center rounded-lg text-body-secondary transition-colors hover:bg-muted"
         >
           <IconSpan name="settings" size={16} />
         </Link>

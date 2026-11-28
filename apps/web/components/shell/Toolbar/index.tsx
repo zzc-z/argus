@@ -40,7 +40,9 @@ export function Toolbar({
   onSearch,
 }: ToolbarProps) {
   return (
-    <div className="flex h-toolbar shrink-0 items-center gap-1.5 bg-panel pl-6 pr-3.5">
+    // sticky：面板自己滚（AppShell 的 overflow-y-auto），工具栏钉在面板顶部，
+    // 内容在它下面滚走。z-10 保证它盖过滚上来的内容。
+    <div className="sticky top-0 z-10 flex h-toolbar shrink-0 items-center gap-1.5 bg-panel pl-6 pr-3.5">
       <span className="whitespace-nowrap text-[14px] font-semibold text-title">{title}</span>
       {chevron ? (
         <IconSpan name="unfold_more" size={14} className="text-body-secondary" />

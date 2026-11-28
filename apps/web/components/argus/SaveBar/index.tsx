@@ -3,6 +3,7 @@
 import { AnimatePresence, m } from 'motion/react'
 
 import { IconSpan } from '@/components/common/IconSpan'
+import { DURATION, EASE } from '@/lib/motion'
 
 /**
  * 设置页底部的保存条。
@@ -39,7 +40,7 @@ export function SaveBar({ kind, count = 1, reason, onSave, onDiscard }: SaveBarP
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 16 }}
-          transition={{ duration: 0.24, ease: [0.2, 0.7, 0.2, 1] }}
+          transition={{ duration: DURATION.fold, ease: EASE }}
           // <output> 元素的隐式 ARIA 角色就是 status（带 aria-live="polite"），
           // 不用手写 role="status"——既满足语义又不用抑制 lint。
           aria-live="polite"

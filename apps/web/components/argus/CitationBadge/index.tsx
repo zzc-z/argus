@@ -3,7 +3,7 @@
 import { AnimatePresence, m } from 'motion/react'
 import { useState } from 'react'
 
-import { HIGHLIGHT_SWEEP, HIGHLIGHT_SWEEP_FULL, popoverVariants } from '@/lib/motion'
+import { DURATION, EASE, HIGHLIGHT_SWEEP, HIGHLIGHT_SWEEP_FULL, popoverVariants } from '@/lib/motion'
 
 /**
  * 正文里的行内引用角标。
@@ -79,7 +79,7 @@ export function CitationBadge({
             initial="hidden"
             animate="visible"
             exit="hidden"
-            transition={{ duration: 0.16, ease: [0.2, 0.7, 0.2, 1] }}
+            transition={{ duration: DURATION.hover, ease: EASE }}
             className="absolute bottom-full left-1/2 z-30 mb-2 -translate-x-1/2"
           >
             {popover}

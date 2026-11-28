@@ -138,10 +138,21 @@ export function uploadSourceVersion(
 ): Promise<SourceV> {
   const form = new FormData()
   form.append('file', file)
-  return apiFetch<SourceV>(
-    `/api/v1/sources/${sourceId}/versions`,
-    signal ? { method: 'POST', body: form, signal } : { method: 'POST', body: form },
-  )
+  // **不能用 apiFetch**：它无条件设 `Content-Type: application/json`，
+  // FormData 带上这个头就没有 multipart boundary，后端解析不出 file → 422。
+  // 跟 uploadSource 一样用裸 fetch（不设 Content-Type，让浏览器自己带
+  // 带 boundary 的那一个）。
+  return fetch(`${API_BASE}/api/v1/sources/${sourceId}/versions`, {
+    method: 'POST',
+    credentials: 'include',
+    body: form,
+    ...(signal ? { signal } : {}),
+  }).then(async (res) => {
+    if (!res.ok) {
+      throw new ApiError(res.status, await detailOf(res))
+    }
+    return (await res.json()) as SourceV
+  })
 }
 
 /** 引用了这份资料的某一篇研究。 */

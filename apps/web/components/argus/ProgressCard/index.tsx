@@ -4,7 +4,7 @@ import { AnimatePresence, m } from 'motion/react'
 import { useState } from 'react'
 
 import { IconSpan } from '@/components/common/IconSpan'
-import { collapseVariants, enterVariants, staggerContainer } from '@/lib/motion'
+import { DURATION, EASE, collapseVariants, enterVariants, staggerContainer } from '@/lib/motion'
 
 import { SourceIcon } from '../SourceIcon'
 
@@ -116,7 +116,7 @@ export function ProgressCard({
             initial="collapsed"
             animate="expanded"
             exit="collapsed"
-            transition={{ duration: 0.24, ease: [0.2, 0.7, 0.2, 1] }}
+            transition={{ duration: DURATION.fold, ease: EASE }}
             className="overflow-hidden"
           >
             <div className="grid grid-cols-[168px_minmax(0,1fr)] gap-1.5 pt-0.5">
@@ -201,7 +201,7 @@ function MiniSegment({ status }: { status: StepStatus }) {
   if (status === 'active' || status === 'parallel') {
     return <span className="h-1 w-4 rounded-full bg-evidence-process" />
   }
-  return <span className="h-1 w-4 rounded-full bg-[#d8dbe0]" />
+  return <span className="h-1 w-4 rounded-full bg-strong" />
 }
 
 function StepRow({ step }: { step: ProgressStep }) {
@@ -221,7 +221,7 @@ function stepRowClass(status: StepStatus): string {
   if (status === 'active') {
     return 'bg-glass font-semibold shadow-[0_0_0_0.5px_rgb(0_0_0/0.1),inset_0_1px_0_#fff]'
   }
-  if (status === 'pending') return 'text-[#6b717c]'
+  if (status === 'pending') return 'text-body-secondary'
   return 'font-medium'
 }
 

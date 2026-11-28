@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 
 import { AppShell } from '@/components/shell'
 import type { RecentResearch } from '@/components/shell'
+import { API_BASE } from '@/lib/api/client'
 import { fetchReports } from '@/lib/api/reports'
 
 /**
@@ -31,7 +32,14 @@ export function NewShell({ children }: { children: React.ReactNode }) {
       try {
         const [reports, latestRun] = await Promise.all([
           fetchReports({ limit: 3 }, controller.signal),
-          fetch('/api/v1/research/runs/latest', { signal: controller.signal })
+          // **必须走 API_BASE**：前端在 3000 端口，后端在 8000，
+          // 相对 URL 会打到 Next 服务器（没有 proxy）→ 404，
+          // 「正在跑的研究」就永远不显示。与 useRunSession 用同一个地址。
+          fetch(`${API_BASE}/api/v1/research/runs/latest`, {
+            credentials: 'include',
+            cache: 'no-store',
+            signal: controller.signal,
+          })
             .then((r) => (r.ok ? (r.json() as Promise<{ run_id?: string; question?: string }>) : null))
             .catch(() => null),
         ])
