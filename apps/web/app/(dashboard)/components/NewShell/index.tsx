@@ -40,13 +40,26 @@ export function NewShell({ children }: { children: React.ReactNode }) {
             cache: 'no-store',
             signal: controller.signal,
           })
-            .then((r) => (r.ok ? (r.json() as Promise<{ run_id?: string; question?: string }>) : null))
+            .then(
+              (r) =>
+                r.ok
+                  ? (r.json() as Promise<{
+                      run_id?: string
+                      question?: string
+                      running?: boolean
+                    }>)
+                  : null,
+            )
             .catch(() => null),
         ])
 
         const items: RecentResearch[] = []
 
-        if (latestRun?.question) {
+        // **只有真在跑的才标绿点**。runs/latest 返回的是「最近一轮」，
+        // 它刚跑完时还在内存里（TTL 30 分钟）——后端的 running 字段
+        // 才区分「还在跑」与「已结束」。不区分的话同一条研究会出现两次：
+        // 一条带绿点说在跑，一条是普通报告链接。
+        if (latestRun?.running && latestRun.question) {
           items.push({
             href: '/explore',
             title: latestRun.question,
@@ -55,8 +68,8 @@ export function NewShell({ children }: { children: React.ReactNode }) {
         }
 
         for (const r of reports.items) {
-          // 正在进行的那条已经在上面了，别重复显示。
-          if (r.question === latestRun?.question) continue
+          // 正在跑的那条已经在上面了，别重复显示。
+          if (latestRun?.running && r.question === latestRun.question) continue
           items.push({ href: `/report/${r.id}`, title: r.question })
         }
 

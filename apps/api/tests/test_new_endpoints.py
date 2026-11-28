@@ -179,6 +179,35 @@ async def test_patch_me_rejects_unknown_field(client: TestClient, api_db: AsyncS
     assert resp.status_code == 422
 
 
+async def test_patch_me_strips_whitespace_display_name(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """纯空白的展示名当作「清空」。
+
+    不 strip 的话 "   " 会被原样写进库——用户资料显示一串空格，
+    任何直接读 display_name 原值的地方（报告作者名、导出、审计日志）
+    都显示空白。
+    """
+    me = await _user(api_db, "me6@t.local")
+    _auth(client, me)
+
+    resp = client.patch("/api/v1/me", json={"display_name": "   "})
+
+    assert resp.status_code == 200
+    assert resp.json()["display_name"] is None
+
+
+async def test_patch_me_trims_display_name(client: TestClient, api_db: AsyncSession) -> None:
+    """展示名两边的空白要去掉。"""
+    me = await _user(api_db, "me7@t.local")
+    _auth(client, me)
+
+    resp = client.patch("/api/v1/me", json={"display_name": "  新名字  "})
+
+    assert resp.status_code == 200
+    assert resp.json()["display_name"] == "新名字"
+
+
 async def test_patch_me_cannot_change_email(client: TestClient, api_db: AsyncSession) -> None:
     """email 是登录身份的一部分，不许在这个端点改。"""
     me = await _user(api_db, "me5@t.local")

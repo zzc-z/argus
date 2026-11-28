@@ -125,6 +125,26 @@
   --text-code--line-height: 18px;
   --text-code--letter-spacing: 0em;
   --text-code--font-weight: 400;
+
+  /* ── v4 补的默认调色板色 ──────────────────────────────────
+     Tailwind v4 不再自动提供默认色板（v3 的 red-500 / emerald-400
+     那些）。项目里有几处在用它们——登录页的错误横幅（bg-red-500/10 +
+     text-red-300）、终端图标（text-purple-400）、OAuth 箭头
+     （text-neutral-400）。
+
+     不补的话这些类**根本不生成**——不报错，只是元素悄悄没了颜色。
+     透明度变体（bg-red-500/10）需要基色存在才生成。 */
+  --color-red-300: #fca5a5;
+  --color-red-500: #ef4444;
+  --color-red-600: #dc2626;
+  --color-amber-400: #fbbf24;
+  --color-amber-500: #f59e0b;
+  --color-amber-600: #d97706;
+  --color-emerald-400: #34d399;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #059669;
+  --color-purple-400: #c084fc;
+  --color-neutral-400: #a3a3a3;
 }
 
 /*
