@@ -5,13 +5,20 @@
 
 ## 一句话状态
 
-**阶段 0（地基）已完成并通过 CR 两轮审查**，20 个提交在 `feat/ui-redesign` 分支上，
-**尚未 merge 进 master**。下一步：merge → 派阶段 1 的两个 agent（资料库 / 设置）。
+**阶段 0（地基）+ CR 两轮已 merge 进 master**（`6d4889a`）。**阶段 1 进行中**：
+1A（研究页）已完成并提交（`9105590` + `62fabd3`）；1B（资料库）与 1C（设置）
+各由一个 Sonnet agent 在独立 worktree 里并行改版中。
 
 ## 分支与提交
 
-分支：`feat/ui-redesign`（从 master `9d86a69` 起）
-提交范围：`ff91f69~1..HEAD`（20 个提交）
+分支：`feat/ui-redesign`（从 master `9d86a69` 起）——**已 merge 进 master**（`6d4889a`）
+提交范围：`ff91f69~1..be5afda`（20 个提交，阶段 0）
+
+阶段 1 在 master 上继续做：
+
+| 阶段 | 提交 | 内容 |
+| --- | --- | --- |
+| 1A | `9105590` `62fabd3` | 研究页改版：进度卡 / 引用来源卡 / 空状态 |
 
 | 阶段 | 提交 | 内容 |
 | --- | --- | --- |
@@ -103,32 +110,79 @@
 `dashboard/components/Sidebar` 与 `TopBar` 在 master 上就已是死代码（旧 layout 用的是
 `(dashboard)/components/`），**本次不动**——既有存量，不在改版范围。
 
-## 接下来要做（阶段 1）
+## 阶段 1 进行中
 
-1. merge `feat/ui-redesign` 进 master
-2. 从 master 拉两个 worktree，派两个 agent（Sonnet）并行：
-   - **1B 资料库**：`app/(dashboard)/library/**` + 「添加资料」弹窗（`/add-sources` 页面删掉）
-   - **1C 设置**：`app/(dashboard)/settings/**` + 保存条
-3. **1A 研究页**由主会话做（`app/(dashboard)/explore/**`）
-4. 阶段 2 合并 + CR + 视觉审查
-5. 阶段 3 文档统一更新（清单见 `IMPLEMENTATION-PLAN.md` 的「阶段 3 要改的规则」）
+| 阶段 | 谁 | worktree / 分支 | 状态 |
+| --- | --- | --- | --- |
+| 1A 研究页 | 主会话 | master（直接改） | **已完成**（`9105590` `62fabd3`） |
+| 1B 资料库 | Sonnet agent | `/Users/zzc-z/argus-stage1-library` / `feat/stage1-library` | 进行中 |
+| 1C 设置 | Sonnet agent | `/Users/zzc-z/argus-stage1-settings` / `feat/stage1-settings` | 进行中 |
+
+1A 交付内容：
+
+- `components/ReportBody/` — 正文（760px 单栏）+ 行内引用角标 + 存疑句子琥珀高亮
+- `components/SourcePopover/` — 角标悬停弹出的来源卡（来源 / 标题 / 带绿线的原文 / 打开原文）
+- `components/ResearchEmpty/` — 空状态（居中大输入框 + 三张模板卡 + 上次研究）
+- `components/ResearchView` `ResearchReport` `ResearchDetail` `ResearchActions` — 渲染层拆分
+- `steps.ts` — 后端 5 个 stage → 设计稿的五个**动作**步骤（智能体名进悬停提示）
+
+**数据流一行没改**：SSE 事件处理、竞态令牌、原文拉取、错误分档、「上次研究」
+的本地记录，全部与改版前一致。「校验未完成」与「全部通过」的区别保留
+（`FaithfulnessPanel` 没动）。
+
+**设计稿画了但后端给不出的**：分享按钮（不显示）、「正在对照 N 份资料」
+（改用本轮工具轨迹 + 引用数，不编数字）、五步里的「角色标签」（不显示）。
+
+接下来：
+
+1. 等两个 agent 交付 → 主会话代跑门禁 + 截图
+2. 合并（1C → 1B → 1A）→ 复跑门禁 → `/code-review high`（≤2 轮）
+3. 阶段 3 文档统一更新（清单见 `IMPLEMENTATION-PLAN.md` 的「阶段 3 要改的规则」）
 
 ### 派 agent 时的三个约束（别踩）
 
 - **auto mode 会终止后台 agent 的 Bash** → agent 不能自己跑 lint/tsc/build/截图。
   让它只写代码 + 写交付说明，**主会话代跑门禁**。
+- **worktree 里没有 `node_modules`**（pnpm store 不可写，装不了）→ agent 连
+  tsc 都跑不了，别让它们试。门禁一律主会话代跑。
 - **共用层已冻结**：`components/ui`、`components/shell`、`components/argus`、
   `lib/motion.ts`、`app/globals.css`、`lib/api/sse.ts`。agent 缺组件要写进交付说明，
   由主会话补，不要让 agent 改这些。
-- **worktree 从 master 拉**（不是从 `feat/ui-redesign`）——所以要先 merge。
+
+### 全局门禁（`~/.claude/quality/prek.yaml`）对 React 代码卡得很紧
+
+agent 写代码时就要按这些来（不然主会话代跑时要返工）：
+
+| 规则 | 判据 |
+| --- | --- |
+| `no-restricted-imports` | 不许 `import * as React`、`useMemo`、`useCallback` |
+| `react-doctor/no-array-index-as-key` | key 不许用数组下标——用内容派生的（`${内容}#${次数}`） |
+| `eslint/no-nested-ternary` | 不许嵌套三元——查表代替 |
+| `react/no-object-type-as-default-prop` | 默认 prop 不许是数组字面量——用模块级常量 |
+| `unicorn/no-array-sort` | 用 `.toSorted()` 不用 `.sort()` |
+| `sonarjs/no-inconsistent-returns` | 函数返回值要么全 `return 值`、要么全裸 `return` |
+| `sonarjs/max-union-size` | 类型联合 >2 个成员就报——用 `Record` 查表绕开 |
+| `react-doctor/no-tiny-text` | 字号 ≥ 12px |
+| `github/a11y-no-title-attribute` | 不用 `title` 属性——用 `aria-label` |
+| `eslint/complexity` / `sonarjs/cognitive-complexity` | 函数复杂度 ≤ 20——超了就拆组件 |
+
+**判基线的办法**：改之前先跑一遍旧文件，拿到「本来就有的」那些条，
+只修自己新增的。例如 1A 的 `page.tsx` 基线是 12 条，改完还是 12 条
+（还少了两条），说明没引入新问题。
 
 ## 验证方式
 
 - 门禁：后端 `ruff check app/ tests/ alembic/` + `uv run mypy app/`；
   前端 `pnpm lint` + `pnpm exec tsc --noEmit` + `pnpm build`
+- **全局门禁也要跑**：`~/.claude/quality/node_modules/.bin/prek run -q -c
+  ~/.claude/quality/prek.yaml --files <文件>`（项目自己的 eslint 只查
+  `app components lib`，不查全局那套 ultracite 规则）
 - 后端全量测试基线：**97 failed / 961 passed**（那 97 个是既有的、需要真实
   `ANTHROPIC_API_KEY`，不是本次引入）。改版新增 33 个用例全过。
 - 浏览器实测：侧边栏高亮、面板滚动、explore 高度、字体、暗色切换、重定向
+- **dev server 只能开一个**，端口必须 3000（后端 CORS 只放行
+  `http://localhost:3000`）。后端要 `--host 0.0.0.0` 或 `127.0.0.1`，
+  `localhost` 在这台机器解析到 `::1` 而 uvicorn 只听 IPv4 → 连不上
 
 ## 关键文件
 
