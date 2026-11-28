@@ -113,6 +113,12 @@ class SourceVersionResponse(BaseModel):
     """展示用的版本标记（如「第 2 版」）。空串 = 不标。"""
     is_active: bool
     """是否是组内生效版本。"""
+    auto_activate: bool
+    """摄取成功后是否自动接管生效位。
+
+    False = 用户手动上传的新版本，**不会**自动接管——前端要提示用户
+    「要不要设为生效版」，而不是等它悄悄换掉检索内容。
+    """
     chunk_count: int
     created_at: datetime
 

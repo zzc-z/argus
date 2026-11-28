@@ -649,3 +649,36 @@ async def test_activate_endpoint_can_switch_to_new_version(
     await api_db.refresh(v2)
     assert v2.is_active is True
     assert v1.is_active is False
+
+
+async def test_auto_activate_is_exposed_so_frontend_can_prompt(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """auto_activate 要出现在响应里——前端靠它决定要不要提示用户。
+
+    普通上传的资料是 true（自动接管）；手动传的新版本是 false。
+    """
+    me = await _user(api_db, "u12@t.local")
+    gid = await _group(api_db, me.id)
+    v1 = await _source(api_db, me.id, group_id=gid, version_no=1, is_active=True)
+    _auth(client, me)
+
+    # 普通资料：自动接管。
+    resp = client.get(f"/api/v1/sources/{v1.id}")
+    assert resp.status_code == 200
+    assert resp.json()["auto_activate"] is True
+
+    # 手动传的新版本：不自动接管。
+    created = client.post(
+        f"/api/v1/sources/{v1.id}/versions",
+        files={"file": ("v2.txt", "第二版内容".encode(), "text/plain")},
+    )
+    assert created.status_code == 201
+    assert created.json()["auto_activate"] is False
+
+    # 版本清单里也要带上。
+    versions = client.get(f"/api/v1/sources/{v1.id}/versions")
+    assert versions.status_code == 200
+    flags = {i["id"]: i["auto_activate"] for i in versions.json()["items"]}
+    assert flags[v1.id] is True
+    assert flags[created.json()["id"]] is False

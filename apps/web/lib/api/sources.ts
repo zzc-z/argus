@@ -54,6 +54,15 @@ export interface SourceV {
    */
   is_active: boolean
   /**
+   * 摄取成功后是否自动接管生效位。
+   *
+   * false = 用户手动上传的新版本，**不会**自动接管——前端要提示用户
+   * 「要不要设为生效版」，而不是等它悄悄换掉检索内容。
+   *
+   * 普通上传（`uploadSource`）都是 true。
+   */
+  auto_activate: boolean
+  /**
    * 给人看的版本标记，如「第 2 版」。
    *
    * **空串 = 没有值得显示的版本信息**——不参与分组，或它是该组的第 1 版。
@@ -109,6 +118,13 @@ export interface SourceVersionV {
   version_label: string
   /** 是否是组内生效版本。 */
   is_active: boolean
+  /**
+   * 摄取成功后是否自动接管生效位。
+   *
+   * false = 用户手动上传的新版本，**不会**自动接管——前端要提示用户
+   * 「要不要设为生效版」。
+   */
+  auto_activate: boolean
   chunk_count: number
   created_at: string
 }

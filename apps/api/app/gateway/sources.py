@@ -485,6 +485,7 @@ def _to_version_response(source: Source) -> SourceVersionResponse:
         version_no=source.version_no,
         version_label=grouping.version_label(source.group_id, source.version_no),
         is_active=source.is_active,
+        auto_activate=source.auto_activate,
         chunk_count=source.chunk_count,
         created_at=source.created_at,
     )
