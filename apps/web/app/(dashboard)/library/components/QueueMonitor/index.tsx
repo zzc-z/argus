@@ -1,6 +1,5 @@
 'use client'
 
-import * as React from 'react'
 import { IconSpan } from '@/components/common/IconSpan'
 import styles from './index.module.css'
 import type { QueueRowItem } from '../../lib/queueTypes'
@@ -35,7 +34,7 @@ export function QueueMonitor({ items }: QueueMonitorProps) {
       {items.length === 0 ? (
         <p className={styles.empty}>队列为空。拖入文件或粘贴网页地址后，进度会显示在这里。</p>
       ) : (
-        <ul className={styles.list} role="list">
+        <ul className={styles.list}>
           {items.map((item) => (
             <QueueRow key={item.id} item={item} />
           ))}
@@ -76,45 +75,78 @@ function QueueRow({ item }: { item: QueueRowItem }) {
           </div>
         </div>
 
-        {item.failed ? (
-          <span className={`${styles.failedBadge} font-label-sm`}>
-            <IconSpan name="error" size={13} />
-            失败
-          </span>
-        ) : item.done ? (
-          <span className={`${styles.doneBadge} font-label-sm`}>
-            <IconSpan name="check_circle" size={13} />
-            已索引
-          </span>
-        ) : (
-          <span className={`${styles.itemStage} font-label-sm`}>{item.stageLabel}</span>
-        )}
+        <QueueBadge item={item} />
       </div>
 
-      {item.error && (
+      {item.error ? (
         <p className={styles.errorText} role="alert">
           {item.error}
         </p>
-      )}
+      ) : null}
 
-      <div
-        className={styles.bar}
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        // 进行中不给 valuenow——后端只有阶段没有百分比，给一个数就是编的。
-        // aria-valuetext 说清楚「到哪一步了」，读屏用户拿到的是阶段名。
-        {...(item.done || item.failed
-          ? { 'aria-valuenow': item.failed ? 0 : 100 }
-          : { 'aria-valuetext': item.progressLabel })}
-      >
-        <div
-          className={
-            item.failed ? styles.barFillFailed : item.done ? styles.barFillDone : styles.barFillLive
-          }
-          style={item.done || item.failed ? { width: '100%' } : undefined}
-        />
-      </div>
+      <QueueBar item={item} />
     </li>
   )
+}
+
+/** 行尾的徽章：失败 / 已索引 / 进行中的阶段名。 */
+function QueueBadge({ item }: { item: QueueRowItem }) {
+  if (item.failed) {
+    return (
+      <span className={`${styles.failedBadge} font-label-sm`}>
+        <IconSpan name="error" size={13} />
+        失败
+      </span>
+    )
+  }
+  if (item.done) {
+    return (
+      <span className={`${styles.doneBadge} font-label-sm`}>
+        <IconSpan name="check_circle" size={13} />
+        已索引
+      </span>
+    )
+  }
+  return <span className={`${styles.itemStage} font-label-sm`}>{item.stageLabel}</span>
+}
+
+/**
+ * 进度条。
+ *
+ * 进行中**不给 valuenow**——后端只有阶段没有百分比，给一个数就是编的。
+ * aria-valuetext 说清楚「到哪一步了」，读屏用户拿到的是阶段名。
+ *
+ * 用 `role="progressbar"` 而不是 `<progress>`：原生 `<progress>` 强制要求
+ * value，进行中给不出真数字，给一个假的就是编的。ARIA 的 progressbar 允许
+ * 只给 `aria-valuetext`。
+ */
+function QueueBar({ item }: { item: QueueRowItem }) {
+  const terminal = item.done || item.failed
+  const now = item.failed ? 0 : 100
+  const role = 'progressbar'
+  const a11y = terminal
+    ? { 'aria-valuenow': now }
+    : { 'aria-valuetext': item.progressLabel }
+
+  return (
+    <div
+      className={styles.bar}
+      role={role}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      {...a11y}
+    >
+      <div
+        className={barFillClass(item)}
+        style={terminal ? { width: '100%' } : undefined}
+      />
+    </div>
+  )
+}
+
+/** 进度条填充色：失败 / 完成 / 进行中。 */
+function barFillClass(item: QueueRowItem): string {
+  if (item.failed) return styles.barFillFailed ?? ''
+  if (item.done) return styles.barFillDone ?? ''
+  return styles.barFillLive ?? ''
 }
