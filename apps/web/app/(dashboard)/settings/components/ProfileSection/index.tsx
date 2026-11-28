@@ -28,10 +28,13 @@ export function ProfileSection({ user }: ProfileSectionProps) {
   const name = displayNameOf(user)
 
   return (
-    <section aria-label="个人资料" className="flex flex-col items-center px-0 pb-[26px] pt-3.5">
+    <section
+      aria-label="个人资料"
+      className="flex flex-col items-center px-0 pb-[26px] pt-3.5 text-center"
+    >
       <span
         aria-hidden="true"
-        className="flex h-[76px] w-[76px] items-center justify-center overflow-hidden rounded-full bg-btn-primary text-[30px] font-semibold text-btn-primary-text shadow-[0_0_0_4px_var(--bg-panel),0_0_0_4.5px_var(--ring),0_6px_18px_rgb(20_22_26/0.12)]"
+        className="bg-sidebar-avatar flex h-[76px] w-[76px] items-center justify-center overflow-hidden rounded-full text-[30px] font-semibold text-white shadow-avatar"
       >
         {isHttpUrl(user?.avatar_url) ? (
           // 头像来自 GitHub 等外部地址，不走 next/image 的优化（同侧边栏 UserMenu）。
@@ -41,10 +44,10 @@ export function ProfileSection({ user }: ProfileSectionProps) {
           initialOf(name)
         )}
       </span>
-      <span className="mt-3.5 text-[19px] font-semibold leading-[26px] tracking-[-0.01em] text-title">
+      <span className="text-title mt-3.5 text-[19px] font-semibold leading-[26px] tracking-[-0.01em]">
         {name}
       </span>
-      <span className="mt-1 text-[12.5px] leading-[18px] text-body-tertiary">
+      <span className="text-toolbar-search-text mt-1 text-[12.5px] leading-[18px]">
         头像和名字暂时不能在这里修改，开放后点头像或名字即可编辑
       </span>
     </section>

@@ -25,7 +25,7 @@ import type { Transition, Variants } from 'motion/react'
  * **必须是数字**——Motion 的 `duration` 不接受 CSS 变量的字符串形式。
  * 这三个值与 globals.css 的 `--dur-enter` / `--dur-fold` / `--dur-hover`
  * 一一对应（0.42 / 0.24 / 0.16 秒）；CSS 变量那一份给纯 CSS 过渡用
- * （荧光笔扫过、hover 反馈），JS 这一份给 Motion 用。
+ * （荧光笔、hover 反馈），JS 这一份给 Motion 用。
  *
  * 改节奏时**两处都要改**——CSS 变量改不了 JS 里的数字。
  */
@@ -86,24 +86,8 @@ export const collapseVariants: Variants = {
   expanded: { height: 'auto', opacity: 1 },
 }
 
-/** 弹层：0.96 → 1 缩放淡入。悬停引用角标弹出的来源卡用它。 */
+/** 弹层：0.96 → 1 缩放淡入（添加资料弹窗用）。引用来源卡按画板是上升淡入，不用它。 */
 export const popoverVariants: Variants = {
   hidden: { opacity: 0, scale: 0.96 },
   visible: { opacity: 1, scale: 1 },
 }
-
-/**
- * 荧光笔扫过：被引句子的底色从左往右铺开。
- *
- * 用 background-size 从 0% 到 100% 过渡（CSS 动画即可，不必上 Motion）。
- * 规范说「荧光笔扫过」是记忆点，但它的视觉是纯 CSS 效果，
- * 用 CSS transition 更省——Motion 只管位移与缩放。
- */
-export const HIGHLIGHT_SWEEP = {
-  backgroundSize: '0% 100%',
-  transition: 'background-size var(--dur-hover) var(--ease-out)',
-} as const
-
-export const HIGHLIGHT_SWEEP_FULL = {
-  backgroundSize: '100% 100%',
-} as const

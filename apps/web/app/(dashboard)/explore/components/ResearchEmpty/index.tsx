@@ -2,9 +2,11 @@
 
 import { useState } from 'react'
 import { m } from 'motion/react'
-import { ArrowUp, ChevronDown, FolderOpen, Plus, type LucideIcon } from 'lucide-react'
+import { ChevronDown, FolderOpen, Plus } from 'lucide-react'
 
 import { enterVariants, staggerContainer } from '@/lib/motion'
+
+import { SendIcon, type GlyphIcon } from '../../icons'
 
 /**
  * 研究页空状态（还没提问）。
@@ -45,12 +47,12 @@ export interface ResearchEmptyProps {
 export interface ResearchTemplate {
   /** 模板名（深度检索 / 对照矩阵 / 结论摘要）。 */
   title: string
-  /** 一句话说明。 */
+  /** 一句话说明（卡片上的文案）。 */
   description: string
   /** 填进输入框的文本。 */
   prompt: string
-  /** 图标。lucide-react 的组件。 */
-  icon: LucideIcon
+  /** 图标。画板的内联 SVG（见 `explore/icons.tsx`）。 */
+  icon: GlyphIcon
 }
 
 export function ResearchEmpty({
@@ -73,7 +75,9 @@ export function ResearchEmpty({
       variants={staggerContainer}
       initial="hidden"
       animate="visible"
-      className="mx-auto flex w-full max-w-[760px] flex-col items-center px-12 pb-20"
+      // h-full + mt-auto：脚注才能贴到面板底部（画板里它是 absolute 定位在
+      // 窗口底部的）。内容不足一屏时靠 mt-auto 顶下去。
+      className="mx-auto flex h-full w-full max-w-[760px] flex-col items-center px-12 pb-10"
     >
       <m.h1
         variants={enterVariants}
@@ -143,7 +147,7 @@ export function ResearchEmpty({
             disabled={value.trim() === ''}
             className="flex h-9 w-9 items-center justify-center rounded-full bg-btn-primary text-btn-primary-text shadow-[inset_0_1px_0_rgb(255_255_255/0.18)] transition-opacity disabled:opacity-30"
           >
-            <ArrowUp aria-hidden="true" size={16} strokeWidth={2.3} />
+            <SendIcon size={16} strokeWidth={2.3} />
           </button>
         </div>
       </m.form>
@@ -169,6 +173,12 @@ export function ResearchEmpty({
           ))}
         </div>
       </m.div>
+
+      {/* 画板底部的免责说明（ResearchEmpty.dc.html）。非空状态的那一份在
+          ResearchView 里，贴着底部输入框。 */}
+      <m.p variants={enterVariants} className="mt-auto text-center text-[12px] text-body-tertiary">
+        内容由 AI 生成，结论请以引用原文为准
+      </m.p>
     </m.div>
   )
 }
@@ -186,7 +196,7 @@ function TemplateCard({ template, onPick }: { template: ResearchTemplate; onPick
           aria-hidden="true"
           className="flex h-[26px] w-[26px] items-center justify-center rounded-[8px] bg-surface text-body shadow-[0_0_0_0.5px_rgb(0_0_0/0.08)]"
         >
-          <template.icon aria-hidden="true" size={14} strokeWidth={1.9} />
+          <template.icon size={14} strokeWidth={1.9} />
         </span>
         <span className="text-[14px] font-semibold text-title">{template.title}</span>
       </span>

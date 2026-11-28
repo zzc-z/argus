@@ -1,6 +1,8 @@
 'use client'
 
-import { Check, ChevronDown, TriangleAlert } from 'lucide-react'
+import { ChevronsUpDown } from 'lucide-react'
+
+import { CheckIcon, WarnIcon } from '../LibraryIcons'
 
 import {
   SORT_OPTIONS,
@@ -9,6 +11,7 @@ import {
   type SortKey,
   type StatusFilter,
 } from '../../lib/libraryTypes'
+import { CONTROL_SHADOW, FOCUS_RING, SEGMENT_ACTIVE_SHADOW } from '../../lib/styles'
 import type { SourceTypeV } from '@/lib/api/sources'
 
 /**
@@ -40,7 +43,7 @@ export function LibraryFilterBar({
 }: LibraryFilterBarProps) {
   return (
     <div className="flex items-center gap-2.5">
-      <fieldset className="m-0 flex rounded-[9px] border-0 bg-black/[0.055] p-0.5">
+      <fieldset className="m-0 flex rounded-[9px] border-0 bg-muted p-0.5">
         <legend className="sr-only">按状态筛选</legend>
         {STATUS_FILTERS.map((item) => (
           <StatusSegment
@@ -54,17 +57,13 @@ export function LibraryFilterBar({
 
       <Select
         label="类型"
+        showLabel
         value={type}
         options={TYPE_FILTERS}
         onChange={onTypeChange}
       />
 
-      <Select
-        label="排序"
-        value={sort}
-        options={SORT_OPTIONS}
-        onChange={onSortChange}
-      />
+      <Select label="排序" value={sort} options={SORT_OPTIONS} onChange={onSortChange} />
 
       <span className="flex-1" />
 
@@ -75,7 +74,7 @@ export function LibraryFilterBar({
   )
 }
 
-/** 分段控件里的一项。图标随状态变化，是状态不能只靠颜色的补充。 */
+/** 分段控件里的一项。图标是状态不能只靠颜色的补充：可引用 = 绿勾圆，处理中 = 绿环，需要处理 = 琥珀三角。 */
 function StatusSegment({
   item,
   active,
@@ -85,33 +84,33 @@ function StatusSegment({
   active: boolean
   onSelect: (value: StatusFilter) => void
 }) {
-  const className = active
-    ? 'h-7 rounded-[7px] bg-surface px-3 text-[13px] font-medium text-title shadow-[0_0_0_0.5px_rgb(0_0_0/0.1),0_1px_2px_rgb(20_22_26/0.06)]'
-    : 'flex h-7 items-center gap-1.5 rounded-[7px] bg-transparent px-3 text-[13px] text-body'
+  const tone = active
+    ? `bg-surface font-medium text-title ${SEGMENT_ACTIVE_SHADOW}`
+    : 'bg-transparent text-control'
 
   return (
     <button
       type="button"
       aria-pressed={active}
       onClick={() => onSelect(item.key)}
-      className={className}
+      className={`flex h-7 items-center gap-1.5 rounded-[7px] border-0 px-3 text-[13px] ${tone} ${FOCUS_RING}`}
     >
       {item.key === 'ready' ? (
         <span
           aria-hidden="true"
           className="flex h-3 w-3 items-center justify-center rounded-full bg-evidence"
         >
-          <Check size={7} strokeWidth={4} className="text-white" />
+          <CheckIcon size={7} strokeWidth={4} className="text-white" />
         </span>
       ) : null}
       {item.key === 'processing' ? (
         <span
           aria-hidden="true"
-          className="h-3 w-3 rounded-full border-2 border-evidence bg-surface shadow-[0_0_0_2px_var(--green-halo)]"
+          className="h-3 w-3 rounded-full border-2 border-evidence shadow-[0_0_0_2px_var(--green-halo)]"
         />
       ) : null}
       {item.key === 'failed' ? (
-        <TriangleAlert size={13} strokeWidth={2.4} className="text-caution" />
+        <WarnIcon size={13} strokeWidth={2.4} className="text-caution" />
       ) : null}
       {item.label}
     </button>
@@ -127,26 +126,36 @@ function StatusSegment({
  */
 function Select<T extends string>({
   label,
+  showLabel = false,
   value,
   options,
   onChange,
 }: {
   label: string
+  /** 为 true 时按钮文字是「类型：全部」，否则只显示选中项（「最近更新」）。 */
+  showLabel?: boolean
   value: T
   options: readonly { key: T; label: string }[]
   onChange: (value: T) => void
 }) {
+  const current = options.find((o) => o.key === value)?.label ?? value
+
   return (
-    <label className="flex h-[30px] items-center gap-1.5 rounded-[8px] bg-glass px-3 text-[13px] text-body shadow-[0_0_0_0.5px_rgb(0_0_0/0.14),inset_0_1px_0_#fff]">
-      <span className="whitespace-nowrap">
-        {label}：{options.find((o) => o.key === value)?.label ?? value}
-      </span>
-      <ChevronDown size={12} strokeWidth={2.2} className="text-body-secondary" />
+    <label
+      className={`relative flex h-[30px] items-center gap-1.5 rounded-[8px] bg-glass pr-2.5 pl-3 text-[13px] text-control has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-evidence ${CONTROL_SHADOW}`}
+    >
+      <span className="whitespace-nowrap">{showLabel ? `${label}：${current}` : current}</span>
+      <ChevronsUpDown
+        size={12}
+        strokeWidth={2.2}
+        aria-hidden="true"
+        className="text-body-secondary"
+      />
       <select
         value={value}
         aria-label={label}
         onChange={(e) => onChange(e.target.value as T)}
-        className="absolute h-px w-px overflow-hidden opacity-0"
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
       >
         {options.map((option) => (
           <option key={option.key} value={option.key}>

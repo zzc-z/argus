@@ -23,7 +23,6 @@
  * `/research/ask` 的 SSE 流。
  */
 
-import { Layers, List, Table2 } from 'lucide-react'
 
 import {
   Suspense,
@@ -45,9 +44,10 @@ import {
   type InspectorPayload,
   type SourceTextState,
 } from './inspector'
-import type { ReportCitation } from './components/ReportBody'
+import type { DoubtInfo, ReportCitation } from './components/ReportBody'
 import { ResearchView } from './components/ResearchView'
 import type { ResearchTemplate } from './components/ResearchEmpty'
+import { LayersIcon, ListIcon, TableIcon } from './icons'
 import { API_BASE, ApiError, type SseEvent } from '@/lib/api/client'
 import { clearChunkCache, fetchChunks } from '@/lib/api/sources'
 import { parseEvent } from '@/lib/api/sse'
@@ -81,7 +81,7 @@ import {
 } from './lastRun'
 import { writeActiveRunId } from './activeRun'
 import { useRunSession } from './useRunSession'
-import { formatElapsed } from './formatElapsed'
+import { formatClock, formatDuration, formatElapsed } from './formatElapsed'
 import { toMiniProgress, toMiniText, toProgressSteps, toSourceText } from './steps'
 
 /**
@@ -148,7 +148,7 @@ function applyNode(node: AgentNode, nv: NodeEventV, receivedAt: number): AgentNo
     latency: isActive
       ? '运行中'
       : nv.elapsed_ms != null
-        ? formatElapsed(nv.elapsed_ms)
+        ? formatClock(nv.elapsed_ms)
         : node.latency,
     // **本段开始前的累计耗时**。实时秒数的基线——researcher 分多段跑时，
     // 用户看到的秒数要连续增长，而不是每段从 0 开始跳。
@@ -415,19 +415,19 @@ const TEMPLATES: ResearchTemplate[] = [
     title: '深度检索',
     description: '多来源交叉核对，写成完整报告，适合技术选型和行业调研',
     prompt: '请围绕以下主题做深度检索，多来源交叉核对，写成完整报告：',
-    icon: Layers,
+    icon: LayersIcon,
   },
   {
     title: '对照矩阵',
     description: '把几个选项按你关心的维度并排比较，每格都标出处',
     prompt: '请以对照矩阵的形式比较以下主题的关键参数，逐项给出差异并标明出处：',
-    icon: Table2,
+    icon: TableIcon,
   },
   {
     title: '结论摘要',
-    description: '先给结论，再列关键证据',
+    description: '先给结论，再列支撑它的关键证据，适合快速汇报',
     prompt: '请把以下主题压缩成核心结论摘要，不超过 5 条：',
-    icon: List,
+    icon: ListIcon,
   },
 ]
 
@@ -881,7 +881,7 @@ export default function ExplorePage() {
   // ── 派生给展示层的数据 ──
 
   /** 五步骤（设计稿的动作名，不是智能体名）。 */
-  const steps = toProgressSteps(nodes, summary?.elapsed_ms ?? null)
+  const steps = toProgressSteps(nodes, null)
   /** 收起时显示的迷你进度条。 */
   const miniProgress = toMiniProgress(steps)
   /** 收起时显示的进度文案。 */
@@ -906,10 +906,20 @@ export default function ExplorePage() {
     return map
   }, [citations, citationBodies, loadingChunks, prefetchCitationBody])
 
-  /** 存疑的角标编号。后端 faithfulness 判定的无原文支撑项。 */
+  /**
+   * 存疑的角标：编号 → 理由与条数。后端 faithfulness 判定的无原文支撑项。
+   *
+   * 同一角标被多个句子引用时后端会产出多条（每句一条），这里合并成一项：
+   * 理由取第一条，条数累加（来源清单的「有 N 处引用存疑」要用）。
+   */
   const doubtfulNumbers = useMemo(() => {
-    if (faithfulness.kind !== 'done') return new Set<number>()
-    return new Set(faithfulness.report.unsupported.map((u) => u.footnote))
+    const map = new Map<number, DoubtInfo>()
+    if (faithfulness.kind !== 'done') return map
+    for (const u of faithfulness.report.unsupported) {
+      const prev = map.get(u.footnote)
+      map.set(u.footnote, { reason: prev?.reason ?? u.reason, count: (prev?.count ?? 0) + 1 })
+    }
+    return map
   }, [faithfulness])
 
   /** 存疑的原句（供正文高亮定位）。 */
@@ -945,8 +955,8 @@ export default function ExplorePage() {
         steps={steps}
         miniProgress={miniProgress}
         miniText={miniText}
-        sourceText={toSourceText(citations.length)}
-        timeText={summary ? formatElapsed(summary.elapsed_ms) : undefined}
+        sourceText={toSourceText(citations.length, runState === 'running')}
+        timeText={summary ? formatDuration(summary.elapsed_ms) : undefined}
         nodes={nodes}
         toolCalls={toolCalls}
         citations={citations}

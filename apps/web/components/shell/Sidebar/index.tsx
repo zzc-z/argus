@@ -4,7 +4,6 @@ import type { Route } from 'next'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Database, FileText, Moon, PanelLeft, Plus, Rss, Settings, Sun, type LucideIcon } from 'lucide-react'
 
 import { UserMenu } from '@/app/(dashboard)/components/UserMenu'
 
@@ -21,8 +20,8 @@ import type { RecentResearch } from '../types'
  * 画板里不在 tokens.css 的几个取值（新研究按钮的 72% 底、最近研究的
  * 文字色、头像底色等）补在 globals.css 的「侧边栏专用」变量里，亮暗两套。
  *
- * 图标：画板是内联 SVG（17px、线宽 1.7），这里用形状一致的 lucide 图标、
- * 同样的尺寸与线宽。
+ * 图标：照搬画板的内联 SVG path（lucide 里没有完全同形的：资料库多一道环、
+ * 报告的横线条数不同、齿轮形状不同），尺寸与线宽也照画板。
  */
 export interface SidebarProps {
   /** 最近研究列表（由 AppShell 传入，页面负责取数）。 */
@@ -31,11 +30,42 @@ export interface SidebarProps {
 
 const EMPTY_RECENT: RecentResearch[] = []
 
-const NAV_ITEMS: ReadonlyArray<{ href: Route; icon: LucideIcon; label: string }> = [
-  { href: '/reports', icon: FileText, label: '报告' },
-  { href: '/library', icon: Database, label: '资料库' },
-  { href: '/topics', icon: Rss, label: '主题订阅' },
+const NAV_ITEMS: ReadonlyArray<{ href: Route; icon: ReactNode; label: string }> = [
+  {
+    href: '/reports',
+    label: '报告',
+    icon: (
+      <>
+        <path d="M6 3h9l3 3v15H6z" />
+        <path d="M9 10h6M9 14h6" />
+      </>
+    ),
+  },
+  {
+    href: '/library',
+    label: '资料库',
+    icon: (
+      <>
+        <ellipse cx="12" cy="6" rx="7" ry="3" />
+        <path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6" />
+      </>
+    ),
+  },
+  {
+    href: '/topics',
+    label: '主题订阅',
+    icon: (
+      <>
+        <path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16" />
+        <circle cx="5" cy="19" r="1" />
+      </>
+    ),
+  },
 ]
+
+/** 齿轮（画板原样 path）。 */
+const GEAR_PATH =
+  'M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'
 
 /** 导航项与最近研究行共用的底样式（画板 `off`）。 */
 const ROW = 'flex items-center rounded-[9px] px-[11px] py-[7px] text-[13.5px] no-underline'
@@ -63,7 +93,10 @@ export function Sidebar({ recentResearch = EMPTY_RECENT }: SidebarProps) {
           aria-label="收起侧边栏"
           className="flex h-7 w-7 items-center justify-center rounded-lg bg-transparent text-body-secondary"
         >
-          <PanelLeft aria-hidden="true" size={17} strokeWidth={1.7} />
+          <Icon size={17} strokeWidth={1.7}>
+            <rect x="3" y="4" width="18" height="16" rx="3" />
+            <path d="M9 4v16" />
+          </Icon>
         </button>
       </div>
 
@@ -80,7 +113,9 @@ export function Sidebar({ recentResearch = EMPTY_RECENT }: SidebarProps) {
         href="/explore"
         className="mb-3 flex items-center gap-[9px] rounded-[11px] bg-sidebar-new px-[11px] py-2 text-[13.5px] text-title no-underline shadow-sidebar-new"
       >
-        <Plus aria-hidden="true" size={16} strokeWidth={2} className="text-body-secondary" />
+        <Icon size={16} strokeWidth={2} className="text-body-secondary">
+          <path d="M12 5v14M5 12h14" />
+        </Icon>
         新研究
         <span className="ml-auto flex gap-[3px]">
           <Kbd>⌘</Kbd>
@@ -97,7 +132,9 @@ export function Sidebar({ recentResearch = EMPTY_RECENT }: SidebarProps) {
             aria-current={isActive(pathname, item.href) ? 'page' : undefined}
             className={`${ROW} gap-2.5 text-title ${ROW_ACTIVE}`}
           >
-            <item.icon aria-hidden="true" size={17} strokeWidth={1.7} className="text-body-secondary" />
+            <Icon size={17} strokeWidth={1.7} className="text-body-secondary">
+              {item.icon}
+            </Icon>
             {item.label}
           </Link>
         ))}
@@ -134,11 +171,44 @@ export function Sidebar({ recentResearch = EMPTY_RECENT }: SidebarProps) {
           aria-current={isActive(pathname, '/settings') ? 'page' : undefined}
           className="ml-auto flex h-7 w-7 items-center justify-center rounded-lg text-body-secondary no-underline aria-[current=page]:bg-sidebar-active aria-[current=page]:text-title aria-[current=page]:shadow-sidebar-active"
         >
-          <Settings aria-hidden="true" size={16} strokeWidth={1.7} />
+          <Icon size={16} strokeWidth={1.7}>
+            <circle cx="12" cy="12" r="3" />
+            <path d={GEAR_PATH} />
+          </Icon>
         </Link>
         <ThemeButton />
       </div>
     </aside>
+  )
+}
+
+/** 画板的线性图标外壳：24 视框、描边随 currentColor、圆头圆角。 */
+function Icon({
+  size,
+  strokeWidth,
+  className,
+  children,
+}: {
+  size: number
+  strokeWidth: number
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      {children}
+    </svg>
   )
 }
 
@@ -182,7 +252,6 @@ function ThemeButton() {
     window.localStorage.setItem(THEME_KEY, next ? 'dark' : 'light')
   }
 
-  const Icon = dark ? Sun : Moon
   return (
     <button
       type="button"
@@ -190,7 +259,10 @@ function ThemeButton() {
       aria-label={dark ? '切换为亮色主题' : '切换为暗色主题'}
       className="flex h-7 w-7 items-center justify-center rounded-lg bg-transparent text-body-secondary"
     >
-      <Icon aria-hidden="true" size={16} strokeWidth={1.7} />
+      {/* 画板亮暗两版都是月亮（暗色版是按 token 换色生成的），照画板。 */}
+      <Icon size={16} strokeWidth={1.7}>
+        <path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z" />
+      </Icon>
     </button>
   )
 }

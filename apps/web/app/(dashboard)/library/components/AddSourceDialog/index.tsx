@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { AnimatePresence, m } from 'motion/react'
+import { AnimatePresence, m, type Variants } from 'motion/react'
 import { X } from 'lucide-react'
 
 import { ApiError } from '@/lib/api/client'
@@ -12,11 +12,19 @@ import {
   uploadSource,
   type SourceV,
 } from '@/lib/api/sources'
-import { DURATION, EASE, enterVariants, popoverVariants } from '@/lib/motion'
+import { EASE } from '@/lib/motion'
 import { QueueMonitor } from '../QueueMonitor'
 import { UploadDropZone } from '../UploadDropZone'
 import { UrlRssTabs } from '../UrlRssTabs'
 import { toQueueRow } from '../../lib/queueTypes'
+import { BTN_SECONDARY, DIALOG_SHADOW, FOCUS_RING } from '../../lib/styles'
+
+/** 遮罩淡入 0.2s；弹窗上移 10px + 轻微放大淡入 0.26s（设计稿 dimIn / sheetIn）。 */
+const DIM_VARIANTS: Variants = { hidden: { opacity: 0 }, visible: { opacity: 1 } }
+const SHEET_VARIANTS: Variants = {
+  hidden: { opacity: 0, y: 10, scale: 0.985 },
+  visible: { opacity: 1, y: 0, scale: 1 },
+}
 
 /** 轮询间隔。后端摄取分 6 个阶段，每阶段提交一次；1.5s 足够跟上也够省。 */
 const POLL_MS = 1500
@@ -198,24 +206,26 @@ export function AddSourceDialog({ open, onClose }: AddSourceDialogProps) {
       {open ? (
         <m.div
           key="dim"
-          variants={popoverVariants}
+          variants={DIM_VARIANTS}
           initial="hidden"
           animate="visible"
           exit="hidden"
-          transition={{ duration: DURATION.fold, ease: EASE }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(20,22,26,0.24)] px-10 py-10"
+          transition={{ duration: 0.2 }}
+          // 左侧让出侧边栏的 228px：弹窗居中在内容面板上，不是整个窗口。
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/[0.24] py-10 pl-sidebar dark:bg-black/50"
         >
           <m.dialog
             open
             aria-labelledby="add-source-title"
-            variants={enterVariants}
+            variants={SHEET_VARIANTS}
             initial="hidden"
             animate="visible"
-            transition={{ duration: DURATION.fold, ease: EASE }}
+            exit="hidden"
+            transition={{ duration: 0.26, ease: EASE }}
             // `static`：`<dialog open>` 的 UA 样式是 `position: absolute` +
             // `margin: auto`，在 flex 容器里会被推到左边。改回 static 让它
             // 走 flex 居中。
-            className="static m-0 flex max-h-full w-[680px] flex-col overflow-hidden rounded-[16px] border-0 bg-panel/95 p-0 shadow-popover backdrop-blur-[40px]"
+            className={`static m-0 flex max-h-full w-[680px] flex-col overflow-hidden rounded-panel border-0 bg-panel/95 p-0 text-title backdrop-blur-[40px] backdrop-saturate-170 ${DIALOG_SHADOW}`}
           >
             <header className="flex items-start gap-3 pt-[18px] pr-[18px] pl-[22px]">
               <div className="flex-1">
@@ -233,13 +243,13 @@ export function AddSourceDialog({ open, onClose }: AddSourceDialogProps) {
                 type="button"
                 aria-label="关闭"
                 onClick={onClose}
-                className="flex h-7 w-7 items-center justify-center rounded-full bg-black/[0.06] text-body"
+                className={`flex h-7 w-7 items-center justify-center rounded-full bg-muted text-control ${FOCUS_RING}`}
               >
-                <X size={13} strokeWidth={2.4} />
+                <X size={13} strokeWidth={2.4} aria-hidden="true" />
               </button>
             </header>
 
-            <div className="flex flex-col gap-3 px-[22px] pt-3.5 pb-1">
+            <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-[22px] pt-3.5 pb-1">
               <UploadDropZone onFilesSelected={handleFiles} />
               <UrlRssTabs onSubmit={handleUrl} submitting={busy} error={urlError} />
               {uploadErrors.length > 0 ? (
@@ -251,15 +261,16 @@ export function AddSourceDialog({ open, onClose }: AddSourceDialogProps) {
                   ))}
                 </div>
               ) : null}
-            </div>
-
-            <div className="px-[22px] pb-1">
               {loadError ? (
                 <p role="alert" className="m-0 text-[12.5px] text-caution">
                   加载资料列表失败：{loadError}
                 </p>
               ) : null}
-              <QueueMonitor items={queue} />
+              <QueueMonitor
+                items={queue}
+                onFilesSelected={handleFiles}
+                onViewInLibrary={onClose}
+              />
             </div>
 
             <footer className="mt-3 flex items-center gap-3 border-t-[0.5px] border-divider py-3 pr-[18px] pl-[22px]">
@@ -269,7 +280,7 @@ export function AddSourceDialog({ open, onClose }: AddSourceDialogProps) {
               <button
                 type="button"
                 onClick={onClose}
-                className="h-8 rounded-pill bg-glass px-4 text-[13px] font-medium text-title shadow-[0_0_0_0.5px_rgb(0_0_0/0.16),inset_0_1px_0_#fff,0_1px_2px_rgb(20_22_26/0.05)]"
+                className={`h-8 rounded-pill px-4 text-[13px] font-medium ${BTN_SECONDARY} ${FOCUS_RING}`}
               >
                 完成
               </button>

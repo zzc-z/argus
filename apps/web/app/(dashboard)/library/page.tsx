@@ -1,7 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { m } from 'motion/react'
 import { Toolbar } from '@/components/shell'
+import { staggerContainer } from '@/lib/motion'
 import { ApiError } from '@/lib/api/client'
 import {
   activateSource,
@@ -17,7 +19,9 @@ import { AddSourceDialog } from './components/AddSourceDialog'
 import { LibraryBatchBar } from './components/LibraryBatchBar'
 import { LibraryEmptyState } from './components/LibraryEmptyState'
 import { LibraryFilterBar } from './components/LibraryFilterBar'
+import { LibraryPager } from './components/LibraryPager'
 import { LibraryRow } from './components/LibraryRow'
+import { LIST_SHADOW } from './lib/styles'
 import {
   filterGroups,
   groupSources,
@@ -58,6 +62,7 @@ export default function LibraryPage() {
   const [typeFilter, setTypeFilter] = useState<'all' | SourceV['source_type']>('all')
   const [sortKey, setSortKey] = useState<SortKey>('recent')
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
   const [dialogOpen, setDialogOpen] = useState(false)
   /**
    * 上传新版本后的待决项：`{ versionId, title }`。
@@ -106,6 +111,11 @@ export default function LibraryPage() {
     sortKey,
   )
 
+  // 分页在前端做（后端一次返回全部）；筛选后页数变少时回落到最后一页。
+  const pageCount = Math.max(1, Math.ceil(visibleGroups.length / PAGE_SIZE))
+  const currentPage = Math.min(page, pageCount)
+  const pageGroups = visibleGroups.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+
   const toggleCheck = (groupKey: string) => {
     setSelectedKeys((prev) => {
       const next = new Set(prev)
@@ -115,8 +125,9 @@ export default function LibraryPage() {
     })
   }
 
+  // 「全选本页」：只选当前页的行。
   const selectAll = () => {
-    setSelectedKeys(new Set(visibleGroups.map((g) => g.key)))
+    setSelectedKeys(new Set(pageGroups.map((g) => g.key)))
   }
 
   const clearSelection = () => {
@@ -240,7 +251,10 @@ export default function LibraryPage() {
 
       <LibraryBody
         sources={sources}
-        visibleGroups={visibleGroups}
+        pageGroups={pageGroups}
+        page={currentPage}
+        pageCount={pageCount}
+        onPageChange={setPage}
         loading={loading}
         errorText={errorText}
         selectedKeys={selectedKeys}
@@ -290,7 +304,10 @@ export default function LibraryPage() {
  */
 function LibraryBody({
   sources,
-  visibleGroups,
+  pageGroups,
+  page,
+  pageCount,
+  onPageChange,
   loading,
   errorText,
   selectedKeys,
@@ -310,7 +327,10 @@ function LibraryBody({
   onOpenDialog,
 }: {
   sources: SourceV[]
-  visibleGroups: SourceGroup[]
+  pageGroups: SourceGroup[]
+  page: number
+  pageCount: number
+  onPageChange: (page: number) => void
   loading: boolean
   errorText: string | null
   selectedKeys: Set<string>
@@ -333,14 +353,21 @@ function LibraryBody({
 
   if (isEmpty) {
     return (
-      <div className="flex flex-1 flex-col p-1.5">
-        <LibraryEmptyState onFilesSelected={onUploadFiles} onOpenUrlImport={onOpenDialog} />
+      <div className="flex flex-1 flex-col px-5 pt-1.5 pb-5">
+        {errorText ? (
+          <p role="alert" className="mt-0 mb-2 text-[12.5px] text-caution">
+            {errorText}
+          </p>
+        ) : null}
+        <div className="min-h-0 flex-1">
+          <LibraryEmptyState onFilesSelected={onUploadFiles} onOpenUrlImport={onOpenDialog} />
+        </div>
       </div>
     )
   }
 
   return (
-    <div className="relative flex flex-1 flex-col px-10 pt-2.5">
+    <div className="relative flex flex-1 flex-col px-10 pt-2.5 pb-8">
       <div className="mx-auto w-full max-w-[1080px]">
         <LibraryFilterBar
           status={statusFilter}
@@ -359,17 +386,18 @@ function LibraryBody({
 
         <ListBody
           loading={loading}
-          visibleGroups={visibleGroups}
+          visibleGroups={pageGroups}
           selectedKeys={selectedKeys}
           onToggleCheck={onToggleCheck}
           onActivate={onActivate}
           onUploadVersion={onUploadVersion}
         />
+
+        <LibraryPager page={page} pageCount={pageCount} onChange={onPageChange} />
       </div>
 
       <LibraryBatchBar
         selectedCount={selectedKeys.size}
-        pageCount={visibleGroups.length}
         onSelectAll={onSelectAll}
         onClear={onClearSelection}
         onDelete={onDeleteSelected}
@@ -411,27 +439,30 @@ function ListBody({
   }
 
   return (
-    <ul
+    <m.ul
       aria-label="资料列表"
-      className="m-0 mt-3.5 list-none rounded-[14px] bg-surface p-1 shadow-[0_0_0_0.5px_rgb(0_0_0/0.09),0_1px_3px_rgb(20_22_26/0.04)]"
+      variants={staggerContainer}
+      initial="hidden"
+      animate="visible"
+      data-selecting={selectedKeys.size > 0}
+      className={`group/list m-0 mt-3.5 list-none rounded-card bg-surface p-1 ${LIST_SHADOW}`}
     >
       {visibleGroups.map((group) => (
-        <li
+        <LibraryRow
           key={group.key}
-          className="list-none border-t-[0.5px] border-divider first:border-t-0"
-        >
-          <LibraryRow
-            group={group}
-            checked={selectedKeys.has(group.key)}
-            onToggleCheck={onToggleCheck}
-            onActivate={onActivate}
-            onUploadVersion={onUploadVersion}
-          />
-        </li>
+          group={group}
+          checked={selectedKeys.has(group.key)}
+          onToggleCheck={onToggleCheck}
+          onActivate={onActivate}
+          onUploadVersion={onUploadVersion}
+        />
       ))}
-    </ul>
+    </m.ul>
   )
 }
+
+/** 每页行数。设计稿只画了 6 行示例，没给页大小 [未核实]；取 20。 */
+const PAGE_SIZE = 20
 
 /** 新版本的处理进度（选择弹窗用）。 */
 type VersionProgress = 'processing' | 'indexed' | 'failed'

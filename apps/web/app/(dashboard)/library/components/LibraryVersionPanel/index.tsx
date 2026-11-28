@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { CircleCheck, Upload } from 'lucide-react'
 
 import {
   fetchSourceCitations,
@@ -9,7 +8,9 @@ import {
   type SourceCitationV,
   type SourceVersionV,
 } from '@/lib/api/sources'
+import { ReportIcon, UploadIcon } from '../LibraryIcons'
 import { formatRelativeTime, type SourceGroup } from '../../lib/libraryTypes'
+import { BTN_SECONDARY_SHADOW, CARD_RING_SHADOW, FOCUS_RING } from '../../lib/styles'
 
 /**
  * 资料行展开后的详情面板。
@@ -74,7 +75,7 @@ export function LibraryVersionPanel({
 
   return (
     <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2.5">
-      <section aria-label="版本" className="rounded-[12px] bg-subtle px-3 py-2.5">
+      <section aria-label="版本" className="rounded-[12px] bg-subtle px-3 pt-2.5 pb-2">
         <h3 className="mb-1 text-[12px] font-semibold text-body-secondary">版本</h3>
 
         {loadError ? (
@@ -87,20 +88,21 @@ export function LibraryVersionPanel({
           <p className="py-1 text-[12px] text-body-secondary">加载中…</p>
         ) : null}
 
-        {versions?.map((version) => (
+        {versions?.toSorted((a, b) => b.version_no - a.version_no).map((version) => (
           <VersionRow
             key={version.id}
             version={version}
+            citationCount={group.versions.find((v) => v.id === version.id)?.citation_count ?? 0}
             onActivate={onActivate}
           />
         ))}
 
-        <label className="mt-1 flex h-7 cursor-pointer items-center gap-1.5 bg-transparent px-1 text-[12.5px] text-body">
-          <Upload size={13} strokeWidth={2} />
+        <label className="mt-1 flex h-7 w-fit cursor-pointer items-center gap-1.5 bg-transparent px-1 text-[12.5px] text-control has-focus-visible:outline-2 has-focus-visible:outline-evidence">
+          <UploadIcon size={13} strokeWidth={2} />
           上传新版本
           <input
             type="file"
-            className="hidden"
+            className="sr-only"
             aria-label="上传新版本"
             onChange={(e) => {
               const file = e.target.files?.[0]
@@ -132,39 +134,55 @@ export function LibraryVersionPanel({
   )
 }
 
-/** 版本清单里的一行。 */
+/** 版本清单里的一行：圆点（生效 = 粗绿环）、版本号、「生效中」、上传时间、引用情况、动作。 */
 function VersionRow({
   version,
+  citationCount,
   onActivate,
 }: {
   version: SourceVersionV
+  citationCount: number
   onActivate: (sourceId: number) => void
 }) {
   const marker = version.is_active ? (
-    <span
-      aria-hidden="true"
-      className="h-4 w-4 shrink-0 rounded-full border-[5px] border-evidence bg-surface"
-    />
+    <span className="h-4 w-4 shrink-0 rounded-full border-[5px] border-evidence bg-surface">
+      <span className="sr-only">当前生效</span>
+    </span>
   ) : (
-    <span
-      aria-hidden="true"
-      className="h-4 w-4 shrink-0 rounded-full border-[1.5px] border-strong bg-surface"
-    />
+    <span className="h-4 w-4 shrink-0 rounded-full border-[1.5px] border-strong bg-surface">
+      <span className="sr-only">未生效</span>
+    </span>
   )
+  const cited = citationCount > 0
 
   return (
     <div className="flex h-[38px] items-center gap-2.5 border-t-[0.5px] border-divider first:border-t-0">
       {marker}
-      <span className="text-[13px] font-semibold">v{version.version_no}</span>
+      <span
+        className={`text-[13px] ${version.is_active ? 'font-semibold' : 'font-medium text-control'}`}
+      >
+        v{version.version_no}
+      </span>
       {version.is_active ? (
-        <span className="rounded-pill bg-evidence-tint px-2 text-[12px] font-semibold leading-[19px] text-evidence-text">
+        <span className="rounded-pill bg-evidence-tint px-[7px] text-[12px] leading-[19px] font-semibold text-evidence-text">
           生效中
         </span>
       ) : null}
       <span className="text-[12.5px] text-body-secondary">
         {formatRelativeTime(version.created_at)}上传
       </span>
+      {version.is_active ? null : (
+        <span className="text-[12.5px] text-body-tertiary">
+          {cited ? `被 ${citationCount} 份研究引用` : '还没被引用'}
+        </span>
+      )}
       <span className="flex-1" />
+      {version.is_active && cited ? (
+        <span className="text-[12.5px] text-evidence-text">被 {citationCount} 份研究引用</span>
+      ) : null}
+      {version.is_active && !cited ? (
+        <span className="text-[12.5px] text-body-tertiary">还没被引用</span>
+      ) : null}
       <VersionAction version={version} onActivate={onActivate} />
     </div>
   )
@@ -195,7 +213,7 @@ function VersionAction({
     <button
       type="button"
       onClick={() => onActivate(version.id)}
-      className="h-[26px] rounded-[7px] bg-surface px-2.5 text-[12.5px] text-title shadow-[0_0_0_0.5px_rgb(0_0_0/0.14),inset_0_1px_0_#fff,0_1px_2px_rgb(20_22_26/0.05)]"
+      className={`h-[26px] rounded-[7px] bg-surface px-2.5 text-[12.5px] text-title ${BTN_SECONDARY_SHADOW} ${FOCUS_RING}`}
     >
       设为生效版
     </button>
@@ -207,10 +225,10 @@ function CitationCard({ citation }: { citation: SourceCitationV }) {
   return (
     <a
       href={`/report/${citation.report_id}`}
-      className="flex items-center gap-2.5 rounded-[10px] bg-surface px-2.5 py-2 text-title no-underline shadow-[0_0_0_0.5px_rgb(0_0_0/0.08)]"
+      className={`flex items-center gap-2.5 rounded-row bg-surface px-2.5 py-[9px] text-title no-underline ${CARD_RING_SHADOW}`}
     >
       <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[7px] bg-evidence-tint">
-        <CircleCheck size={14} strokeWidth={2} className="text-evidence" />
+        <ReportIcon size={14} strokeWidth={2} className="text-evidence" />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-[13px] font-semibold">
@@ -222,12 +240,12 @@ function CitationCard({ citation }: { citation: SourceCitationV }) {
           ) : (
             <span>引用了 {citation.cite_count} 处</span>
           )}
-          <span className="inline-flex h-[15px] min-w-[15px] items-center justify-center rounded-[4px] bg-evidence-tint px-1 text-[12px] font-semibold leading-none text-evidence-text">
+          <span className="inline-flex h-[15px] min-w-[15px] items-center justify-center rounded-[4px] bg-evidence-tint text-[12px] leading-none font-semibold text-evidence-text">
             {citation.cite_count}
           </span>
         </span>
       </span>
-      <span className="whitespace-nowrap text-[12.5px] text-body">打开报告 ↗</span>
+      <span className="whitespace-nowrap text-[12.5px] text-control">打开报告 ↗</span>
     </a>
   )
 }

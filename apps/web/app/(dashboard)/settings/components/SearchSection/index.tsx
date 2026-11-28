@@ -1,12 +1,11 @@
 'use client'
 
-import { Globe, KeyRound } from 'lucide-react'
-
 import type { CredentialsV } from '@/lib/api/settings'
 
 import { summarizeSearch, type ServiceState } from '../../services'
 import type { CredentialsForm } from '../../useCredentialsForm'
 import { SettingsField } from '../SettingsField'
+import { KeyGlyph, SearchGlyph } from '../SettingsIcons'
 import { ServiceSection } from '../ServiceSection'
 import { StatusMark } from '../StatusMark'
 
@@ -26,7 +25,7 @@ export function SearchSection({ credentials, form }: SearchSectionProps) {
   return (
     <ServiceSection
       id="search"
-      icon={<Globe size={16} strokeWidth={1.8} />}
+      icon={<SearchGlyph size={16} />}
       title="联网搜索"
       description="由 Tavily 提供，研究时用来搜索公开网络"
       badge={summary}
@@ -36,7 +35,9 @@ export function SearchSection({ credentials, form }: SearchSectionProps) {
         id="k-search"
         secret
         placeholder="填入你自己的 Tavily 密钥"
-        hint={summary.state === 'ok' ? undefined : <SearchNote state={summary.state} />}
+        shared={summary.state === 'shared'}
+        roomy
+        note={summary.state === 'ok' ? undefined : <SearchNote state={summary.state} />}
         {...form.bind('tavily_api_key', credentials.tavily_api_key_value ?? '')}
       />
     </ServiceSection>
@@ -47,19 +48,19 @@ export function SearchSection({ credentials, form }: SearchSectionProps) {
 function SearchNote({ state }: { state: ServiceState }) {
   if (state === 'shared') {
     return (
-      <span className="mt-0.5 flex items-center gap-2 rounded-[9px] bg-subtle px-2.5 py-2 text-body">
-        <KeyRound size={14} strokeWidth={2} aria-hidden="true" className="shrink-0" />
+      <p className="bg-subtle text-control mt-2 flex items-center gap-2 rounded-[9px] px-2.5 py-2 text-[12.5px] leading-[18px]">
+        <KeyGlyph size={14} className="text-body-secondary shrink-0" />
         当前用的是共享默认的密钥，填入自己的即可覆盖
-      </span>
+      </p>
     )
   }
   return (
-    <span className="mt-0.5 flex items-center gap-2 rounded-[9px] bg-caution-bg px-2.5 py-2 text-body">
+    <p className="bg-caution-bg text-body mt-2 flex items-center gap-2 rounded-[9px] px-2.5 py-2 text-[12.5px] leading-[18px] shadow-[inset_0_0_0_0.5px_color-mix(in_srgb,var(--amber-text)_20%,transparent)] dark:shadow-[inset_0_0_0_0.5px_color-mix(in_srgb,var(--amber-text)_30%,transparent)]">
       <StatusMark state="warn" size={14} />
       <span>
-        <span className="font-semibold text-caution">还没有可用的密钥。</span>
+        <span className="text-caution font-semibold">还没有可用的密钥。</span>
         研究只会用你的资料，不会搜索公开网络；填入 Tavily 密钥即可开启
       </span>
-    </span>
+    </p>
   )
 }

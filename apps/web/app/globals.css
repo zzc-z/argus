@@ -138,6 +138,10 @@
   --color-window-close: #ff5f57;
   --color-window-minimize: #febc2e;
   --color-window-zoom: #28c840;
+  /* 文件纸张图标（来源图标、资料库文件图标）。亮暗不变——设计规范：文件图标保持原色。 */
+  --color-paper: #fff;
+  --color-paper-edge: #cdd2d9;
+  --color-paper-fold: #f1f2f5;
   --color-red-300: #fca5a5;
   --color-red-500: #ef4444;
   --color-red-600: #dc2626;
@@ -264,6 +268,21 @@ body {
   --color-sidebar-recent: var(--sidebar-recent-text);
   --color-sidebar-avatar: var(--sidebar-avatar-bg);
   --color-sidebar-logo-dot: var(--sidebar-logo-dot);
+  --color-toolbar-search: var(--toolbar-search-bg);
+  --color-toolbar-search-text: var(--toolbar-search-text);
+  --color-toolbar-pill: var(--toolbar-pill-bg);
+  /* 控件文字（工具栏胶囊按钮、侧边栏最近研究）：#30343C / 暗 #C8CACF */
+  --color-control: var(--sidebar-recent-text);
+  /* 安静的界面文字（未开始的步骤、搜索框占位）：#6B717C / 暗 #8E939B */
+  --color-quiet: var(--toolbar-search-text);
+  --color-card: var(--card-bg);
+  --color-chip: var(--chip-bg);
+  --color-step-active: var(--step-active-bg);
+  --color-progress-pending: var(--progress-pending);
+  --color-source-ring: var(--source-ring);
+  --color-source-web: var(--source-web-bg);
+  --color-savebar: var(--savebar-bg);
+  --color-key-eye-muted: var(--key-eye-muted);
 
   /* text */
   --color-title: var(--text-title);
@@ -322,6 +341,16 @@ body {
   --shadow-sidebar-active: var(--sidebar-active-shadow);
   --shadow-sidebar-new: var(--sidebar-new-shadow);
   --shadow-window-dot: inset 0 0 0 0.5px var(--window-dot-ring);
+  --shadow-toolbar-pill: var(--toolbar-pill-shadow);
+  --shadow-btn-primary: var(--btn-primary-shadow);
+  --shadow-card: var(--card-shadow);
+  --shadow-chip: var(--chip-shadow);
+  --shadow-badge: var(--badge-highlight);
+  --shadow-savebar: var(--savebar-shadow);
+  --shadow-savebar-btn: var(--savebar-btn-shadow);
+  --shadow-avatar: var(--avatar-shadow);
+  --shadow-input: var(--input-shadow);
+  --shadow-select: var(--select-shadow);
 
   /* layout */
   --spacing-sidebar: 228px;
@@ -389,6 +418,38 @@ body {
   --sidebar-avatar-bg: #2a2d34;
   --sidebar-logo-dot: #fff;
   --window-dot-ring: rgb(0 0 0 / 18%);
+  /* 工具栏专用（components/Toolbar.dc.html / dark/ToolbarDark.dc.html） */
+  --toolbar-search-bg: rgb(0 0 0 / 5%);
+  --toolbar-search-text: #6b717c;
+  --toolbar-pill-bg: rgb(255 255 255 / 70%);
+  --toolbar-pill-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 16%), inset 0 1px 0 #fff, inset 0 -1px 0 rgb(0 0 0 / 5%),
+    0 2px 8px rgb(20 22 26 / 8%);
+  --btn-primary-shadow: inset 0 1px 0 rgb(255 255 255 / 16%), 0 2px 6px rgb(20 22 26 / 14%);
+  /* 进度卡专用（components/CardV3.dc.html / dark/CardV3Dark.dc.html） */
+  --card-bg: rgb(241 242 244 / 76%);
+  --card-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 14%), inset 0 1px 0 rgb(255 255 255 / 95%), inset 0 -1px 0 rgb(0 0 0 / 4%),
+    0 8px 24px rgb(20 22 26 / 7%);
+  --chip-bg: rgb(255 255 255 / 82%); /* 来源 / 计时胶囊 */
+  --chip-shadow: 0 0 0 0.5px rgb(0 0 0 / 10%), inset 0 1px 0 #fff;
+  --step-active-bg: rgb(255 255 255 / 88%);
+  --progress-pending: #d8dbe0; /* 迷你进度条未开始的段 */
+  --source-ring: #fff; /* 叠放的来源小图标之间的分隔描边 */
+  --source-web-bg: #e3e7ed; /* 网页来源的灰色小方块 */
+  --badge-highlight: inset 0 1px 0 rgb(255 255 255 / 25%);
+  /* 保存条（components/SaveBar.dc.html / dark/SaveBarDark.dc.html） */
+  --savebar-bg: rgb(255 255 255 / 84%);
+  --savebar-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 14%), inset 0 1px 0 #fff, inset 0 -1px 0 rgb(0 0 0 / 4%),
+    0 12px 32px rgb(20 22 26 / 12%);
+  --savebar-btn-shadow: inset 0 1px 0 rgb(255 255 255 / 16%), 0 2px 6px rgb(20 22 26 / 16%);
+  --caret-edge: rgb(0 0 0 / 16%); /* 悬停卡小三角的描边 */
+  /* 设置页（screens/settings/SettingsPage.dc.html / dark/SettingsDark.dc.html） */
+  --avatar-shadow: 0 0 0 4px #fff, 0 0 0 4.5px rgb(0 0 0 / 8%), 0 6px 18px rgb(20 22 26 / 12%);
+  --input-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 18%), inset 0 1px 2px rgb(0 0 0 / 4%);
+  --select-shadow: 0 0 0 0.5px rgb(0 0 0 / 16%), inset 0 1px 0 #fff, 0 1px 2px rgb(0 0 0 / 5%);
+  --key-eye-muted: #8a9099; /* 已保存密钥旁那只划掉的眼睛 */
 
   /* Text */
   --text-title: #1d1d1f;
@@ -657,6 +718,34 @@ html[data-theme='dark'] {
   --sidebar-avatar-bg: #4a4c53;
   --sidebar-logo-dot: #2c2d32;
   --window-dot-ring: rgb(255 255 255 / 21%);
+  --toolbar-search-bg: rgb(255 255 255 / 7%);
+  --toolbar-search-text: #8e939b;
+  --toolbar-pill-bg: rgb(44 45 50 / 70%);
+  --toolbar-pill-shadow:
+    0 0 0 0.5px rgb(255 255 255 / 19%), inset 0 1px 0 rgb(255 255 255 / 6%),
+    inset 0 -1px 0 rgb(0 0 0 / 5%), 0 2px 8px rgb(0 0 0 / 24%);
+  --btn-primary-shadow: inset 0 1px 0 rgb(255 255 255 / 6%), 0 2px 6px rgb(0 0 0 / 42%);
+  --card-bg: rgb(40 41 46 / 78%);
+  --card-shadow:
+    0 0 0 0.5px rgb(255 255 255 / 17%), inset 0 1px 0 rgb(255 255 255 / 6%),
+    inset 0 -1px 0 rgb(0 0 0 / 4%), 0 8px 24px rgb(0 0 0 / 21%);
+  --chip-bg: rgb(44 45 50 / 82%);
+  --chip-shadow: 0 0 0 0.5px rgb(255 255 255 / 13%), inset 0 1px 0 rgb(255 255 255 / 6%);
+  --step-active-bg: rgb(44 45 50 / 88%);
+  --progress-pending: #45474d;
+  --source-ring: #2e2f34;
+  --source-web-bg: #3a3b41;
+  --badge-highlight: inset 0 1px 0 rgb(255 255 255 / 6%);
+  --savebar-bg: rgb(44 45 50 / 84%);
+  --savebar-shadow:
+    0 0 0 0.5px rgb(255 255 255 / 17%), inset 0 1px 0 rgb(255 255 255 / 6%),
+    inset 0 -1px 0 rgb(0 0 0 / 4%), 0 12px 32px rgb(0 0 0 / 36%);
+  --savebar-btn-shadow: inset 0 1px 0 rgb(255 255 255 / 6%), 0 2px 6px rgb(0 0 0 / 48%);
+  --caret-edge: rgb(255 255 255 / 16%);
+  --avatar-shadow: 0 0 0 4px #1f2024, 0 0 0 4.5px rgb(255 255 255 / 12%), 0 6px 18px rgb(0 0 0 / 36%);
+  --input-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 21%), inset 0 1px 2px rgb(0 0 0 / 4%);
+  --select-shadow: 0 0 0 0.5px rgb(255 255 255 / 19%), inset 0 1px 0 rgb(255 255 255 / 6%), 0 1px 2px rgb(0 0 0 / 5%);
+  --key-eye-muted: #7a7f87;
 
   --text-title: #f2f2f4;
   --text-body: #d7d8dc;

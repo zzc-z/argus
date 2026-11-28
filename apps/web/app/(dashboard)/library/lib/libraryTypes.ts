@@ -64,12 +64,15 @@ const PROCESSING: ReadonlySet<SourceStatusV> = new Set<SourceStatusV>([
   'embedding',
 ])
 
-/** 阶段中文文案。设计稿的说法是动作名（「拆成段落」「建立检索索引」）。 */
+/**
+ * 阶段中文文案（列表行里的进度说明）。设计稿 LibList 的说法是「建立检索索引中」。
+ * 添加资料弹窗的队列用另一套（「正在…」，见 `queueTypes.ts`）。
+ */
 export const STAGE_LABEL: Record<SourceStatusV, string> = {
   pending: '排队中',
-  parsing: '正在解析正文',
-  chunking: '正在拆成段落',
-  embedding: '正在建立检索索引',
+  parsing: '解析正文中',
+  chunking: '拆成段落中',
+  embedding: '建立检索索引中',
   indexed: '可引用了',
   failed: '没能处理',
 }
@@ -197,19 +200,21 @@ export function sortGroups(groups: readonly SourceGroup[], sort: SortKey): Sourc
   return groups.toSorted((a, b) => sign * groupUpdatedAt(a).localeCompare(groupUpdatedAt(b)))
 }
 
-/** 文件类型的展示标签与色带类名。 */
+/** 文件类型的展示标签与色带（设计 token 的 `--file-*`）。 */
 export interface FileMeta {
-  /** 徽标文字：PDF / DOCX / MD / TXT / HTML。 */
+  /** 色带上的文字：PDF / DOCX / MD / TXT / HTML。 */
   label: string
-  /** 色带类名（设计 token）。 */
-  colorClass: string
+  /** 色带的 fill 类名（`fill-file-*`，用在 SVG 的 rect 上）。 */
+  fillClass: string
+  /** 读屏标签，逐字取自设计稿 LibList 的 aria-label。 */
+  ariaLabel: string
 }
 
-const FILE_PDF: FileMeta = { label: 'PDF', colorClass: 'bg-file-pdf' }
-const FILE_DOCX: FileMeta = { label: 'DOCX', colorClass: 'bg-file-docx' }
-const FILE_MD: FileMeta = { label: 'MD', colorClass: 'bg-file-md' }
-const FILE_TXT: FileMeta = { label: 'TXT', colorClass: 'bg-file-txt' }
-const FILE_HTML: FileMeta = { label: 'HTML', colorClass: 'bg-file-html' }
+const FILE_PDF: FileMeta = { label: 'PDF', fillClass: 'fill-file-pdf', ariaLabel: 'PDF 文件' }
+const FILE_DOCX: FileMeta = { label: 'DOCX', fillClass: 'fill-file-docx', ariaLabel: 'Word 文件' }
+const FILE_MD: FileMeta = { label: 'MD', fillClass: 'fill-file-md', ariaLabel: 'Markdown 文件' }
+const FILE_TXT: FileMeta = { label: 'TXT', fillClass: 'fill-file-txt', ariaLabel: '纯文本文件' }
+const FILE_HTML: FileMeta = { label: 'HTML', fillClass: 'fill-file-html', ariaLabel: '网页存档' }
 
 const BY_EXTENSION: Record<string, FileMeta> = {
   pdf: FILE_PDF,

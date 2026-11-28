@@ -1,10 +1,8 @@
 'use client'
 
-import { useState } from 'react'
 import { m } from 'motion/react'
 
 import { SaveBar } from '@/components/argus'
-import { Toast } from '@/components/common/Toast'
 import { Toolbar } from '@/components/shell'
 import { useUser } from '@/lib/auth'
 import { enterVariants, staggerContainer } from '@/lib/motion'
@@ -14,12 +12,7 @@ import { ProfileSection } from './components/ProfileSection'
 import { RetrievalSection } from './components/RetrievalSection'
 import { SearchSection } from './components/SearchSection'
 import { ServiceStatusOverview, type ServiceTile } from './components/ServiceStatusOverview'
-import {
-  indexHealth,
-  summarizeModel,
-  summarizeRetrieval,
-  summarizeSearch,
-} from './services'
+import { indexHealth, summarizeModel, summarizeRetrieval, summarizeSearch } from './services'
 import { useCredentials } from './useCredentials'
 import { useCredentialsForm } from './useCredentialsForm'
 import { useSettingsStatus } from './useSettingsStatus'
@@ -40,14 +33,12 @@ import { toVectorIndexDiagnostic } from './view'
  * 保存后两个端点都要重拉：它们反映的是同一份配置，只刷一个会让用户看到
  * 「分组说已配置，总览说未配置」。
  *
- * 保存结果走底部保存条（有改动 / 保存成功 / 保存失败带原因）。「没有改动」
- * 保存条不画，改用一句提示。
+ * 保存结果走底部保存条（有改动 / 保存成功 / 没有改动 / 保存失败带原因）。
  */
 export default function SettingsPage() {
   const { requestId, result, reload } = useSettingsStatus()
   const credentialsState = useCredentials()
   const { user } = useUser()
-  const [notice, setNotice] = useState<string | null>(null)
 
   const reloadAll = () => {
     credentialsState.reload()
@@ -59,7 +50,6 @@ export default function SettingsPage() {
   const form = useCredentialsForm({
     credentials,
     onSaved: reloadAll,
-    onNoChange: () => setNotice('没有需要保存的改动'),
   })
 
   // 状态接口：重拉期间继续用上一次成功的数据，不闪回「没取到」。
@@ -79,80 +69,81 @@ export default function SettingsPage() {
     <>
       <Toolbar title="设置" />
 
-      <m.div
-        variants={staggerContainer}
-        initial="hidden"
-        animate="visible"
-        className="mx-auto flex w-full max-w-[760px] shrink-0 flex-col gap-7 px-12 pb-[120px] pt-2"
-      >
-        <m.div variants={enterVariants}>
-          <ProfileSection user={user} />
+      {/* 外层给 48px 左右留白，内层最宽 760px 居中（画板就是这两层）。 */}
+      <div className="w-full shrink-0 px-12 pb-[120px] pt-2">
+        <m.div
+          variants={staggerContainer}
+          initial="hidden"
+          animate="visible"
+          className="mx-auto flex max-w-[760px] flex-col"
+        >
+          <m.div variants={enterVariants}>
+            <ProfileSection user={user} />
+          </m.div>
+
+          {credentialsState.state.kind === 'loading' ? (
+            <p aria-busy="true" className="text-body-secondary mt-7 text-[13.5px]">
+              正在加载服务配置…
+            </p>
+          ) : null}
+
+          {credentialsState.state.kind === 'error' ? (
+            <p role="alert" className="text-caution mt-7 text-[13.5px]">
+              服务配置加载失败：{credentialsState.state.message}
+              <button
+                type="button"
+                onClick={reloadAll}
+                className="rounded-pill bg-muted text-title ml-3 px-3 py-1 text-[12.5px]"
+              >
+                重试
+              </button>
+            </p>
+          ) : null}
+
+          {statusFailed ? (
+            <p role="alert" className="text-caution mt-7 text-[13.5px]">
+              索引状态加载失败，暂时无法判断检索索引是否正常
+              <button
+                type="button"
+                onClick={reload}
+                className="rounded-pill bg-muted text-title ml-3 px-3 py-1 text-[12.5px]"
+              >
+                重试
+              </button>
+            </p>
+          ) : null}
+
+          {credentials ? (
+            <>
+              <m.div variants={enterVariants}>
+                <ServiceStatusOverview tiles={tiles} />
+              </m.div>
+              <m.div variants={enterVariants} className="mt-7">
+                <ModelSection credentials={credentials} form={form} />
+              </m.div>
+              <m.div variants={enterVariants} className="mt-7">
+                <RetrievalSection credentials={credentials} form={form} health={health} />
+              </m.div>
+              <m.div variants={enterVariants} className="mt-7">
+                <SearchSection credentials={credentials} form={form} />
+              </m.div>
+            </>
+          ) : null}
         </m.div>
+      </div>
 
-        {credentialsState.state.kind === 'loading' ? (
-          <p aria-busy="true" className="text-[13.5px] text-body-secondary">
-            正在加载服务配置…
-          </p>
-        ) : null}
-
-        {credentialsState.state.kind === 'error' ? (
-          <p role="alert" className="text-[13.5px] text-caution">
-            服务配置加载失败：{credentialsState.state.message}
-            <button
-              type="button"
-              onClick={reloadAll}
-              className="ml-3 rounded-pill bg-muted px-3 py-1 text-[12.5px] text-title"
-            >
-              重试
-            </button>
-          </p>
-        ) : null}
-
-        {statusFailed ? (
-          <p role="alert" className="text-[13.5px] text-caution">
-            索引状态加载失败，暂时无法判断检索索引是否正常
-            <button
-              type="button"
-              onClick={reload}
-              className="ml-3 rounded-pill bg-muted px-3 py-1 text-[12.5px] text-title"
-            >
-              重试
-            </button>
-          </p>
-        ) : null}
-
-        {credentials ? (
-          <>
-            <m.div variants={enterVariants}>
-              <ServiceStatusOverview tiles={tiles} />
-            </m.div>
-            <m.div variants={enterVariants}>
-              <ModelSection credentials={credentials} form={form} />
-            </m.div>
-            <m.div variants={enterVariants}>
-              <RetrievalSection credentials={credentials} form={form} health={health} />
-            </m.div>
-            <m.div variants={enterVariants}>
-              <SearchSection credentials={credentials} form={form} />
-            </m.div>
-          </>
-        ) : null}
-      </m.div>
-
-      {/* 保存条：贴着面板底部浮出。SaveBar 内部自带出入场动画，
-          kind 取 nochange 时它什么都不画，所以外壳常驻、不随结果挂载卸载
-          （卸载会吃掉收起动画）。 */}
-      <div className="sticky bottom-7 z-20 mx-auto w-[560px] max-w-full shrink-0 px-4">
+      {/* 保存条：贴着面板底部浮出（画板：底边距 28px、水平居中）。SaveBar 自己
+          管 560px 宽和出入场动画，kind 为 null 时不显示；外壳常驻、不随结果
+          挂载卸载（卸载会吃掉收起动画）。 */}
+      <div className="sticky bottom-7 z-20 mx-auto w-full max-w-[560px] shrink-0">
         <SaveBar
-          kind={form.barKind ?? 'nochange'}
+          kind={form.barKind}
           count={form.dirtyCount}
           reason={form.failureReason ?? undefined}
           onSave={form.save}
           onDiscard={form.discard}
         />
       </div>
-
-      <Toast message={notice} tone="info" onDismiss={() => setNotice(null)} />
     </>
   )
 }

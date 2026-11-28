@@ -15,3 +15,23 @@ export function formatElapsed(ms: number): string {
   const seconds = ms / 1000
   return seconds < 0.1 ? '<0.1s' : `${seconds.toFixed(1)}s`
 }
+
+/**
+ * 「分:秒」时钟格式，用于进度卡步骤右侧与进行中的标题行计时（画板：`0:18`、`2:31`）。
+ *
+ * 向下取整到秒——计时是「已经过了多久」，不能比真实值多。
+ */
+export function formatClock(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+
+/** 完成态的总用时（画板：「用时 4 分 12 秒」）。不足一分钟只写秒，整分钟不写「0 秒」。 */
+export function formatDuration(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000))
+  const minutes = Math.floor(total / 60)
+  const seconds = total % 60
+  if (minutes === 0) return `用时 ${seconds} 秒`
+  if (seconds === 0) return `用时 ${minutes} 分`
+  return `用时 ${minutes} 分 ${seconds} 秒`
+}

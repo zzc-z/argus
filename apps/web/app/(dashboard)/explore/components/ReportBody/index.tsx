@@ -1,6 +1,8 @@
 'use client'
 
-import { CitationBadge } from '@/components/argus/CitationBadge'
+import { useState } from 'react'
+
+import { CitationBadge, CitationHighlight } from '@/components/argus/CitationBadge'
 import type { ReferenceV } from '@/lib/api/sse'
 import { parseBlocks, parseInline, type Block, type InlineToken } from '@/lib/markdown/parse'
 
@@ -50,6 +52,12 @@ export interface ReportCitation {
   onHover?: () => void
 }
 
+/** 一条存疑引用：后端给的理由 + 同一角标下被判存疑的句子条数。 */
+export interface DoubtInfo {
+  reason: string
+  count: number
+}
+
 /** 默认值：模块级常量，避免每次渲染新建数组（默认 prop 用数组字面量是错的）。 */
 const NO_SENTENCES: readonly string[] = []
 
@@ -61,7 +69,7 @@ export interface ReportBodyProps {
   /** 点角标。 */
   onSelectCitation: (reference: ReferenceV) => void
   /** 存疑的角标编号集合。后端 faithfulness 判定的无原文支撑项。 */
-  doubtful?: ReadonlySet<number>
+  doubtful?: ReadonlyMap<number, DoubtInfo>
   /**
    * 存疑的**原句**（后端 `UnsupportedV.sentence`，含角标标记）。
    *
@@ -86,7 +94,8 @@ export function ReportBody({
   const blockKeys = occurrenceKeys(blocks.map(blockTextOf))
 
   return (
-    <article aria-label="研究报告" className="text-[16px] leading-[29px] text-body">
+    // 外层 `ResearchReport` 已经是 `<article aria-label="研究报告">`，这里不再重复地标。
+    <div className="text-[16px] leading-[29px] text-body">
       {blocks.map((block, pos) => (
         <BlockView
           key={blockKeys[pos]}
@@ -98,7 +107,7 @@ export function ReportBody({
           cursor={showCursor && pos === blocks.length - 1}
         />
       ))}
-    </article>
+    </div>
   )
 }
 
@@ -106,7 +115,7 @@ interface BlockViewProps {
   block: Block
   citations: Map<number, ReportCitation>
   onSelect: (reference: ReferenceV) => void
-  doubtful: ReadonlySet<number> | undefined
+  doubtful: ReadonlyMap<number, DoubtInfo> | undefined
   doubtfulSentences: readonly string[]
   cursor: boolean
 }
@@ -122,7 +131,10 @@ function BlockView({
   // 列表项的 key 由内容派生（同样的输入总得到同样的 key），不用数组下标。
   const itemKeys = occurrenceKeys(listItemsOf(block))
   const rowKeys = occurrenceKeys(tableRowsOf(block))
-  const cellKeys = occurrenceKeys(tableCellsOf(block))
+  const headerKeys = occurrenceKeys(tableCellsOf(block))
+  // 每行的单元格各自派生 key——**不能**共用表头那一份：同一列在两行里
+  // 内容相同是常事（表头与首行同字），共用 key 会让 React 报「重复 key」。
+  const cellKeyRows = block.kind === 'table' ? block.rows.map((row) => occurrenceKeys(row)) : []
   const inline = (value: string) => (
     <InlineWithCitations
       text={value}
@@ -138,7 +150,7 @@ function BlockView({
       const Tag = HEADING_TAG[block.level]
       const size = HEADING_SIZE[block.level]
       return (
-        <Tag className={`${size} mt-[22px] mb-2 font-semibold tracking-tight text-title`}>
+        <Tag className={`${size} mt-[22px] mb-2 font-semibold tracking-[-0.01em] text-title first:mt-0`}>
           {inline(block.text)}
           {cursor ? <Cursor /> : null}
         </Tag>
@@ -175,7 +187,7 @@ function BlockView({
               <tr>
                 {block.header.map((h, pos) => (
                   <th
-                    key={itemKeys[pos]}
+                    key={headerKeys[pos]}
                     className="border-b border-divider px-2 py-1.5 text-left font-semibold text-title"
                   >
                     {inline(h)}
@@ -187,7 +199,10 @@ function BlockView({
               {block.rows.map((row, rowPos) => (
                 <tr key={rowKeys[rowPos]}>
                   {row.map((cell, cellPos) => (
-                    <td key={cellKeys[cellPos]} className="border-b border-divider px-2 py-1.5 align-top">
+                    <td
+                      key={cellKeyRows[rowPos]?.[cellPos]}
+                      className="border-b border-divider px-2 py-1.5 align-top"
+                    >
                       {inline(cell)}
                     </td>
                   ))}
@@ -266,7 +281,7 @@ interface InlineWithCitationsProps {
   text: string
   citations: Map<number, ReportCitation>
   onSelect: (reference: ReferenceV) => void
-  doubtful: ReadonlySet<number> | undefined
+  doubtful: ReadonlyMap<number, DoubtInfo> | undefined
   doubtfulSentences: readonly string[]
 }
 
@@ -289,7 +304,8 @@ function InlineWithCitations({
         return (
           <span
             key={segment.key}
-            className="bg-caution-bg decoration-caution underline decoration-wavy decoration-1 underline-offset-2"
+            data-doubtful-sentence=""
+            className="rounded-[3px] bg-caution-bg [box-decoration-break:clone] underline decoration-caution decoration-wavy decoration-1 underline-offset-[5px] transition-[background-color,text-decoration-color] duration-150"
           >
             {body}
           </span>
@@ -354,20 +370,18 @@ function splitDoubtful(text: string, sentences: readonly string[]): Segment[] {
   return parts
 }
 
-const CITE_SPLIT_RE = /(\[\d+\])/
-
 interface InlineTokenViewProps {
   token: InlineToken
   citations: Map<number, ReportCitation>
   onSelect: (reference: ReferenceV) => void
-  doubtful: ReadonlySet<number> | undefined
+  doubtful: ReadonlyMap<number, DoubtInfo> | undefined
 }
 
 function renderInlineTokens(
   text: string,
   citations: Map<number, ReportCitation>,
   onSelect: (reference: ReferenceV) => void,
-  doubtful: ReadonlySet<number> | undefined,
+  doubtful: ReadonlyMap<number, DoubtInfo> | undefined,
 ): React.ReactNode[] {
   const tokens = parseInline(text)
   const tokenKeys = occurrenceKeys(tokens.map((t) => `${t.kind}:${t.value}`))
@@ -398,21 +412,17 @@ function InlineTokenView({
     )
   }
 
-  const parts = token.value.split(CITE_SPLIT_RE)
-  const partKeys = occurrenceKeys(parts)
-  const rendered = parts.map((part, pos) => {
-    const match = /^\[(\d+)\]$/.exec(part)
-    if (!match?.[1]) return <span key={partKeys[pos]}>{part}</span>
-    return (
-      <CiteBadge
-        key={partKeys[pos]}
-        id={Number(match[1])}
-        citations={citations}
-        onSelect={onSelect}
-        doubtful={doubtful}
-      />
-    )
-  })
+  const groups = splitCitedGroups(token.value)
+  const groupKeys = occurrenceKeys(groups.map((g) => `${g.plain}|${g.lead}|${g.ids.join(',')}`))
+  const rendered = groups.map((group, pos) => (
+    <CitedGroup
+      key={groupKeys[pos]}
+      group={group}
+      citations={citations}
+      onSelect={onSelect}
+      doubtful={doubtful}
+    />
+  ))
 
   // 粗体里的角标仍然是引用——模型写「**结论 [1] 成立**」是常见写法，
   // 把角标渲染成按钮的同时保留加粗，两者不冲突。
@@ -420,14 +430,120 @@ function InlineTokenView({
   return rendered
 }
 
+/**
+ * 一段「句子 + 紧跟其后的一串角标」。
+ *
+ * - `plain`：这一段里与角标无关的前文（原样输出）；
+ * - `lead`：紧贴角标的那句话——荧光笔铺在它下面；
+ * - `ids`：紧跟 `lead` 的相邻角标（`[1][3]`）。
+ */
+interface CitedGroupData {
+  plain: string
+  lead: string
+  ids: number[]
+}
+
+/** 一串相邻角标：`[1]`、`[1][3]`、`[1] [3]`。 */
+const CITE_RUN_RE = /(\[\d+\](?:\s*\[\d+\])*)/
+
+/**
+ * 「这句话」的左边界：上一个分句 / 句末标点。
+ *
+ * 画板里被引的是「pgvector 通常是更省事的起点」——从上一个逗号之后开始，
+ * 不是整个长句。边界字符只取明确的中西文标点与换行；顿号不算（「A、B、C
+ * 都支持」是一个并列短语）。
+ *
+ * 切不准宁可不亮：角标前面没有标点边界时，整段前文都归 `lead`，所以只有
+ * 文本里确实没有标点才会出现长高亮；角标紧跟标点（或紧跟另一个角标）时
+ * `lead` 为空，不亮。
+ */
+const CLAUSE_BOUNDARY_RE = /[，。：；！？,.:;!?\n]/
+
+/** 把一个 token 的文本切成若干「前文 + 被引句 + 角标串」。 */
+function splitCitedGroups(value: string): CitedGroupData[] {
+  const parts = value.split(CITE_RUN_RE)
+  const groups: CitedGroupData[] = []
+
+  for (let pos = 0; pos < parts.length; pos += 2) {
+    const text = parts[pos] ?? ''
+    const run = parts[pos + 1]
+    if (run === undefined) {
+      groups.push({ plain: text, lead: '', ids: [] })
+      continue
+    }
+    const cut = lastBoundaryEnd(text)
+    groups.push({
+      plain: text.slice(0, cut),
+      lead: text.slice(cut),
+      ids: [...run.matchAll(/\d+/g)].map((m) => Number(m[0])),
+    })
+  }
+  return groups
+}
+
+/** 最后一个边界字符之后的位置；没有边界返回 0（整段都是被引句）。 */
+function lastBoundaryEnd(text: string): number {
+  for (let i = text.length - 1; i >= 0; i -= 1) {
+    if (CLAUSE_BOUNDARY_RE.test(text.charAt(i))) return i + 1
+  }
+  return 0
+}
+
+interface CitedGroupProps {
+  group: CitedGroupData
+  citations: Map<number, ReportCitation>
+  onSelect: (reference: ReferenceV) => void
+  doubtful: ReadonlyMap<number, DoubtInfo> | undefined
+}
+
+/**
+ * 被引句 + 角标串。
+ *
+ * 任一相邻角标展开（悬停 / 聚焦 / 鼠标移进来源卡）时，它前面那句话铺荧光笔
+ * ——画板里 [1][3] 同指一句，悬停哪个都亮。展开状态按角标编号记成集合，
+ * 而不是计数：同一个角标先 focus 再 hover 会连报两次「展开」，计数会漂。
+ */
+function CitedGroup({ group, citations, onSelect, doubtful }: CitedGroupProps) {
+  const [openIds, setOpenIds] = useState<ReadonlySet<number>>(() => new Set())
+  const setOpen = (id: number, open: boolean) =>
+    setOpenIds((prev) => {
+      if (prev.has(id) === open) return prev
+      const next = new Set(prev)
+      if (open) next.add(id)
+      else next.delete(id)
+      return next
+    })
+
+  return (
+    <>
+      {group.plain}
+      {group.lead === '' ? null : (
+        <CitationHighlight active={openIds.size > 0}>{group.lead}</CitationHighlight>
+      )}
+      {group.ids.map((id, pos) => (
+        <CiteBadge
+          // 同一串里允许重复编号（[1][1]），带位置后缀。
+          key={`${id}#${pos}`}
+          id={id}
+          citations={citations}
+          onSelect={onSelect}
+          doubtful={doubtful}
+          onOpenChange={(open) => setOpen(id, open)}
+        />
+      ))}
+    </>
+  )
+}
+
 interface CiteBadgeProps {
   id: number
   citations: Map<number, ReportCitation>
   onSelect: (reference: ReferenceV) => void
-  doubtful: ReadonlySet<number> | undefined
+  doubtful: ReadonlyMap<number, DoubtInfo> | undefined
+  onOpenChange: (open: boolean) => void
 }
 
-function CiteBadge({ id, citations, onSelect, doubtful }: CiteBadgeProps) {
+function CiteBadge({ id, citations, onSelect, doubtful, onOpenChange }: CiteBadgeProps) {
   const entry = citations.get(id)
 
   // 编号对不上引用表时退回裸字符。后端 citation.py 明确说 [n] 只是 prompt
@@ -437,6 +553,7 @@ function CiteBadge({ id, citations, onSelect, doubtful }: CiteBadgeProps) {
   }
 
   const { reference } = entry
+  const doubt = doubtful?.get(id)
 
   return (
     <span
@@ -446,8 +563,9 @@ function CiteBadge({ id, citations, onSelect, doubtful }: CiteBadgeProps) {
       <CitationBadge
         n={id}
         resolvable
-        doubtful={doubtful?.has(id) ?? false}
+        doubtful={doubt !== undefined}
         onClick={() => onSelect(reference)}
+        onOpenChange={onOpenChange}
         popover={
           <SourcePopover
             citation={reference}
@@ -455,6 +573,7 @@ function CiteBadge({ id, citations, onSelect, doubtful }: CiteBadgeProps) {
             body={entry.body}
             error={entry.error}
             href={reference.url}
+            doubtReason={doubt?.reason}
           />
         }
       />
@@ -462,12 +581,16 @@ function CiteBadge({ id, citations, onSelect, doubtful }: CiteBadgeProps) {
   )
 }
 
-/** 流式光标。实心绿点——设计稿里实心绿只给这个光标用。 */
+/**
+ * 流式光标：2px 宽、18px 高的实心绿竖条（画板 MacV3 段尾）。
+ *
+ * 设计稿里实心绿只给它和展开的角标用；规范明写「没有闪烁光标」，所以不闪。
+ */
 function Cursor() {
   return (
     <span
       aria-hidden="true"
-      className="ml-0.5 inline-block h-[9px] w-[9px] translate-y-[2px] rounded-full bg-evidence"
+      className="ml-0.5 inline-block h-[18px] w-0.5 rounded-[1px] bg-evidence align-[-3px]"
     />
   )
 }

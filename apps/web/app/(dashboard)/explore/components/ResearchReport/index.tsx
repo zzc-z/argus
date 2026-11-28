@@ -9,7 +9,7 @@ import {
   FaithfulnessPanel,
   FaithfulnessPending,
 } from '../FaithfulnessPanel'
-import { ReportBody, type ReportCitation } from '../ReportBody'
+import { ReportBody, type DoubtInfo, type ReportCitation } from '../ReportBody'
 
 /**
  * 报告区：引用核对结论 + 正文 + 回到底部 + 收尾统计。
@@ -32,8 +32,8 @@ export interface ResearchReportProps {
   streamedText: string
   /** 引用表 → 展示态。 */
   citationMap: Map<number, ReportCitation>
-  /** 存疑角标编号。 */
-  doubtful: ReadonlySet<number>
+  /** 存疑角标编号 → 理由与条数。 */
+  doubtful: ReadonlyMap<number, DoubtInfo>
   /** 存疑原句。 */
   doubtfulSentences: readonly string[]
   /** 运行态。 */

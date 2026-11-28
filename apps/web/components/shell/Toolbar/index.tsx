@@ -1,14 +1,15 @@
 'use client'
 
-import { IconSpan } from '@/components/common/IconSpan'
-
 /**
  * 新外壳的顶部工具栏。
  *
- * 视觉规格来自设计稿 `docs/design/handoff/components/Toolbar.dc.html`：
- * 54px 高、左边标题加下拉箭头、右边搜索框 / 添加按钮 / 胶囊按钮组。
+ * 逐项照设计稿 `docs/design/handoff/components/Toolbar.dc.html`（暗色对照
+ * `dark/ToolbarDark.dc.html`）：54px 高、左 24px 右 14px 内边距、元素间距 6px；
+ * 左边标题（14px/600）+ 可选下拉箭头；右边可选搜索框、可选「添加」按钮、
+ * 胶囊按钮组（分享 / 更多）。
  *
- * 配色走设计 token。工具栏底色是内容面板色（--bg-panel），不是窗口底色。
+ * 图标照搬画板的 SVG path：「更多」是三个实心圆点，lucide 的同名图标是
+ * 描边圆，形状不一致。
  */
 export interface ToolbarProps {
   /** 左侧标题（页面名）。 */
@@ -42,23 +43,48 @@ export function Toolbar({
   return (
     // sticky：面板自己滚（AppShell 的 overflow-y-auto），工具栏钉在面板顶部，
     // 内容在它下面滚走。z-10 保证它盖过滚上来的内容。
-    <div className="sticky top-0 z-10 flex h-toolbar shrink-0 items-center gap-1.5 bg-panel pl-6 pr-3.5">
-      <span className="whitespace-nowrap text-[14px] font-semibold text-title">{title}</span>
+    <div className="sticky top-0 z-10 flex h-toolbar shrink-0 items-center gap-1.5 bg-panel pr-3.5 pl-6 text-title">
+      <span className="text-[14px] font-semibold whitespace-nowrap">{title}</span>
       {chevron ? (
-        <IconSpan name="unfold_more" size={14} className="text-body-secondary" />
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+          className="text-body-secondary"
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
       ) : null}
 
       <span className="flex-1" />
 
       {search ? (
-        <label className="mr-1 flex h-[30px] w-[220px] items-center gap-[7px] rounded-pill bg-black/[0.05] px-2.5 text-[13px] text-body-tertiary">
-          <IconSpan name="search" size={14} />
+        <label className="mr-1 flex h-[30px] w-[220px] items-center gap-[7px] rounded-pill bg-toolbar-search px-2.5 text-[13px] text-toolbar-search-text">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-4-4" />
+          </svg>
           <input
             type="search"
             placeholder={searchPlaceholder}
             aria-label={searchPlaceholder}
             onChange={(e) => onSearch?.(e.target.value)}
-            className="min-w-0 flex-1 border-0 bg-transparent text-title outline-none"
+            className="min-w-0 flex-1 border-0 bg-transparent text-title outline-none placeholder:text-toolbar-search-text"
           />
         </label>
       ) : null}
@@ -67,29 +93,57 @@ export function Toolbar({
         <button
           type="button"
           onClick={onAdd}
-          className="mr-1.5 flex h-[30px] items-center gap-1.5 rounded-pill bg-btn-primary px-3.5 pl-2.5 text-[13px] font-medium text-btn-primary-text shadow-[inset_0_1px_0_rgb(255_255_255/0.16),0_2px_6px_rgb(20_22_26/0.14)]"
+          className="mr-1.5 flex h-[30px] items-center gap-1.5 rounded-pill bg-btn-primary pr-3.5 pl-[11px] text-[13px] font-medium text-btn-primary-text shadow-btn-primary"
         >
-          <IconSpan name="add" size={14} />
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
           {addLabel}
         </button>
       ) : null}
 
-      <div className="flex h-8 items-center rounded-pill bg-glass px-[3px] shadow-[0_0_0_0.5px_rgb(0_0_0/0.16),inset_0_1px_0_#fff,inset_0_-1px_0_rgb(0_0_0/0.05),0_2px_8px_rgb(20_22_26/0.08)]">
+      <div className="flex h-8 items-center rounded-pill bg-toolbar-pill px-[3px] shadow-toolbar-pill">
         {share ? (
           <button
             type="button"
             aria-label="分享"
-            className="flex h-7 w-8 items-center justify-center rounded-pill bg-transparent text-body transition-colors hover:bg-muted"
+            className="flex h-7 w-8 items-center justify-center rounded-pill bg-transparent text-control"
           >
-            <IconSpan name="upload" size={16} />
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" />
+              <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+            </svg>
           </button>
         ) : null}
         <button
           type="button"
           aria-label="更多"
-          className="flex h-7 w-8 items-center justify-center rounded-pill bg-transparent text-body transition-colors hover:bg-muted"
+          className="flex h-7 w-8 items-center justify-center rounded-pill bg-transparent text-control"
         >
-          <IconSpan name="more_horiz" size={16} />
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="5" cy="12" r="1.7" />
+            <circle cx="12" cy="12" r="1.7" />
+            <circle cx="19" cy="12" r="1.7" />
+          </svg>
         </button>
       </div>
     </div>

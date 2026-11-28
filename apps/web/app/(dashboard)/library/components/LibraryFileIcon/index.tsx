@@ -1,64 +1,121 @@
-'use client'
-
-import { Globe } from 'lucide-react'
-
 import type { SourceV } from '@/lib/api/sources'
-import { fileMeta } from '../../lib/libraryTypes'
+import { GlobeIcon } from '../LibraryIcons'
+import { fileMeta, type FileMeta } from '../../lib/libraryTypes'
 
 /**
  * 资料的文件图标。
  *
- * 设计稿的规矩（design-spec.md §配色）：**文件类型色只出现在来源图标和
- * 文件图标上**。所以这里给文件类型上色，状态色（绿 / 琥珀）留给状态那一列。
+ * 设计稿规矩：**文件类型色只出现在来源图标和文件图标上**。
+ * - 文件 → 带色带的纸张形状（22×26 viewBox，路径与画板同形）
+ * - 网址导入 → 灰色圆形地球
  *
- * 两种形态：
- * - **网址导入** → 灰色圆形地球（设计稿的「网址导入」行）
- * - **文件** → 带色带的纸片，色带上写类型缩写（PDF / DOCX / MD / TXT / HTML）
- *
- * 形状用 div 画（圆角矩形 + 底部色带），不写内联 SVG——项目规矩是图标
- * 走 lucide-react / Material Symbols，不自定义 SVG 路径。
+ * 纸张三色（#FFFFFF / #CDD2D9 / #F1F2F5）是设计稿里两套主题共用的常量
+ * （「文件图标保持原色」），tokens 里没有对应变量，所以写在 SVG 属性里。
  */
-export interface LibraryFileIconProps {
-  source: SourceV
-  /** 图标尺寸（px）。 */
-  size?: number
+const PAPER_FILL = '#FFFFFF'
+const PAPER_EDGE = '#CDD2D9'
+const PAPER_FOLD = '#F1F2F5'
+
+export interface FilePaperProps {
+  /** 色带文字。 */
+  label: string
+  /** 色带 fill 类名（`fill-file-*`）。 */
+  fillClass: string
+  /** 渲染宽度（px）；高度按 22:26 推出。 */
+  width: number
+  /** 读屏标签；不给则当装饰处理。 */
+  ariaLabel?: string
+  /** 画纸右上折角（行内图标有，步骤卡里的小图标没有）。 */
+  fold?: boolean
+  className?: string
 }
 
-export function LibraryFileIcon({ source, size = 22 }: LibraryFileIconProps) {
-  // 网址建源的资料带 `url`；上传的 .html 文件不带。后端 `SourceCreate`
-  // 只收 `url` 时才会填上它，所以这是区分「网址导入」与「网页存档」的
-  // 唯一依据。
-  if (source.url) {
-    return (
-      <span
-        aria-hidden="true"
-        className="flex shrink-0 items-center justify-center rounded-full bg-file-url text-body-secondary shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.12)]"
-        style={{ width: size, height: size }}
-      >
-        <Globe size={Math.round(size * 0.55)} strokeWidth={2} />
-      </span>
-    )
-  }
-
-  const meta = fileMeta(source)
-  const bandHeight = Math.round(size * 0.31)
+/** 带色带的纸张。画板里 DOCX / HTML 字号 5.4，其余 6.2。 */
+export function FilePaper({
+  label,
+  fillClass,
+  width,
+  ariaLabel,
+  fold = true,
+  className,
+}: FilePaperProps) {
+  const long = label.length >= 4
+  const a11y = ariaLabel ? { role: 'img', 'aria-label': ariaLabel } : { 'aria-hidden': true }
 
   return (
-    <span
-      aria-hidden="true"
-      className="relative flex shrink-0 flex-col justify-end overflow-hidden rounded-[3px] border border-hairline bg-surface"
-      style={{ width: size, height: Math.round(size * 1.18) }}
+    <svg
+      width={width}
+      height={Math.round((width * 26) / 22)}
+      viewBox="0 0 22 26"
+      className={`shrink-0 font-ui ${className ?? ''}`}
+      {...a11y}
     >
-      <span
-        className={`block w-full ${meta.colorClass}`}
-        style={{ height: bandHeight }}
+      <path
+        d="M3 .5h11.2L21.5 7.8V23A2.5 2.5 0 0 1 19 25.5H3A2.5 2.5 0 0 1 .5 23V3A2.5 2.5 0 0 1 3 .5z"
+        fill={PAPER_FILL}
+        stroke={PAPER_EDGE}
       />
-      <span
-        className="absolute inset-x-0 text-center font-bold leading-none text-white"
-        style={{ bottom: Math.round(bandHeight * 0.22), fontSize: Math.round(bandHeight * 0.62) }}
-      >
-        {meta.label}
-      </span>
+      {fold ? (
+        <path d="M14 .8v5a2 2 0 0 0 2 2h5.2" fill={PAPER_FOLD} stroke={PAPER_EDGE} />
+      ) : null}
+      <rect x="2.5" y="13.5" width="17" height="8" rx="2" className={fillClass} />
+      {fold ? (
+        <text
+          x="11"
+          y={long ? 19.5 : 19.7}
+          textAnchor="middle"
+          fontSize={long ? 5.4 : 6.2}
+          fontWeight={700}
+          fill="#FFFFFF"
+        >
+          {label}
+        </text>
+      ) : null}
+    </svg>
+  )
+}
+
+/** 灰色圆形地球（网址导入）。 */
+export function UrlGlobe({
+  size = 24,
+  iconSize = 14,
+  ariaLabel,
+}: {
+  size?: number
+  iconSize?: number
+  ariaLabel?: string
+}) {
+  const a11y = ariaLabel ? { role: 'img', 'aria-label': ariaLabel } : { 'aria-hidden': true }
+  return (
+    <span
+      {...a11y}
+      className="flex shrink-0 items-center justify-center rounded-full bg-file-url text-body-secondary shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.12)]"
+      style={{ width: size, height: size }}
+    >
+      <GlobeIcon size={iconSize} />
     </span>
   )
+}
+
+export interface LibraryFileIconProps {
+  source: SourceV
+  /** 地球的外径（px），列表行 24、队列行 24。 */
+  globeSize?: number
+  /** 地球里图标的尺寸（px），列表行 14、队列行 13。 */
+  globeIconSize?: number
+}
+
+export function LibraryFileIcon({
+  source,
+  globeSize = 24,
+  globeIconSize = 14,
+}: LibraryFileIconProps) {
+  // 网址建源的资料带 `url`；上传的 .html 文件不带。后端 `SourceCreate`
+  // 只收 `url` 时才会填上它，所以这是区分「网址导入」与「网页存档」的唯一依据。
+  if (source.url) {
+    return <UrlGlobe size={globeSize} iconSize={globeIconSize} ariaLabel="网址导入" />
+  }
+
+  const meta: FileMeta = fileMeta(source)
+  return <FilePaper label={meta.label} fillClass={meta.fillClass} width={22} ariaLabel={meta.ariaLabel} />
 }

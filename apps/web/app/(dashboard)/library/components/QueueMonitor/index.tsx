@@ -1,152 +1,254 @@
 'use client'
 
-import { IconSpan } from '@/components/common/IconSpan'
-import styles from './index.module.css'
-import type { QueueRowItem } from '../../lib/queueTypes'
+import { m } from 'motion/react'
 
-export interface QueueMonitorProps {
-  items: QueueRowItem[]
-}
+import { enterVariants, staggerContainer } from '@/lib/motion'
+import { LibraryFileIcon } from '../LibraryFileIcon'
+import { CheckIcon, WarnIcon } from '../LibraryIcons'
+import { QUEUE_STEPS, type QueueRowItem, type StepState } from '../../lib/queueTypes'
+import { BTN_SECONDARY_SHADOW, FOCUS_RING } from '../../lib/styles'
 
 /**
- * 摄取队列。
+ * 处理队列（设计稿 `LibAdd.dc.html` 的队列块）。
+ *
+ * 一行一份资料，四种状态：
+ * - 进行中（解析中 / 建立检索索引中）：行尾绿环 + 阶段名，下面是四步阶段条
+ * - 完成：绿勾「可引用了」+ 「在资料库中查看」
+ * - 失败：琥珀「没能处理」+ 原因框（文件上传失败时带「重新选择文件」）
  *
  * ## 显示什么、不显示什么
  *
- * 设计稿上这里有音频波形、「已注入概念图谱 N 个知识实体」、`3.2s` 耗时、
- * 取消按钮——**后端都没有**：没有音频转录、没有知识图谱、ingest 不返回
- * 耗时、没有取消端点。画上去就全是编的，所以删掉，只留真有的：阶段名、
- * 切片数、失败原因。
- *
- * 进度条同理：后端只有 6 个阶段没有百分比，所以进行中画成**不定长动画**
- * 而不是假的 37%。
+ * 后端没有百分比、没有耗时、没有取消端点、不告诉失败发生在哪一步，所以只画
+ * 真有的：阶段、失败原因（详见 `lib/queueTypes.ts`）。
  */
-export function QueueMonitor({ items }: QueueMonitorProps) {
+export interface QueueMonitorProps {
+  items: QueueRowItem[]
+  /** 失败的文件重新选择后走与拖放区同一条上传路径。 */
+  onFilesSelected: (files: File[]) => void
+  /** 点「在资料库中查看」：关闭弹窗，露出下面的列表。 */
+  onViewInLibrary: () => void
+}
+
+export function QueueMonitor({ items, onFilesSelected, onViewInLibrary }: QueueMonitorProps) {
   return (
-    <section className={styles.panel} aria-label="摄取队列">
-      <header className={styles.head}>
-        <span className={`${styles.headTitle} font-label-sm uppercase tracking-wider`}>
-          摄取队列
-        </span>
-        <span className={`${styles.headCount} font-code`}>{items.length}</span>
-      </header>
+    <section aria-label="处理队列">
+      <div className="flex items-baseline gap-2.5 px-0.5 pt-0.5 pb-2">
+        <h3 className="m-0 text-[13px] font-semibold">处理队列</h3>
+        <span className="text-[12.5px] text-body-secondary">{items.length} 份</span>
+        <span className="flex-1" />
+        <span className="text-[12px] text-body-tertiary">关掉窗口也会继续处理</span>
+      </div>
 
       {items.length === 0 ? (
-        <p className={styles.empty}>队列为空。拖入文件或粘贴网页地址后，进度会显示在这里。</p>
+        <p className="m-0 rounded-[12px] bg-surface px-3 py-4 text-center text-[12.5px] text-body-secondary shadow-[0_0_0_0.5px_var(--ring)]">
+          队列为空。拖入文件或粘贴网址后，进度会显示在这里。
+        </p>
       ) : (
-        <ul className={styles.list}>
+        <m.ul
+          variants={staggerContainer}
+          initial="hidden"
+          animate="visible"
+          className="m-0 list-none rounded-[12px] bg-surface p-1 shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_10%,transparent),0_1px_3px_rgb(20_22_26/0.05)]"
+        >
           {items.map((item) => (
-            <QueueRow key={item.id} item={item} />
+            <QueueRow
+              key={item.id}
+              item={item}
+              onFilesSelected={onFilesSelected}
+              onViewInLibrary={onViewInLibrary}
+            />
           ))}
-        </ul>
+        </m.ul>
       )}
     </section>
   )
 }
 
-function QueueRow({ item }: { item: QueueRowItem }) {
+function QueueRow({
+  item,
+  onFilesSelected,
+  onViewInLibrary,
+}: {
+  item: QueueRowItem
+  onFilesSelected: (files: File[]) => void
+  onViewInLibrary: () => void
+}) {
   return (
-    <li className={styles.item}>
-      <div className={styles.itemHead}>
-        <div className={styles.itemLeft}>
-          <div className={styles.itemIcon}>
-            <IconSpan name={item.iconName} size={16} />
+    <m.li
+      variants={enterVariants}
+      className="border-t-[0.5px] border-divider px-2.5 pt-[9px] pb-2.5 first:border-t-0"
+    >
+      <div className="flex items-center gap-2.5">
+        <span className="mx-px flex shrink-0 items-center">
+          <LibraryFileIcon source={item.source} globeIconSize={13} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline gap-2">
+            <span className="min-w-0 truncate text-[13.5px] font-semibold">{item.name}</span>
+            {item.isUrl ? (
+              <span className="shrink-0 text-[12px] text-body-tertiary">从网址导入</span>
+            ) : null}
           </div>
-          <div className={styles.itemText}>
-            <span className={`${styles.itemName} font-body-sm font-medium`}>{item.name}</span>
-            <div className={`${styles.itemMeta} font-code`}>
-              <span>{item.kindLabel}</span>
-              {/* 体积是可选的：URL 建源在抓到内容之前 size_bytes 就是
-                  null，渲染出来会变成「文稿 · · 已索引」这种孤儿分隔符。
-                  过滤掉再 join，而不是给 null 找个假值。 */}
-              {item.size ? (
-                <>
-                  <span>·</span>
-                  <span>{item.size}</span>
-                </>
-              ) : null}
-              <span>·</span>
-              <span
-                className={`${item.done ? styles.itemMetaDone : styles.itemMetaLive} font-code`}
+          {item.done ? (
+            <div className="mt-0.5 flex items-center gap-2 text-[12px] text-body-secondary">
+              研究时会检索这份资料
+              <button
+                type="button"
+                onClick={onViewInLibrary}
+                className={`bg-transparent p-0 text-[12px] font-medium text-title ${FOCUS_RING}`}
               >
-                {item.progressLabel}
-              </span>
+                在资料库中查看
+              </button>
             </div>
-          </div>
+          ) : null}
         </div>
-
-        <QueueBadge item={item} />
+        <RowOutcome item={item} />
       </div>
 
-      {item.error ? (
-        <p className={styles.errorText} role="alert">
-          {item.error}
-        </p>
-      ) : null}
+      {item.steps.length > 0 ? <StageList steps={item.steps} /> : null}
 
-      <QueueBar item={item} />
-    </li>
+      {item.failed ? (
+        <FailureBox item={item} onFilesSelected={onFilesSelected} />
+      ) : null}
+    </m.li>
   )
 }
 
-/** 行尾的徽章：失败 / 已索引 / 进行中的阶段名。 */
-function QueueBadge({ item }: { item: QueueRowItem }) {
-  if (item.failed) {
-    return (
-      <span className={`${styles.failedBadge} font-label-sm`}>
-        <IconSpan name="error" size={13} />
-        失败
-      </span>
-    )
-  }
+/** 行尾：进行中的绿环 + 阶段名 / 完成的绿勾 / 失败的琥珀胶囊。 */
+function RowOutcome({ item }: { item: QueueRowItem }) {
   if (item.done) {
     return (
-      <span className={`${styles.doneBadge} font-label-sm`}>
-        <IconSpan name="check_circle" size={13} />
-        已索引
+      <span className="flex items-center gap-1.5 text-[13px] font-medium text-evidence-text">
+        <span
+          aria-hidden="true"
+          className="flex h-4 w-4 items-center justify-center rounded-full bg-evidence"
+        >
+          <CheckIcon size={9} strokeWidth={3.6} className="text-white" />
+        </span>
+        {item.stageLabel}
       </span>
     )
   }
-  return <span className={`${styles.itemStage} font-label-sm`}>{item.stageLabel}</span>
-}
 
-/**
- * 进度条。
- *
- * 进行中**不给 valuenow**——后端只有阶段没有百分比，给一个数就是编的。
- * aria-valuetext 说清楚「到哪一步了」，读屏用户拿到的是阶段名。
- *
- * 用 `role="progressbar"` 而不是 `<progress>`：原生 `<progress>` 强制要求
- * value，进行中给不出真数字，给一个假的就是编的。ARIA 的 progressbar 允许
- * 只给 `aria-valuetext`。
- */
-function QueueBar({ item }: { item: QueueRowItem }) {
-  const terminal = item.done || item.failed
-  const now = item.failed ? 0 : 100
-  const role = 'progressbar'
-  const a11y = terminal
-    ? { 'aria-valuenow': now }
-    : { 'aria-valuetext': item.progressLabel }
+  if (item.failed) {
+    return (
+      <span className="inline-flex items-center gap-[5px] rounded-pill bg-caution-bg py-0.5 pr-[9px] pl-[7px] text-[12.5px] font-medium text-caution">
+        <WarnIcon size={12} strokeWidth={2.4} />
+        {item.stageLabel}
+      </span>
+    )
+  }
 
   return (
-    <div
-      className={styles.bar}
-      role={role}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      {...a11y}
-    >
-      <div
-        className={barFillClass(item)}
-        style={terminal ? { width: '100%' } : undefined}
+    <span className="flex items-center gap-1.5 text-[12.5px] text-control" aria-live="polite">
+      <span
+        aria-hidden="true"
+        className="h-3 w-3 rounded-full border-2 border-evidence shadow-[0_0_0_2px_var(--green-halo)]"
       />
-    </div>
+      {item.stageLabel}
+    </span>
   )
 }
 
-/** 进度条填充色：失败 / 完成 / 进行中。 */
-function barFillClass(item: QueueRowItem): string {
-  if (item.failed) return styles.barFillFailed ?? ''
-  if (item.done) return styles.barFillDone ?? ''
-  return styles.barFillLive ?? ''
+/** 阶段圆点：已完成 = 浅绿底绿勾；进行中 = 粗绿环；未开始 = 灰环。 */
+function StepDot({ state }: { state: StepState }) {
+  if (state === 'done') {
+    return (
+      <span
+        aria-hidden="true"
+        className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-evidence-tint"
+      >
+        <CheckIcon size={8} strokeWidth={3.6} className="text-evidence" />
+      </span>
+    )
+  }
+  if (state === 'active') {
+    return (
+      <span
+        aria-hidden="true"
+        className="h-3.5 w-3.5 rounded-full border-2 border-evidence bg-surface shadow-[0_0_0_2.5px_var(--green-halo)]"
+      />
+    )
+  }
+  return (
+    <span aria-hidden="true" className="h-3.5 w-3.5 rounded-full border-[1.5px] border-strong" />
+  )
+}
+
+/** 阶段文字的颜色 / 字重，按状态查表。 */
+const STEP_TEXT: Record<StepState, string> = {
+  done: 'text-control',
+  active: 'font-semibold text-title',
+  todo: 'text-body-tertiary',
+}
+
+/** 读屏前缀：状态不只靠颜色。 */
+const STEP_SR: Record<StepState, string> = {
+  done: '已完成：',
+  active: '进行中：',
+  todo: '未开始：',
+}
+
+/** 四步阶段条：排队 → 解析正文 → 拆成段落 → 建立检索索引。 */
+function StageList({ steps }: { steps: StepState[] }) {
+  return (
+    <ol aria-label="处理阶段" className="m-0 mt-2 ml-[34px] flex list-none items-center gap-1.5 p-0 text-[12px]">
+      {QUEUE_STEPS.map((name, index) => {
+        const state = steps[index] ?? 'todo'
+        const previous = steps[index - 1]
+        // 连接线：前一步已完成就是浅绿，否则灰。
+        const line = previous === 'done' ? 'bg-evidence-process' : 'bg-strong/55'
+        return (
+          <li key={name} className="contents">
+            {index > 0 ? (
+              <span aria-hidden="true" className={`h-[1.5px] w-4 rounded-[1px] ${line}`} />
+            ) : null}
+            <span className={`flex items-center gap-[5px] ${STEP_TEXT[state]}`}>
+              <StepDot state={state} />
+              <span className="sr-only">{STEP_SR[state]}</span>
+              {name}
+            </span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+/** 失败原因框。上传的文件失败时给「重新选择文件」（网址导入失败没有这个按钮）。 */
+function FailureBox({
+  item,
+  onFilesSelected,
+}: {
+  item: QueueRowItem
+  onFilesSelected: (files: File[]) => void
+}) {
+  return (
+    <div
+      role="alert"
+      className="mt-[9px] ml-[34px] flex items-center gap-3 rounded-row bg-caution-bg px-3 py-2.5 shadow-[inset_0_0_0_0.5px_rgb(154_77_0/0.2)]"
+    >
+      <div className="min-w-0 flex-1 text-[12.5px] leading-[19px] font-semibold text-caution">
+        {item.error}
+      </div>
+      {item.isUrl ? null : (
+        <label
+          className={`flex h-7 shrink-0 cursor-pointer items-center rounded-[8px] bg-surface px-[11px] text-[12.5px] font-medium text-title has-focus-visible:outline-2 has-focus-visible:outline-evidence ${BTN_SECONDARY_SHADOW}`}
+        >
+          重新选择文件
+          <input
+            type="file"
+            multiple
+            className="sr-only"
+            aria-label="重新选择文件"
+            onChange={(e) => {
+              const files = [...(e.target.files ?? [])]
+              e.target.value = ''
+              if (files.length > 0) onFilesSelected(files)
+            }}
+          />
+        </label>
+      )}
+    </div>
+  )
 }

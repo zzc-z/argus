@@ -2,27 +2,30 @@
 
 import { AnimatePresence, m } from 'motion/react'
 import { useState } from 'react'
-import { ChevronDown, FileText } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 
 import { DURATION, EASE, collapseVariants, enterVariants } from '@/lib/motion'
 import { LibraryFileIcon } from '../LibraryFileIcon'
+import { CheckIcon, ReportIcon } from '../LibraryIcons'
 import { LibraryStatus } from '../LibraryStatus'
 import { LibraryVersionPanel } from '../LibraryVersionPanel'
 import {
   formatRelativeTime,
   groupStatus,
   groupUpdatedAt,
+  type RowStatus,
   type SourceGroup,
 } from '../../lib/libraryTypes'
+import { CHIP_RING_SHADOW, FOCUS_RING } from '../../lib/styles'
 
 /**
- * 资料库的一行。
+ * 资料库的一行（设计稿 `LibList.dc.html`）。
  *
- * 设计稿 `LibList.dc.html`：文件图标、文件名、版本徽章、状态、被哪些研究
- * 引用、最近更新、展开箭头。展开后是版本清单与引用它的研究。
+ * 七列网格：勾选 / 文件图标 / 名称与说明 / 被引用 / 状态 / 最近更新 / 展开箭头。
+ * 展开后是版本清单与引用它的研究。展开收起 0.24 秒（设计规范允许的操作反馈动效）。
  *
- * 展开/收起用 `m` + `collapseVariants`（0.24 秒）——设计规范只允许入场与
- * 操作反馈两类动效，展开收起属于后者。
+ * 勾选框平时隐藏，悬停、键盘聚焦、已勾选、或列表里已有勾选（`ul` 上的
+ * `data-selecting`）时显示——与画板的 `.lib-check` / `.sel` 规则一致。
  */
 export interface LibraryRowProps {
   group: SourceGroup
@@ -36,6 +39,10 @@ export interface LibraryRowProps {
   onUploadVersion: (sourceId: number, file: File) => void
 }
 
+const GRID_COLUMNS = 'grid-cols-[26px_30px_minmax(0,1fr)_260px_140px_64px_30px]'
+
+const CHIP = 'rounded-pill bg-muted px-[7px] leading-[19px] text-control'
+
 export function LibraryRow({
   group,
   checked,
@@ -46,24 +53,19 @@ export function LibraryRow({
   const [expanded, setExpanded] = useState(false)
   const status = groupStatus(group)
   const { primary } = group
-  const versionCount = group.versions.length
-  // 失败原因。后端 `error_message` 只在 `status === 'failed'` 时有值——
-  // 不编原因，只把后端给的原文显示出来（设计稿那行「有 N 段没能建立索引」
-  // 的具体数字后端没有，所以只显示原因文字）。
-  const failedVersion = group.versions.find((v) => v.status === 'failed')
-  const failureReason = failedVersion?.error_message ?? null
+  const toggle = () => setExpanded((v) => !v)
 
   return (
-    <li className="rounded-[10px]">
+    <m.li
+      variants={enterVariants}
+      className="border-t-[0.5px] border-divider first:border-t-0"
+    >
       <div
-        className={`grid items-center gap-2.5 rounded-[10px] px-2.5 py-2.5 transition-colors ${
+        className={`group/row grid ${GRID_COLUMNS} items-center gap-x-2.5 rounded-row px-2.5 py-[11px] transition-colors duration-[120ms] ${
           checked ? 'bg-selected' : 'hover:bg-subtle'
         }`}
-        style={{
-          gridTemplateColumns: '26px 30px minmax(0, 1fr) 260px 140px 64px 30px',
-        }}
       >
-        <CheckBox
+        <RowCheckbox
           checked={checked}
           label={`选择 ${primary.title}`}
           onToggle={() => onToggleCheck(group.key)}
@@ -71,42 +73,13 @@ export function LibraryRow({
 
         <LibraryFileIcon source={primary} />
 
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="overflow-hidden text-ellipsis whitespace-nowrap text-[14px] font-semibold">
-              {primary.title}
-            </span>
-            <VersionPill group={group} />
-          </div>
-          <div className="mt-1 flex items-center gap-2 text-[12.5px] text-body-secondary">
-            {primary.url ? (
-              <span className="overflow-hidden text-ellipsis whitespace-nowrap">
-                从网址导入
-              </span>
-            ) : (
-              <span>你上传的文件</span>
-            )}
-            {primary.chunk_count > 0 ? (
-              <span className="rounded-pill bg-muted px-2 leading-[19px] text-body">
-                拆成 {primary.chunk_count} 段
-              </span>
-            ) : null}
-            {versionCount > 1 ? (
-              <span className="rounded-pill bg-muted px-2 leading-[19px] text-body">
-                {versionCount} 个版本
-              </span>
-            ) : null}
-            {failureReason ? (
-              <span className="text-caution">{failureReason}</span>
-            ) : null}
-          </div>
-        </div>
+        <RowTitle group={group} status={status} onToggleVersions={toggle} />
 
-        <CitationCell group={group} />
+        <CitationCell group={group} status={status} onOpen={toggle} />
 
         <LibraryStatus status={status} stage={primary.status} />
 
-        <span className="text-[12.5px] text-body-tertiary">
+        <span className="whitespace-nowrap text-[12.5px] text-body-tertiary">
           {formatRelativeTime(groupUpdatedAt(group))}
         </span>
 
@@ -114,12 +87,13 @@ export function LibraryRow({
           type="button"
           aria-label="展开版本"
           aria-expanded={expanded}
-          onClick={() => setExpanded((v) => !v)}
-          className="flex h-7 w-[30px] items-center justify-center rounded-[8px] bg-transparent text-body-secondary"
+          onClick={toggle}
+          className={`flex h-7 w-7 items-center justify-center rounded-[8px] bg-transparent text-body-secondary ${FOCUS_RING}`}
         >
           <ChevronDown
             size={15}
             strokeWidth={2}
+            aria-hidden="true"
             className={`transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
           />
         </button>
@@ -136,32 +110,25 @@ export function LibraryRow({
             transition={{ duration: DURATION.fold, ease: EASE }}
             className="overflow-hidden"
           >
-            <m.div
-              variants={enterVariants}
-              initial="hidden"
-              animate="visible"
-              className="mx-2.5 mb-2.5 ml-[76px]"
-            >
+            <div className="mr-2.5 mb-2.5 ml-[76px]">
               <LibraryVersionPanel
                 group={group}
                 onActivate={onActivate}
                 onUploadVersion={onUploadVersion}
               />
-            </m.div>
+            </div>
           </m.div>
         ) : null}
       </AnimatePresence>
-    </li>
+    </m.li>
   )
 }
 
 /**
- * 行首的勾选框。
- *
- * 设计稿里它平时是**隐藏**的（悬停才出现），勾选后才常驻。这里做成
- * 常驻可见——批量选择是这一版的核心交互，藏起来会让用户找不到入口。
+ * 行首勾选框：16px、圆角 5px；空框 1.5px 描边，勾选后石墨底 + 白勾。
+ * 原生 checkbox 叠在最上层（透明）承接点击与键盘，视觉由旁边的 span 画。
  */
-function CheckBox({
+function RowCheckbox({
   checked,
   label,
   onToggle,
@@ -171,66 +138,135 @@ function CheckBox({
   onToggle: () => void
 }) {
   return (
-    <input
-      type="checkbox"
-      checked={checked}
-      aria-label={label}
-      onChange={onToggle}
-      className="h-4 w-4 shrink-0 cursor-pointer appearance-none rounded-[5px] border-[1.5px] border-strong bg-surface checked:border-title checked:bg-title"
-    />
+    <span className="relative flex h-4 w-4 opacity-0 transition-opacity duration-[120ms] group-hover/row:opacity-100 group-data-[selecting=true]/list:opacity-100 has-checked:opacity-100 has-focus-visible:opacity-100">
+      <input
+        type="checkbox"
+        checked={checked}
+        aria-label={label}
+        onChange={onToggle}
+        className="peer absolute inset-0 z-10 m-0 h-full w-full cursor-pointer appearance-none opacity-0"
+      />
+      <span
+        aria-hidden="true"
+        className="h-4 w-4 rounded-cite border-[1.5px] border-strong bg-surface peer-checked:border-btn-primary peer-checked:bg-btn-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-evidence"
+      />
+      <CheckIcon
+        size={10}
+        strokeWidth={3.6}
+        className="pointer-events-none absolute top-[3px] left-[3px] text-btn-primary-text opacity-0 peer-checked:opacity-100"
+      />
+    </span>
   )
 }
 
-/** 版本徽章。生效版显示「vN 生效」，否则只显示「vN」。 */
-function VersionPill({ group }: { group: SourceGroup }) {
+/** 名称 + 版本徽章；下面一行是来源说明、「拆成 N 段」、版本数、失败原因。 */
+function RowTitle({
+  group,
+  status,
+  onToggleVersions,
+}: {
+  group: SourceGroup
+  status: RowStatus
+  onToggleVersions: () => void
+}) {
   const { primary } = group
   const versionCount = group.versions.length
+  // 后端 `error_message` 只在 `failed` 时有值。设计稿那句「有 [N] 段没能建立索引」
+  // 的数字后端没有，只显示后端给的原因原文。
+  const failureReason = group.versions.find((v) => v.status === 'failed')?.error_message ?? null
 
-  // 未归组的资料只有一个版本，也没有版本号可言——不挂徽章。
-  if (versionCount <= 1 && primary.version_no <= 1) {
-    return null
-  }
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center gap-2">
+        <span className="min-w-0 truncate text-[14px] font-semibold">{primary.title}</span>
+        <VersionPill group={group} onToggle={onToggleVersions} />
+      </div>
+      <div className="mt-1 flex items-center gap-2 text-[12.5px] text-body-secondary">
+        <span className="min-w-0 truncate">
+          {primary.url ? `从网址导入 ${primary.url}` : '你上传的文件'}
+        </span>
+        {status === 'processing' ? (
+          <span className="whitespace-nowrap">完成后研究就能引用它</span>
+        ) : null}
+        {primary.chunk_count > 0 ? (
+          <span className={`whitespace-nowrap ${CHIP}`}>拆成 {primary.chunk_count} 段</span>
+        ) : null}
+        {versionCount > 1 ? (
+          <span className={`whitespace-nowrap ${CHIP}`}>{versionCount} 个版本</span>
+        ) : null}
+        {failureReason ? <span className="truncate text-caution">{failureReason}</span> : null}
+      </div>
+    </div>
+  )
+}
 
-  if (primary.is_active) {
+/**
+ * 版本徽章：生效版「vN 生效」（绿），否则「vN」（灰）。
+ * 同一份资料有多个版本时它是展开按钮（带小箭头），否则只是标签。
+ */
+function VersionPill({ group, onToggle }: { group: SourceGroup; onToggle: () => void }) {
+  const { primary } = group
+  const label = primary.is_active ? `v${primary.version_no} 生效` : `v${primary.version_no}`
+  const tone = primary.is_active
+    ? 'bg-evidence-tint font-semibold text-evidence-text'
+    : 'bg-muted font-medium text-control'
+
+  if (group.versions.length > 1) {
     return (
-      <span className="flex h-5 shrink-0 items-center gap-1 rounded-pill bg-evidence-tint pl-2 pr-1.5 text-[12px] font-semibold text-evidence-text">
-        v{primary.version_no} 生效
-        <ChevronDown size={10} strokeWidth={2.6} />
-      </span>
+      <button
+        type="button"
+        onClick={onToggle}
+        className={`flex h-5 shrink-0 items-center gap-[3px] rounded-pill pr-1.5 pl-2 text-[12px] ${tone} ${FOCUS_RING}`}
+      >
+        {label}
+        <ChevronDown size={10} strokeWidth={2.6} aria-hidden="true" />
+      </button>
     )
   }
 
   return (
-    <span className="flex h-5 shrink-0 items-center rounded-pill bg-muted px-2 text-[12px] font-medium text-body">
-      v{primary.version_no}
-    </span>
+    <span className={`shrink-0 rounded-pill px-2 text-[12px] leading-5 ${tone}`}>{label}</span>
   )
 }
 
 /**
  * 「被哪些研究引用」那一格。
  *
- * 后端的 `citation_count` 是**报告数**（按报告去重），设计稿画的是研究
- * 标题胶囊。列表接口不返回报告标题，所以这里只显示数量——具体是哪几篇
- * 展开后看（`/citations` 端点给标题）。
+ * 后端列表只给 `citation_count`（按报告去重），不给研究标题；设计稿画的是
+ * 「第一篇研究标题 + +N」。所以这里画同形的胶囊但文字是「被 N 份研究引用」，
+ * 点它展开看具体是哪几篇（`/citations` 端点给标题）。
  */
-function CitationCell({ group }: { group: SourceGroup }) {
+function CitationCell({
+  group,
+  status,
+  onOpen,
+}: {
+  group: SourceGroup
+  status: RowStatus
+  onOpen: () => void
+}) {
   const count = group.primary.citation_count
+
+  if (status === 'processing') {
+    return <span className="text-[12.5px] text-body-tertiary">处理完才能被引用</span>
+  }
 
   if (count === 0) {
     return <span className="text-[12.5px] text-body-tertiary">还没被引用</span>
   }
 
   return (
-    <div className="flex items-center gap-1.5">
-      <span className="inline-flex h-[26px] min-w-0 items-center gap-1.5 rounded-pill bg-surface px-2.5 pl-1 text-[12.5px] text-title shadow-[0_0_0_0.5px_rgb(0_0_0/0.12)]">
-        <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] bg-evidence">
-          <FileText size={10} strokeWidth={2.4} className="text-white" />
+    <div className="flex min-w-0 items-center gap-1.5">
+      <button
+        type="button"
+        onClick={onOpen}
+        className={`inline-flex h-[26px] min-w-0 items-center gap-1.5 rounded-pill bg-surface pr-[9px] pl-1 text-[12.5px] text-title transition-colors hover:bg-subtle ${CHIP_RING_SHADOW} ${FOCUS_RING}`}
+      >
+        <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-cite bg-evidence">
+          <ReportIcon size={10} strokeWidth={2.4} className="text-white" />
         </span>
-        <span className="overflow-hidden text-ellipsis whitespace-nowrap">
-          被 {count} 份研究引用
-        </span>
-      </span>
+        <span className="truncate">被 {count} 份研究引用</span>
+      </button>
     </div>
   )
 }

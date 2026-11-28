@@ -21,11 +21,18 @@ export interface ServiceSectionProps {
   children: ReactNode
 }
 
+// 胶囊：绿 = 用你的密钥；灰 = 共享密钥；琥珀 = 未配置（图标小一号，左右留白也跟着收）。
 const PILL_CLASS: Record<ServiceState, string> = {
-  ok: 'bg-evidence-tint text-evidence-text',
-  shared: 'bg-muted text-body',
-  warn: 'bg-caution-bg text-caution',
+  ok: 'gap-1.5 pl-1.5 bg-evidence-tint text-evidence-text',
+  shared: 'gap-1.5 pl-1.5 bg-muted text-control',
+  warn: 'gap-[5px] pl-[7px] bg-caution-bg text-caution',
 }
+
+// 琥珀三角在胶囊里是 12px，别的状态的圆点是 14px。
+const PILL_MARK_SIZE: Record<ServiceState, number> = { ok: 14, shared: 14, warn: 12 }
+
+const CARD_SHADOW =
+  'shadow-[0_0_0_0.5px_var(--ring),0_1px_3px_rgb(20_22_26/0.04)] dark:shadow-[0_0_0_0.5px_var(--ring),0_1px_3px_rgb(0_0_0/0.12)]'
 
 export function ServiceSection({
   id,
@@ -41,24 +48,24 @@ export function ServiceSection({
       <header className="flex items-center gap-3 px-1 pb-2.5">
         <span
           aria-hidden="true"
-          className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px] bg-muted text-body"
+          className="bg-muted text-control flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px]"
         >
           {icon}
         </span>
         <span className="min-w-0 flex-1">
-          <span id={headingId} className="block text-[15px] font-semibold text-title">
+          <span id={headingId} className="text-title block text-[15px] font-semibold">
             {title}
           </span>
-          <span className="block text-[12.5px] text-body-secondary">{description}</span>
+          <span className="text-body-secondary block text-[12.5px]">{description}</span>
         </span>
         <span
-          className={`inline-flex items-center gap-1.5 rounded-pill py-[3px] pl-1.5 pr-2.5 text-[12.5px] font-medium ${PILL_CLASS[badge.state]}`}
+          className={`rounded-pill inline-flex items-center py-[3px] pr-2.5 text-[12.5px] font-medium ${PILL_CLASS[badge.state]}`}
         >
-          <StatusMark state={badge.state} size={14} />
+          <StatusMark state={badge.state} size={PILL_MARK_SIZE[badge.state]} />
           {badge.label}
         </span>
       </header>
-      <div className="divide-y-[0.5px] divide-divider rounded-card bg-surface shadow-[0_0_0_0.5px_var(--ring),0_1px_3px_rgb(20_22_26/0.04)]">
+      <div className={`divide-divider rounded-card bg-surface divide-y-[0.5px] ${CARD_SHADOW}`}>
         {children}
       </div>
     </section>

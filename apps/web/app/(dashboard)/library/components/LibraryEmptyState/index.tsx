@@ -1,68 +1,120 @@
 'use client'
 
 import { m } from 'motion/react'
-import { FileUp, Link, Upload } from 'lucide-react'
+import { useState, type DragEvent, type ReactNode } from 'react'
 
 import { enterVariants, staggerContainer } from '@/lib/motion'
+import { FilePaper, UrlGlobe } from '../LibraryFileIcon'
+import { CheckIcon, InfoIcon, LinkIcon, UploadIcon } from '../LibraryIcons'
+import { BTN_PRIMARY_SHADOW, BTN_SECONDARY, CARD_SHADOW, FOCUS_RING } from '../../lib/styles'
 
 /**
- * 资料库空状态。
+ * 资料库空状态（设计稿 `LibEmpty.dc.html`）。
  *
- * 设计稿 `LibEmpty.dc.html`：整块拖放区、扇形文件图标、标题与说明、
- * 两个动作按钮，下面三张步骤卡（上传资料 / 自动整理 / 研究时引用）。
+ * 整块内容区就是拖放区：虚线框里是扇形文件图标、标题与说明、两个动作按钮，
+ * 下面三张步骤卡（上传资料 / 自动整理 / 研究时引用）。
  *
- * ## 为什么不画那个扇形文件图标
+ * 「选择文件」与拖放都直接把文件交给**上传**（与添加资料弹窗同一条路）；
+ * 「从网址导入」打开添加资料弹窗——网址导入要标题输入框，不适合塞进这里。
  *
- * 设计稿的扇形是一组**带类型色带**的纸片（PDF / DOCX / MD / HTML / TXT），
- * 用内联 SVG 画的。项目规矩是图标走 lucide-react、不自定义 SVG 路径，
- * 所以这里用 lucide 的文件图标 + 设计 token 的类型色**近似**：五张纸片按
- * 扇形排开，色带取自 `--file-*`。
- *
- * ## 「选择文件」按钮的行为
- *
- * 空状态里的「选择文件」直接把文件交给**上传**，与添加资料弹窗里的拖放区
- * 走同一条路（`uploadSource`）。「从网址导入」则打开添加资料弹窗——
- * 网址导入要一个标题输入框，不适合塞进这个空状态。
+ * 步骤卡里的示例（「内部技术选型纪要.pdf 第 4 页」等）是画板里的插画文案，
+ * 不是业务数据，逐字照搬。
  */
 export interface LibraryEmptyStateProps {
-  /** 选文件上传。 */
+  /** 选文件 / 拖文件上传。 */
   onFilesSelected: (files: File[]) => void
   /** 从网址导入。 */
   onOpenUrlImport: () => void
 }
 
-/** 扇形纸片。类型色带取自设计 token 的 `--file-*`。 */
+/** 扇形纸片：从左到右 TXT / DOCX / PDF / MD / HTML，中间的 PDF 最大且在最上层。 */
 const FAN_PAPERS = [
-  { label: 'TXT', color: 'bg-file-txt', rotate: '-rotate-[16deg]', offset: 'translate-x-[18px] translate-y-[8px]', size: 'h-10 w-[34px]' },
-  { label: 'DOCX', color: 'bg-file-docx', rotate: '-rotate-[8deg]', offset: 'translate-x-[8px] translate-y-[3px]', size: 'h-[47px] w-[40px]' },
-  { label: 'PDF', color: 'bg-file-pdf', rotate: '', offset: '', size: 'h-[61px] w-[52px]' },
-  { label: 'MD', color: 'bg-file-md', rotate: 'rotate-[8deg]', offset: '-translate-x-[8px] translate-y-[3px]', size: 'h-[47px] w-[40px]' },
-  { label: 'HTML', color: 'bg-file-html', rotate: 'rotate-[16deg]', offset: '-translate-x-[18px] translate-y-[8px]', size: 'h-10 w-[34px]' },
-]
+  {
+    label: 'TXT',
+    fill: 'fill-file-txt',
+    width: 34,
+    cls: '[transform:rotate(-16deg)_translate(18px,8px)]',
+  },
+  {
+    label: 'DOCX',
+    fill: 'fill-file-docx',
+    width: 40,
+    cls: '[transform:rotate(-8deg)_translate(8px,3px)]',
+  },
+  {
+    label: 'PDF',
+    fill: 'fill-file-pdf',
+    width: 52,
+    cls: 'relative z-[2] drop-shadow-[0_6px_10px_rgb(20_22_26/0.10)]',
+  },
+  {
+    label: 'MD',
+    fill: 'fill-file-md',
+    width: 40,
+    cls: '[transform:rotate(8deg)_translate(-8px,3px)]',
+  },
+  {
+    label: 'HTML',
+    fill: 'fill-file-html',
+    width: 34,
+    cls: '[transform:rotate(16deg)_translate(-18px,8px)]',
+  },
+] as const
+
+/** 步骤 1 卡片底部那一排缩小的文件图标（只有纸张与色带，没有字）。 */
+const MINI_PAPERS = [
+  'fill-file-pdf',
+  'fill-file-docx',
+  'fill-file-html',
+  'fill-file-md',
+  'fill-file-txt',
+] as const
 
 export function LibraryEmptyState({ onFilesSelected, onOpenUrlImport }: LibraryEmptyStateProps) {
+  const [dragOver, setDragOver] = useState(false)
+
+  const onDragOver = (e: DragEvent<HTMLElement>) => {
+    e.preventDefault()
+    setDragOver(true)
+  }
+  const onDragLeave = (e: DragEvent<HTMLElement>) => {
+    e.preventDefault()
+    setDragOver(false)
+  }
+  const onDrop = (e: DragEvent<HTMLElement>) => {
+    e.preventDefault()
+    setDragOver(false)
+    const files = [...(e.dataTransfer.files ?? [])]
+    if (files.length > 0) onFilesSelected(files)
+  }
+
+  const surface = dragOver ? 'border-evidence bg-evidence-tint' : 'border-strong bg-subtle'
+
   return (
     <m.section
       aria-labelledby="library-empty-title"
       variants={staggerContainer}
       initial="hidden"
       animate="visible"
-      className="flex h-full flex-col items-center justify-center rounded-[14px] border-[1.5px] border-dashed border-strong bg-subtle px-10 py-8 text-center"
+      onDragOver={onDragOver}
+      onDragEnter={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      className={`flex h-full flex-col items-center justify-center rounded-card border-[1.5px] border-dashed px-10 py-8 text-center ${surface}`}
     >
       <m.div
         aria-hidden="true"
         variants={enterVariants}
-        className="mb-5 flex h-[66px] items-end"
+        className="mb-[22px] flex h-[66px] items-end"
       >
         {FAN_PAPERS.map((paper) => (
-          <span
+          <FilePaper
             key={paper.label}
-            className={`relative block ${paper.rotate} ${paper.offset} ${paper.size} overflow-hidden rounded-[3px] border border-hairline bg-surface shadow-[0_6px_10px_rgb(20_22_26/0.1)]`}
-          >
-            <span
-              className={`absolute inset-x-0 bottom-0 block h-[31%] ${paper.color}`}
-            />
-          </span>
+            label={paper.label}
+            fillClass={paper.fill}
+            width={paper.width}
+            className={paper.cls}
+          />
         ))}
       </m.div>
 
@@ -75,19 +127,21 @@ export function LibraryEmptyState({ onFilesSelected, onOpenUrlImport }: LibraryE
       </m.h1>
       <m.p
         variants={enterVariants}
-        className="mt-2 max-w-[480px] text-[15px] leading-6 text-body-secondary"
+        className="mt-2 mb-0 max-w-[480px] text-[15px] leading-6 text-body-secondary"
       >
         把文件拖到这里，或者从网址导入。处理完之后，研究时就能检索并引用它们，报告里每处引用都能点回原文。
       </m.p>
 
-      <m.div variants={enterVariants} className="mt-5 flex items-center gap-2.5">
-        <label className="flex h-[38px] cursor-pointer items-center gap-[7px] rounded-pill bg-btn-primary pl-3.5 pr-[18px] text-[14px] font-medium text-btn-primary-text shadow-[inset_0_1px_0_rgb(255_255_255/0.16),0_2px_8px_rgb(20_22_26/0.16)]">
-          <Upload size={15} strokeWidth={2.1} />
+      <m.div variants={enterVariants} className="mt-[22px] flex items-center gap-2.5">
+        <label
+          className={`flex h-[38px] cursor-pointer items-center gap-[7px] rounded-pill bg-btn-primary pr-[18px] pl-3.5 text-[14px] font-medium text-btn-primary-text has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-evidence ${BTN_PRIMARY_SHADOW}`}
+        >
+          <UploadIcon size={15} strokeWidth={2.1} />
           选择文件
           <input
             type="file"
             multiple
-            className="hidden"
+            className="sr-only"
             aria-label="选择要上传的资料"
             onChange={(e) => {
               const files = [...(e.target.files ?? [])]
@@ -99,9 +153,9 @@ export function LibraryEmptyState({ onFilesSelected, onOpenUrlImport }: LibraryE
         <button
           type="button"
           onClick={onOpenUrlImport}
-          className="flex h-[38px] items-center gap-[7px] rounded-pill bg-surface py-0 pr-4 pl-[13px] text-[14px] font-medium text-title shadow-[0_0_0_0.5px_rgb(0_0_0/0.16),inset_0_1px_0_#fff,0_1px_2px_rgb(20_22_26/0.05)]"
+          className={`flex h-[38px] items-center gap-[7px] rounded-pill pr-4 pl-[13px] text-[14px] font-medium text-title ${BTN_SECONDARY} ${FOCUS_RING}`}
         >
-          <Link size={15} strokeWidth={2.1} />
+          <LinkIcon size={15} />
           从网址导入
         </button>
       </m.div>
@@ -109,31 +163,43 @@ export function LibraryEmptyState({ onFilesSelected, onOpenUrlImport }: LibraryE
       <m.ol
         aria-label="上传之后会发生什么"
         variants={staggerContainer}
-        className="mt-10 grid w-full max-w-[900px] grid-cols-3 gap-3.5 p-0 text-left"
+        className="mt-10 mb-0 grid w-full max-w-[900px] list-none grid-cols-3 gap-3.5 p-0 text-left"
       >
         <StepCard number="1" title="上传资料">
-          PDF、Word、网页、Markdown、纯文本，单个文件不超过 50MB；也能粘贴网址导入。
+          <StepText>PDF、Word、网页、Markdown、纯文本，单个文件不超过 50MB；也能粘贴网址导入。</StepText>
+          <div aria-hidden="true" className="mt-auto flex items-center gap-1.5 pt-3.5">
+            {MINI_PAPERS.map((fill) => (
+              <FilePaper key={fill} label="" fillClass={fill} width={18} fold={false} />
+            ))}
+            <UrlGlobe size={20} iconSize={11} />
+          </div>
         </StepCard>
         <StepCard number="2" title="自动整理">
-          Argus 会解析正文、拆成段落、建立检索索引，每一步的进度都看得到。
+          <StepText>Argus 会解析正文、拆成段落、建立检索索引，每一步的进度都看得到。</StepText>
+          <StepsDemo />
         </StepCard>
         <StepCard number="3" title="研究时引用" tone="evidence">
-          报告里的结论会标出来源，点一下就能看到原文在哪一页。
+          <StepText>报告里的结论会标出来源，点一下就能看到原文在哪一页。</StepText>
+          <CiteDemo />
         </StepCard>
       </m.ol>
 
       <m.p
         variants={enterVariants}
-        className="mt-5 flex items-center gap-1.5 text-[12px] text-body-tertiary"
+        className="mt-[22px] mb-0 flex items-center gap-1.5 text-[12px] text-body-tertiary"
       >
-        <FileUp size={12} strokeWidth={2.2} />
+        <InfoIcon size={12} strokeWidth={2.2} />
         扫描件 PDF 暂不支持；旧版 .doc 请先另存为 .docx
       </m.p>
     </m.section>
   )
 }
 
-/** 三张步骤卡里的一张。 */
+function StepText({ children }: { children: ReactNode }) {
+  return <p className="mt-1.5 mb-0 text-[13px] leading-5 text-body-secondary">{children}</p>
+}
+
+/** 三张步骤卡里的一张：序号方块 + 标题，下面由调用方放说明与插画。 */
 function StepCard({
   number,
   title,
@@ -143,26 +209,70 @@ function StepCard({
   number: string
   title: string
   tone?: 'evidence'
-  children: React.ReactNode
+  children: ReactNode
 }) {
+  const badge =
+    tone === 'evidence' ? 'bg-evidence-tint text-evidence-text' : 'bg-muted text-control'
   return (
     <m.li
       variants={enterVariants}
-      className="flex flex-col rounded-[14px] bg-surface p-4 pb-3.5 shadow-[0_0_0_0.5px_rgb(0_0_0/0.09),0_1px_3px_rgb(20_22_26/0.05)]"
+      className={`flex flex-col rounded-card bg-surface px-4 pt-4 pb-3.5 ${CARD_SHADOW}`}
     >
       <div className="flex items-center gap-2">
         <span
-          className={`flex h-[22px] w-[22px] items-center justify-center rounded-[7px] text-[12px] font-semibold ${
-            tone === 'evidence'
-              ? 'bg-evidence-tint text-evidence-text'
-              : 'bg-muted text-body'
-          }`}
+          className={`flex h-[22px] w-[22px] items-center justify-center rounded-[7px] text-[12px] font-semibold ${badge}`}
         >
           {number}
         </span>
         <span className="text-[14px] font-semibold">{title}</span>
       </div>
-      <p className="mt-1.5 text-[13px] leading-5 text-body-secondary">{children}</p>
+      {children}
     </m.li>
+  )
+}
+
+/** 步骤 2 的插画：解析 → 拆成段落 → 建立检索索引（最后一步是进行中的环）。 */
+function StepsDemo() {
+  return (
+    <div
+      aria-hidden="true"
+      className="mt-auto flex items-center gap-[5px] pt-3.5 text-[12px] text-control"
+    >
+      <DoneDot />
+      解析
+      <span className="h-[1.5px] w-2.5 bg-evidence-process" />
+      <DoneDot />
+      拆成段落
+      <span className="h-[1.5px] w-2.5 bg-evidence-process" />
+      <span className="h-[13px] w-[13px] rounded-full border-2 border-evidence shadow-[0_0_0_2px_var(--green-halo)]" />
+      <span className="font-semibold">建立检索索引</span>
+    </div>
+  )
+}
+
+function DoneDot() {
+  return (
+    <span className="flex h-[13px] w-[13px] items-center justify-center rounded-full bg-evidence-tint">
+      <CheckIcon size={7} strokeWidth={4} className="text-evidence" />
+    </span>
+  )
+}
+
+/** 步骤 3 的插画：一句带引用角标的结论 + 来源小卡。 */
+function CiteDemo() {
+  return (
+    <div aria-hidden="true" className="mt-auto pt-3">
+      <div className="text-[12.5px] leading-5 text-body">
+        …事务与权限沿用现有数据库
+        <span className="ml-[3px] inline-flex h-[15px] w-[15px] items-center justify-center rounded-[4px] bg-evidence align-[1px] text-[12px] font-semibold text-white">
+          2
+        </span>
+      </div>
+      <div className="mt-1.5 flex items-center gap-1.5 rounded-[8px] bg-subtle px-2 py-[5px] text-[12px]">
+        <FilePaper label="" fillClass="fill-file-pdf" width={13} fold={false} />
+        <span className="font-semibold">内部技术选型纪要.pdf</span>
+        <span className="text-body-secondary">第 4 页</span>
+      </div>
+    </div>
   )
 }

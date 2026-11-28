@@ -126,6 +126,9 @@ export const DAG_TITLE = '智能体执行有向无环图 (DAG)'
 
 export interface SlashCommand {
   cmd: string
+  /** 菜单行的模板名（设计稿：深度检索 / 对照矩阵 / 结论摘要）。 */
+  title: string
+  /** 菜单行的一句话说明。 */
   description: string
   /**
    * 展开后的提问前缀。选中后直接填进输入框，用户在其后接着打主题。
@@ -139,17 +142,20 @@ export interface SlashCommand {
 export const SLASH_COMMANDS: SlashCommand[] = [
   {
     cmd: '/research',
-    description: '深度检索，列出关键事实与来源',
+    title: '深度检索',
+    description: '多来源交叉核对，写成完整报告',
     template: '请围绕以下主题做深度检索，列出关键事实与各自的来源：',
   },
   {
     cmd: '/compare',
-    description: '以对照矩阵比较关键参数',
+    title: '对照矩阵',
+    description: '把几个选项按维度并排比较',
     template: '请以对照矩阵的形式比较以下主题的关键参数，逐项给出差异：',
   },
   {
     cmd: '/summarize',
-    description: '压缩为核心结论摘要',
+    title: '结论摘要',
+    description: '先给结论，再列关键证据',
     template: '请把以下主题压缩成核心结论摘要，不超过 5 条：',
   },
 ]

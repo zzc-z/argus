@@ -1,13 +1,50 @@
 # UI 改版进度记录
 
 > 2026-11-28。给接手的新会话读——**先读这份，再读 `IMPLEMENTATION-PLAN.md`**。
-> 最后更新：2026-11-28（阶段 0 + CR 两轮全部完成，待 merge 进 master）
+> 最后更新：2026-11-28 07:50（视觉还原改动**已收尾并提交**；下一步进阶段 2 的 `/code-review high`）
 
 ## 一句话状态
 
-**阶段 0（地基）+ CR 两轮已 merge 进 master**（`6d4889a`）。**阶段 1 进行中**：
-**三页全部完成并合进 master**：1A 研究页、1B 资料库（`bc92183`）、1C 设置（`cf883d6`）。
-三页不再有 `.module.css` 与 Material 图标。下一步：阶段 2 的 `/code-review high`。
+**阶段 0（地基）+ CR 两轮已 merge 进 master**（`6d4889a`）。**阶段 1 三页全部完成并合进
+master**：1A 研究页、1B 资料库（`bc92183`）、1C 设置（`cf883d6`）。三页不再有
+`.module.css` 与 Material 图标。
+
+**「按设计稿逐项还原」的视觉打磨已完成并提交**（见下方「视觉还原批次」）。
+下一步：进阶段 2 的 `/code-review high`（范围 `6d4889a..HEAD`），然后视觉 + 动效审查。
+
+## 视觉还原批次（已提交）
+
+上一 session（`5902f06c`）+ 本 session 收尾，把设计稿画板里的**精确值**逐项搬进代码
+（取的是 `docs/design/handoff/` 里的 `*.dc.html` 画板，不是凭感觉调）。
+
+- **规模**：45 个已跟踪文件改动 + 6 个新增未跟踪路径
+  （`explore/icons.tsx`、`explore/sources.ts`、`library/components/LibraryIcons/`、
+  `library/components/LibraryPager/`、`library/lib/styles.ts`、
+  `settings/components/SettingsIcons/`）
+- **方向**：
+  - 删掉 4 个 `.module.css`（`QueueMonitor` / `UploadDropZone` / `UrlRssTabs` 等），
+    改成 Tailwind + 设计 token
+  - `explore/steps.ts` 的耗时展示从「累计秒数」改成**实时时钟**（`分:秒`），
+    并新增 `explore/formatElapsed.ts`
+  - `components/shell/{Sidebar,Toolbar,AppShell}` + `lib/motion.ts` 按画板逐项还原
+  - `globals.css` 补 token（`--caret-edge` 等）
+  - 三页的画板内联 SVG 图标各自抽成模块（`explore/icons.tsx`、
+    `library/components/LibraryIcons/`、`settings/components/SettingsIcons/`）——
+    lucide 的同名图标形状与画板不一致，画板要求形状一致
+- **门禁已跑过**：`tsc --noEmit` / `pnpm lint` / `pnpm build` 全过；
+  全局 oxlint 剩 11 条**全是 HEAD 基线存量**（`explore/page.tsx` 10 条 +
+  `explore/constants.ts` 1 条），本次改动没引入新问题
+
+### 本 session 修掉的问题（视觉打磨带进来的）
+
+| 问题 | 判据 |
+| --- | --- |
+| **表格 key 重复**（React 报「Each child in a list should have a unique key」） | `ReportBody` 的 `<th>` 用了列表项的 key（表格分支下是空数组 → 全 `undefined`），`<td>` 用了只覆盖表头的 key（第二行起复用表头的） |
+| **来源卡溢出视口** | 后端给的是整段切片（实测 800+ 字符 / 340px 高），卡片底部超出视口 70px → 原文加 `max-h-[120px] overflow-hidden` |
+| **`recall` 表漏一档** | 后端公开来源的 `recall` 是「网页搜索」（`web_sources.py:350`），前端 `RECALL_TEXT` 没这档 → 卡片底部直接透出内部术语 |
+| **模板图标是字符串** | `ResearchTemplate.icon` 被临时改成 `'layers'` / `'table'` / `'list'` 字符串，tsc 报错 → 改回组件类型 `GlyphIcon`，新增三个画板图标（`LayersIcon` / `TableIcon` / `ListIcon`） |
+| **`doubtful` 从 `Set` 变 `Map` 后 3 个组件没跟上** | `ReportBody` / `ResearchReport` / `ResearchView` 的 prop 类型还是 `ReadonlySet<number>` |
+| **空状态缺底部脚注** | 画板 `ResearchEmpty.dc.html:94` 有「内容由 AI 生成，结论请以引用原文为准」，只在非空状态实现了 |
 
 ## 分支与提交
 

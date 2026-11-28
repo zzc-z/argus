@@ -1,12 +1,15 @@
 'use client'
 
 import { useRef, useState, type ChangeEvent, type DragEvent } from 'react'
-import { IconSpan } from '@/components/common/IconSpan'
-import styles from './index.module.css'
+import { FilePaper } from '../LibraryFileIcon'
+import { InfoIcon } from '../LibraryIcons'
+import { BTN_PRIMARY_SHADOW, FOCUS_RING } from '../../lib/styles'
 
 /**
- * 拖拽上传区。drag-over 状态由一个 useState 控制。
- * 拖放或点击 → 通过 `onFilesSelected` 回调把选中的 File 数组抛出。
+ * 拖拽上传区（设计稿 `LibAdd.dc.html` 的虚线框）：三张扇形文件图标、
+ * 「把文件拖到这里，或 [选择文件]」、支持格式说明、扫描件提示。
+ * drag-over 状态由一个 useState 控制（高亮：绿描边 + 浅绿底）。
+ * 拖放或点「选择文件」→ 通过 `onFilesSelected` 回调把选中的 File 数组抛出。
  */
 export interface UploadDropZoneProps {
   /** Called when the user drops files onto the zone or activates the picker. */
@@ -16,9 +19,6 @@ export interface UploadDropZoneProps {
 /** 后端 `_EXT_TO_TYPE` 认的扩展名。前端同款校验，让不支持的文件在
  *  上传前就被拦下，而不是等一个 415 白跑一趟。 */
 const ACCEPTED = ['.pdf', '.docx', '.html', '.htm', '.txt', '.md', '.markdown']
-
-/** 类型 chip 的文案。与后端 `_EXT_TO_TYPE` 逐一对齐。 */
-const CHIPS = ['PDF', 'DOCX', 'Markdown', 'TXT', 'HTML']
 
 function rejectedNames(files: File[]): string[] {
   const accepted = new Set(ACCEPTED)
@@ -49,17 +49,17 @@ export function UploadDropZone({ onFilesSelected }: UploadDropZoneProps) {
     if (ok.length > 0) onFilesSelected(ok)
   }
 
-  const onDragOver = (e: DragEvent<HTMLButtonElement>) => {
+  const onDragOver = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault()
     setDragOver(true)
   }
 
-  const onDragLeave = (e: DragEvent<HTMLButtonElement>) => {
+  const onDragLeave = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault()
     setDragOver(false)
   }
 
-  const onDrop = (e: DragEvent<HTMLButtonElement>) => {
+  const onDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault()
     setDragOver(false)
     forward([...(e.dataTransfer.files ?? [])])
@@ -75,24 +75,45 @@ export function UploadDropZone({ onFilesSelected }: UploadDropZoneProps) {
   }
 
   return (
-    <section className={styles.section}>
-      <div className={styles.head}>
-        <div className={styles.headLeft}>
-          <span className={styles.headDot} />
-          <span className={`${styles.headTitle} font-headline-sm`}>本地原始文件摄入</span>
-        </div>
-        <span className={`${styles.headMeta} font-code`}>MAX 50MB / FILE</span>
+    <div
+      onDragOver={onDragOver}
+      onDragEnter={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      className={`flex flex-col items-center rounded-card border-[1.5px] border-dashed px-5 pt-[18px] pb-4 text-center ${
+        dragOver ? 'border-evidence bg-evidence-tint' : 'border-strong bg-surface'
+      }`}
+    >
+      <div aria-hidden="true" className="mb-2 flex h-[34px] items-end">
+        <FilePaper
+          label="DOCX"
+          fillClass="fill-file-docx"
+          width={22}
+          className="[transform:rotate(-8deg)_translateY(2px)]"
+        />
+        <FilePaper
+          label="PDF"
+          fillClass="fill-file-pdf"
+          width={26}
+          className="relative z-[1] mx-[-2px]"
+        />
+        <FilePaper
+          label="MD"
+          fillClass="fill-file-md"
+          width={22}
+          className="[transform:rotate(8deg)_translateY(2px)]"
+        />
       </div>
 
-      <button
-        type="button"
-        className={`${styles.dropZone} ${dragOver ? styles.dropZoneActive : ''}`}
-        onDragOver={onDragOver}
-        onDragEnter={onDragOver}
-        onDragLeave={onDragLeave}
-        onDrop={onDrop}
-        onClick={onClick}
-      >
+      <div className="flex items-center gap-2.5 text-[15px] font-semibold">
+        把文件拖到这里，或
+        <button
+          type="button"
+          onClick={onClick}
+          className={`h-8 rounded-pill bg-btn-primary px-3.5 text-[13.5px] font-medium text-btn-primary-text ${BTN_PRIMARY_SHADOW} ${FOCUS_RING}`}
+        >
+          选择文件
+        </button>
         <input
           ref={inputRef}
           type="file"
@@ -101,53 +122,22 @@ export function UploadDropZone({ onFilesSelected }: UploadDropZoneProps) {
           onChange={onPickerChange}
           data-testid="upload-input"
         />
-        <div className={styles.dropIcon}>
-          <IconSpan name="cloud_upload" size={24} className="text-primary-container" />
-        </div>
-        <p className={`${styles.dropTitle} font-body-md font-medium`}>
-          拖拽文件至此处,或 <span className={styles.dropLink}>点击浏览本地文件</span>
+      </div>
+      <p className="mt-2 mb-0 text-[12.5px] leading-[18px] text-body-secondary">
+        PDF、Word（.docx）、网页（.html、.htm）、Markdown、纯文本，单个文件不超过 50MB
+      </p>
+      {/* 「扫描件暂不支持」对应后端 PdfParser——PDF 提不出文字时直接抛 ParseError，
+          后端没有 OCR。「.doc」后端 415。 */}
+      <p className="mt-1 mb-0 flex items-center gap-[5px] text-[12px] text-body-tertiary">
+        <InfoIcon size={12} strokeWidth={2.2} />
+        扫描件 PDF 暂不支持；旧版 .doc 请先另存为 .docx
+      </p>
+      {rejected.length > 0 ? (
+        <p className="mt-2 mb-0 text-[12.5px] text-caution" role="alert">
+          不支持的文件类型：{rejected.join('、')}。仅支持 PDF / DOCX / Markdown / TXT /
+          HTML。（.doc 是 Word 旧版二进制格式，请另存为 .docx 或导出 PDF）
         </p>
-        <p className={`${styles.dropSub} font-body-sm`}>
-          支持 PDF、Word（DOCX）、Markdown、纯文本（TXT）、HTML
-        </p>
-        <div className={styles.chips}>
-          {/* 与后端 `_EXT_TO_TYPE` 逐一对齐。设计稿上的 EPUB / MP3-MP4 /
-              MDX / XLSX 后端一律 415——留着这些 chip 等于承诺一个做不到的
-              功能。 */}
-          {CHIPS.map((label) => (
-            <span key={label} className={`${styles.chip} font-code`}>
-              {label}
-            </span>
-          ))}
-        </div>
-        {/* 「一次可传多个文件」不是「并发」：弹窗组件的 handleFiles 是
-            `for...of await` 顺序传的。后端 upload_source 一次只接一个
-            文件，并发只是把 N 个请求同时打出去，没有收益。
-            「扫描件暂不支持」对应后端 PdfParser——PDF 提不出文字时直接
-            抛 ParseError，后端没有 OCR。 */}
-        <div className={styles.legend}>
-          <span className={styles.legendItem}>
-            <IconSpan name="verified" size={14} className="text-primary-container" />
-            <span>单文件上限 50MB</span>
-          </span>
-          <span className={styles.legendDot}>·</span>
-          <span className={styles.legendItem}>
-            <IconSpan name="dynamic_feed" size={14} className="text-primary-container" />
-            <span>一次可传多个文件</span>
-          </span>
-          <span className={styles.legendDot}>·</span>
-          <span className={styles.legendItem}>
-            <IconSpan name="document_scanner" size={14} className="text-primary-container" />
-            <span>文本型 PDF，扫描件暂不支持</span>
-          </span>
-        </div>
-        {rejected.length > 0 ? (
-          <p className={styles.dropError} role="alert">
-            不支持的文件类型：{rejected.join('、')}。仅支持 PDF / DOCX / Markdown / TXT /
-            HTML。（.doc 是 Word 旧版二进制格式，请另存为 .docx 或导出 PDF）
-          </p>
-        ) : null}
-      </button>
-    </section>
+      ) : null}
+    </div>
   )
 }

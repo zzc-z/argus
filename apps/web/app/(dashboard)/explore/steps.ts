@@ -21,6 +21,7 @@
 
 import type { ProgressStep, StepStatus } from '@/components/argus/ProgressCard'
 import type { AgentNode } from './constants'
+import { formatClock } from './formatElapsed'
 
 /** 五步在设计稿里的固定展示顺序。 */
 export const STEP_ORDER = ['supervisor', 'researcher', 'analyst', 'writer', 'critic'] as const
@@ -58,9 +59,10 @@ function stepStatus(node: AgentNode): StepStatus {
  * 把后端的节点列表转成设计稿的五步骤。
  *
  * @param nodes 后端节点（5 个，顺序固定）
- * @param elapsed 当前累计耗时（毫秒）。有值时显示在「正在跑的那一步」上。
+ * @param now 当前时刻（毫秒时间戳）。有值时「正在跑的那一步」显示实时时钟
+ *   （画板：`1:08`）；null 时该步不显示耗时——不编数字。
  */
-export function toProgressSteps(nodes: AgentNode[], elapsed: number | null): ProgressStep[] {
+export function toProgressSteps(nodes: AgentNode[], now: number | null): ProgressStep[] {
   const byId = new Map(nodes.map((n) => [n.id, n]))
 
   return STEP_ORDER.map((stageId) => {
@@ -73,19 +75,45 @@ export function toProgressSteps(nodes: AgentNode[], elapsed: number | null): Pro
       who: meta.who,
       status,
       // 耗时只在「跑完」与「正在跑」时显示。pending 的那几步不编数字。
-      time: timeOf(node, status, elapsed),
+      time: timeOf(node, status, now),
     }
   })
 }
 
-/** 步骤右侧的耗时文案。 */
-function timeOf(node: AgentNode | undefined, status: StepStatus, elapsed: number | null): string {
-  if (status === 'done') return node?.latency && node.latency !== '排队中' ? node.latency : ''
-  if (status === 'active' || status === 'parallel') {
-    if (elapsed != null) return `${(elapsed / 1000).toFixed(1)}s`
-    return node?.latency ?? ''
+/** `latency` 里不是耗时的占位文案（初始态与运行中）。 */
+const PLACEHOLDER_LATENCY: ReadonlySet<string> = new Set(['排队中', '运行中'])
+
+/**
+ * 步骤右侧的耗时文案（`分:秒`）。
+ *
+ * 跑完的用后端的权威值（`latency` 已在收帧时格式化好）；正在跑的用
+ * 「本段开始前的累计耗时 + 本段已过时间」，这样 researcher 分多段跑时
+ * 数字是连续增长的，不会每段从 0 重跳。
+ */
+function timeOf(node: AgentNode | undefined, status: StepStatus, now: number | null): string {
+  if (!node) return ''
+  if (status === 'done') return PLACEHOLDER_LATENCY.has(node.latency) ? '' : node.latency
+  if (status === 'active' && now != null && node.segmentStartedAt != null) {
+    return formatClock(node.elapsedBaseMs + Math.max(0, now - node.segmentStartedAt))
   }
   return ''
+}
+
+/**
+ * 这一轮研究的开始时刻。
+ *
+ * 每个节点记着「本段开始前的累计耗时」与「本段开始的时刻」，两者相减是
+ * 该节点的起点；取所有节点里最早的一个，就是整轮的起点（拆解问题最先开始）。
+ * 还没有任何节点开始时返回 null。
+ */
+export function runStartedAt(nodes: AgentNode[]): number | null {
+  let start: number | null = null
+  for (const node of nodes) {
+    if (node.segmentStartedAt == null) continue
+    const candidate = node.segmentStartedAt - node.elapsedBaseMs
+    if (start === null || candidate < start) start = candidate
+  }
+  return start
 }
 
 /**
@@ -114,11 +142,22 @@ export function toMiniText(steps: ProgressStep[]): string {
 /**
  * 标题行的来源摘要。
  *
- * 「已查阅 N 个来源」——N 来自引用表的长度（每条引用一个来源，可能重复）。
- * 引用表还没来时**不显示数字**：编一个「0 个来源」会让用户以为资料库里
- * 什么都没有。
+ * 进行中「已查阅 N 个来源」、完成后「N 个来源」（画板）。N 来自引用表的
+ * 长度。引用表还没来时**不显示数字**：编一个「0 个来源」会让用户以为
+ * 资料库里什么都没有。
  */
-export function toSourceText(citationCount: number): string {
+export function toSourceText(citationCount: number, running: boolean): string {
   if (citationCount === 0) return ''
-  return `已查阅 ${citationCount} 个来源`
+  return running ? `已查阅 ${citationCount} 个来源` : `${citationCount} 个来源`
+}
+
+/**
+ * 进行中标题行的文字（画板：「正在核对证据」）。
+ *
+ * 跟着当前正在跑的那一步走。两步之间没有 active 的瞬间说「正在研究」，
+ * 不沿用上一步的名字。
+ */
+export function toRunningTitle(steps: ProgressStep[]): string {
+  const active = steps.find((s) => s.status === 'active')
+  return active ? `正在${active.label}` : '正在研究'
 }

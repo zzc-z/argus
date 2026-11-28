@@ -9,8 +9,8 @@ import type { RecentResearch } from '../types'
  * 新外壳的骨架：侧边栏 + 内容面板。
  *
  * 设计稿的层级（docs/design/handoff/docs/design-spec.md §研究页）：
- * 侧边栏贴窗口边缘不浮动，右侧是一块圆角面板，**面板四周离窗口 8px**
- * （--panel-inset）。面板内部从上到下是工具栏、页面内容。
+ * 侧边栏贴窗口边缘不浮动，右侧是一块圆角面板，面板上、右、下离窗口 8px
+ * （--panel-inset），左边贴着侧边栏（画板外层 padding: 8px 8px 8px 0）。面板内部从上到下是工具栏、页面内容。
  *
  * 这里只负责外壳，工具栏由各页面自己放（每页的标题和按钮不一样）。
  */
@@ -39,7 +39,9 @@ export function AppShell({ recentResearch = EMPTY_RECENT, children }: AppShellPr
 
         工具栏用 sticky 钉在面板顶部（见 Toolbar 组件），内容在它下面滚。
       */}
-      <div className="m-panel-inset flex min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden rounded-panel bg-panel shadow-panel">
+      {/* 画板：外层 padding 8px 8px 8px 0——面板上、右、下离窗口 8px，
+          左边直接贴着侧边栏（侧边栏自己有 10px 内边距）。 */}
+      <div className="my-panel-inset mr-panel-inset flex min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden rounded-panel bg-panel shadow-panel">
         {children}
       </div>
     </div>

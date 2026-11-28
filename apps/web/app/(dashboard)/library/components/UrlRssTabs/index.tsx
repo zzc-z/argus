@@ -1,8 +1,8 @@
 'use client'
 
 import { useRef, useState, type KeyboardEvent } from 'react'
-import { IconSpan } from '@/components/common/IconSpan'
-import styles from './index.module.css'
+import { LinkIcon } from '../LibraryIcons'
+import { BTN_SECONDARY, FOCUS_RING } from '../../lib/styles'
 
 export interface UrlRssTabsProps {
   /** 提交回调收到**已推导好的 title**，页面上不再让用户填第二次。 */
@@ -60,45 +60,38 @@ export function UrlRssTabs({ onSubmit, error, submitting }: UrlRssTabsProps) {
   }
 
   return (
-    <section className={styles.section} aria-label="从网址导入">
-      <div className={styles.head}>
-        <span className={`${styles.headTitle} font-label-sm uppercase tracking-wider`}>
-          网址导入 From URL
-        </span>
-      </div>
-      <div className={styles.urlRow}>
-        <div className={styles.urlInputWrap}>
-          <span className={styles.urlIcon}>
-            <IconSpan name="link" size={18} className="text-secondary" />
-          </span>
+    <section aria-label="从网址导入" className="flex flex-col gap-2">
+      <div className="flex items-center gap-2.5">
+        <span className="shrink-0 text-[12.5px] font-semibold text-body-secondary">或从网址导入</span>
+        <label className="flex h-[34px] min-w-0 flex-1 items-center gap-2 rounded-row bg-surface px-2.5 shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_16%,transparent),inset_0_1px_2px_rgb(0_0_0/0.04)] focus-within:outline-2 focus-within:outline-evidence">
+          <LinkIcon size={14} className="shrink-0 text-body-tertiary" />
           <input
             type="url"
             value={urlValue}
             onChange={(e) => onUrlChange(e.target.value)}
             onKeyDown={onKeyDown}
-            className={`${styles.urlInput} font-body-sm`}
-            placeholder="https://arxiv.org/abs/2403... 或任意新闻研报地址"
-            aria-label="资料网址"
+            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] text-title outline-none placeholder:text-body-tertiary"
+            placeholder="粘贴论文、新闻或研报页面的网址，会抓取并解析正文"
+            aria-label="网址"
             data-testid="url-input"
           />
-        </div>
+        </label>
         <button
           type="button"
           onClick={submit}
           disabled={!canSubmit}
-          className={`${styles.fetchBtn} font-body-sm`}
+          className={`h-[34px] shrink-0 rounded-row px-3.5 text-[13px] font-medium disabled:opacity-40 ${BTN_SECONDARY} ${FOCUS_RING}`}
           data-testid="url-submit"
         >
-          <IconSpan name="downloading" size={18} />
-          <span>{submitting ? '提交中…' : '抓取并解析'}</span>
+          {submitting ? '提交中…' : '导入'}
         </button>
       </div>
       {urlValue.trim() ? (
-        <div className={styles.urlRow}>
-          <label className={styles.titleLabel}>
-            <span className={`${styles.titleHint} font-body-sm`}>
-              资料名称（默认取自网址，可改）
-            </span>
+        <label className="flex items-center gap-2.5">
+          <span className="shrink-0 text-[12.5px] font-semibold text-body-secondary">
+            资料名称（默认取自网址，可改）
+          </span>
+          <span className="flex h-[34px] min-w-0 flex-1 items-center gap-2 rounded-row bg-surface px-2.5 shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_16%,transparent),inset_0_1px_2px_rgb(0_0_0/0.04)] focus-within:outline-2 focus-within:outline-evidence">
             <input
               type="text"
               value={titleValue}
@@ -106,15 +99,15 @@ export function UrlRssTabs({ onSubmit, error, submitting }: UrlRssTabsProps) {
                 titleTouchedRef.current = true
                 setTitleValue(e.target.value)
               }}
-              className={`${styles.urlInput} ${styles.titleInput} font-body-sm`}
+              className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] text-title outline-none placeholder:text-body-tertiary"
               aria-label="资料名称"
               data-testid="url-title"
             />
-          </label>
-        </div>
+          </span>
+        </label>
       ) : null}
       {error ? (
-        <p className={styles.error} role="alert">
+        <p className="m-0 text-[12.5px] text-caution" role="alert">
           {error}
         </p>
       ) : null}

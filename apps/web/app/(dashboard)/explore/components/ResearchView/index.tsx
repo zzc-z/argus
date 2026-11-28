@@ -7,7 +7,7 @@ import { Toolbar } from '@/components/shell'
 
 import type { AgentNode, Citation, SlashCommand, ToolCall } from '../../constants'
 import { PromptInput } from '../PromptInput'
-import type { ReportCitation } from '../ReportBody'
+import type { DoubtInfo, ReportCitation } from '../ReportBody'
 import { ResearchActions } from '../ResearchActions'
 import { ResearchDetail } from '../ResearchDetail'
 import { ResearchEmpty, type ResearchTemplate } from '../ResearchEmpty'
@@ -79,8 +79,8 @@ export interface ResearchViewProps {
   errorInfo: { code: string; message: string; retryable: boolean } | null
   /** 引用核对结论。 */
   faithfulness: FaithfulnessKind
-  /** 存疑角标编号。 */
-  doubtful: ReadonlySet<number>
+  /** 存疑角标编号 → 理由与条数。 */
+  doubtful: ReadonlyMap<number, DoubtInfo>
   /** 存疑原句。 */
   doubtfulSentences: readonly string[]
   /** 存疑高亮是否展开（「N 处存疑」按钮的 aria-pressed）。 */
@@ -189,7 +189,6 @@ export function ResearchView(props: ResearchViewProps) {
   const handlePromptSubmit = onPromptSubmit
   const setPromptValue = onPromptChange
   const handleSelectCitation = onSelectCitation
-  const doubtfulNumbers = doubtful
 
   return (
     // **本页自己滚**（AppShell 的面板是外层容器，够不到它的 ref）。
@@ -277,7 +276,7 @@ export function ResearchView(props: ResearchViewProps) {
                 errorInfo={errorInfo}
                 streamedText={streamedText}
                 citationMap={citationMap}
-                doubtful={doubtfulNumbers}
+                doubtful={doubtful}
                 doubtfulSentences={doubtfulSentences}
                 runState={runState}
                 summary={summary}

@@ -68,8 +68,6 @@ export interface CredentialsFormOptions {
   credentials: CredentialsV | null
   /** 保存成功后调用（页面据此重拉两个端点）。 */
   onSaved: () => void
-  /** 没有任何改动时调用（页面据此给一句提示）。 */
-  onNoChange: () => void
 }
 
 /** 一个输入框要的全部绑定。 */
@@ -82,7 +80,7 @@ export interface FieldBinding {
   onClear?: () => void
 }
 
-/** 保存成功的提示停多久（毫秒）后自动收起。 */
+/** 「保存成功」「没有需要保存的改动」的提示停多久（毫秒）后自动收起。 */
 const SAVED_VISIBLE_MS = 3000
 
 export interface CredentialsForm {
@@ -108,7 +106,6 @@ export interface CredentialsForm {
 export function useCredentialsForm({
   credentials,
   onSaved,
-  onNoChange,
 }: CredentialsFormOptions): CredentialsForm {
   const [values, setValues] = useState<Record<string, string>>({})
   // null = 没浮出保存条；其余四种对应设计稿的四种结果。
@@ -119,10 +116,10 @@ export function useCredentialsForm({
   const changed = changedKeys(values, credentials)
   const maskedKeys = new Set(credentials?.masked_key_fields)
 
-  // 「保存成功」的提示停几秒后自己收起。SaveBar 本身不带定时器。
+  // 「保存成功」「没有改动」的提示停几秒后自己收起。SaveBar 本身不带定时器。
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (result === 'saved') setResult(null)
+      if (result === 'saved' || result === 'nochange') setResult(null)
     }, SAVED_VISIBLE_MS)
     return () => clearTimeout(timer)
   }, [result])
@@ -167,9 +164,7 @@ export function useCredentialsForm({
     if (!credentials || saving) return
     const payload = buildPayload(values, changed, credentials)
     if (Object.keys(payload).length === 0) {
-      // SaveBar 的 nochange 态不画任何东西，所以改由页面弹一句提示。
-      setResult(null)
-      onNoChange()
+      setResult('nochange')
       return
     }
     setSaving(true)
@@ -191,7 +186,7 @@ export function useCredentialsForm({
   // 保存条：先看「结果态」，再看有没有改动。
   // 「保存成功」时 values 已清空，但结果态要留着给用户看。
   let barKind: SaveBarKind | null = null
-  if (result === 'saved' || result === 'failed') {
+  if (result === 'saved' || result === 'failed' || result === 'nochange') {
     barKind = result
   } else if (changed.length > 0) {
     barKind = 'dirty'

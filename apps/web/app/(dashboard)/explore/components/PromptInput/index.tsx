@@ -1,11 +1,17 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { ArrowUp, Plus, Square } from 'lucide-react'
+import { Plus } from 'lucide-react'
 
 import type { SlashCommand } from '../../constants'
+import { SendIcon } from '../../icons'
 
 import { SlashCommandPopover } from '../SlashCommandPopover'
+
+/** 研究进行中的占位文案（画板 MacV3）。 */
+const RUNNING_PLACEHOLDER = '继续追问，研究结束后会接着回答…'
+/** 研究结束后的占位文案（画板 ResearchDone）。 */
+const DONE_PLACEHOLDER = '就这份研究继续追问，比如“把扩展性那部分展开说”'
 
 export interface PromptInputProps {
   value: string
@@ -116,7 +122,7 @@ export function PromptInput({
       />
 
       {/* 玻璃面板 */}
-      <div className="rounded-composer bg-glass p-3.5 pb-3 pl-5 pr-3.5 shadow-glass">
+      <div className="rounded-composer bg-glass py-3.5 pr-3.5 pb-3 pl-5 shadow-glass backdrop-blur-[30px] backdrop-saturate-[1.7]">
         <label htmlFor="followup-ask" className="sr-only">
           继续追问
         </label>
@@ -128,11 +134,11 @@ export function PromptInput({
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={disabled ? '研究中…' : '继续追问，研究结束后会接着回答…'}
+          placeholder={disabled ? RUNNING_PLACEHOLDER : DONE_PLACEHOLDER}
           className="h-10 w-full border-0 bg-transparent p-0 text-[15px] leading-6 text-title outline-none placeholder:text-body-tertiary disabled:cursor-not-allowed"
         />
 
-        <div className="mt-1 flex items-center gap-3.5">
+        <div className="flex items-center gap-3.5">
           <button
             type="button"
             aria-label="添加资料"
@@ -141,7 +147,7 @@ export function PromptInput({
             <Plus aria-hidden="true" size={20} strokeWidth={1.7} />
           </button>
           <span className="flex items-center gap-1.5 text-[13px] text-body-secondary">
-            <kbd className="rounded-[5px] bg-black/[0.06] px-1.5 py-px text-[11px] leading-[18px] text-body">
+            <kbd className="rounded-[5px] bg-sidebar-kbd px-1.5 text-[11px] leading-[18px] text-body">
               /
             </kbd>
             模板
@@ -152,9 +158,9 @@ export function PromptInput({
               type="button"
               onClick={onStop}
               aria-label="停止研究"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-btn-primary text-btn-primary-text shadow-[inset_0_1px_0_rgb(255_255_255/0.18)] transition-opacity hover:opacity-85"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-btn-primary shadow-[inset_0_1px_0_rgb(255_255_255/0.18)] transition-opacity hover:opacity-85 dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]"
             >
-              <Square aria-hidden="true" size={11} strokeWidth={0} fill="currentColor" />
+              <span aria-hidden="true" className="h-[11px] w-[11px] rounded-[3px] bg-btn-primary-text" />
             </button>
           ) : (
             <button
@@ -162,9 +168,9 @@ export function PromptInput({
               onClick={submit}
               disabled={disabled || value.trim() === ''}
               aria-label="发送"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-btn-primary text-btn-primary-text shadow-[inset_0_1px_0_rgb(255_255_255/0.18)] transition-opacity disabled:opacity-30"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-btn-primary text-btn-primary-text transition-opacity disabled:opacity-30"
             >
-              <ArrowUp aria-hidden="true" size={16} strokeWidth={2.3} />
+              <SendIcon size={16} strokeWidth={2.3} />
             </button>
           )}
         </div>
