@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>组件：工具栏</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Noto+Sans+SC:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 100%; height: 54px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 14px 0 24px; background: #FAFBFC; font-family: 'Instrument Sans', 'PingFang SC', 'Noto Sans SC', sans-serif; color: #1D1D1F; -webkit-font-smoothing: antialiased">
+  <span style="font-size: 14px; font-weight: 600; white-space: nowrap">{{title}}</span>
+  <sc-if value="{{chevron}}" hint-placeholder-val="{{ true }}">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5E6470" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </sc-if>
+  <span style="flex: 1"></span>
+  <sc-if value="{{search}}" hint-placeholder-val="{{ false }}">
+    <label style="width: 220px; height: 30px; box-sizing: border-box; margin-right: 4px; padding: 0 10px; border-radius: 999px; background: rgba(0,0,0,.05); display: flex; align-items: center; gap: 7px; font-size: 13px; color: #6B717C">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <input type="search" placeholder="{{searchPlaceholder}}" aria-label="{{searchPlaceholder}}" style="flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; color: #1D1D1F">
+    </label>
+  </sc-if>
+  <sc-if value="{{hasAdd}}" hint-placeholder-val="{{ false }}">
+    <button type="button" style="height: 30px; margin-right: 6px; border: 0; border-radius: 999px; background: #1D1D1F; color: #FFFFFF; padding: 0 14px 0 11px; display: flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; font-weight: 500; box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 2px 6px rgba(20,22,26,.14); cursor: pointer">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>{{addLabel}}
+    </button>
+  </sc-if>
+  <div style="display: flex; align-items: center; height: 32px; padding: 0 3px; border-radius: 999px; background: rgba(255,255,255,.7); box-shadow: 0 0 0 .5px rgba(0,0,0,.16), inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(0,0,0,.05), 0 2px 8px rgba(20,22,26,.08)">
+    <sc-if value="{{share}}" hint-placeholder-val="{{ true }}">
+      <button type="button" aria-label="分享" style="width: 32px; height: 28px; border: 0; border-radius: 999px; background: transparent; color: #30343C; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
+    </sc-if>
+    <button type="button" aria-label="更多" style="width: 32px; height: 28px; border: 0; border-radius: 999px; background: transparent; color: #30343C; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"title":{"editor":"text","default":"pgvector 还是专用向量数据库"},"chevron":{"editor":"boolean","default":true},"share":{"editor":"boolean","default":true},"search":{"editor":"boolean","default":false},"searchPlaceholder":{"editor":"text","default":"搜索"},"addLabel":{"editor":"text","default":""},"$preview":{"width":1204,"height":54}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      title: this.props.title ?? 'pgvector 还是专用向量数据库',
+      chevron: this.props.chevron ?? true,
+      share: this.props.share ?? true,
+      search: this.props.search ?? false,
+      searchPlaceholder: this.props.searchPlaceholder ?? '搜索',
+      addLabel: this.props.addLabel ?? '',
+      hasAdd: !!(this.props.addLabel ?? '')
+    };
+  }
+}
+</script>
+</body>
+</html>

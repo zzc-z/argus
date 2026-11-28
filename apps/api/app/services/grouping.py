@@ -134,32 +134,32 @@ def content_hash(payload: bytes) -> str:
 def version_label(group_id: int | None, version_no: int) -> str:
     """版本标记的**唯一真源**。
 
-    不参与分组（``group_id`` 为 None）**或第 1 版**→ 空串；否则 ``第 N 版``。
+     不参与分组（``group_id`` 为 None）**或第 1 版**→ 空串；否则 ``第 N 版``。
 
-    ## 为什么要有这个函数
+     ## 为什么要有这个函数
 
-    拼法在三个地方要用：资料列表响应、引用表（SSE）、历史报告的引用回查。
-    三处各写一次 f-string 必然漂移——一处写「第2版」一处写「第 2 版」，
-    用户看到同一份资料在两个页面显示不同标记。
+     拼法在三个地方要用：资料列表响应、引用表（SSE）、历史报告的引用回查。
+     三处各写一次 f-string 必然漂移——一处写「第2版」一处写「第 2 版」，
+     用户看到同一份资料在两个页面显示不同标记。
 
-    前端**不拼**这个字符串（``SourceResponse.version_label`` 由后端算好）：
-    前端拼就要复制这份规则，而规则会变。
+     前端**不拼**这个字符串（``SourceResponse.version_label`` 由后端算好）：
+     前端拼就要复制这份规则，而规则会变。
 
-    ## 为什么第 1 版不标
+     ## 为什么第 1 版不标
 
-    每份上传的资料都会自建一个组（见 ``source_versions._ensure_group``），
-    所以「组里只有自己」是**最常见的状态**，不是例外。若第 1 版也标
-    「第 1 版」，表格每一行都挂着一个「第 1 版」徽章、每条引用角标都带
-    「（第 1 版）」、模型看到的证据块标题是「xxx.pdf（第 1 版）」——
-    一个不携带任何信息的标签刷满全站。
+     每份上传的资料都会自建一个组（见 ``source_versions._ensure_group``），
+     所以「组里只有自己」是**最常见的状态**，不是例外。若第 1 版也标
+     「第 1 版」，表格每一行都挂着一个「第 1 版」徽章、每条引用角标都带
+     「（第 1 版）」、模型看到的证据块标题是「xxx.pdf（第 1 版）」——
+     一个不携带任何信息的标签刷满全站。
 
-    第 1 版**不是「没有版本信息」**，而是「这一份是该组的第 1 版」。
-    它是旧版时前端另有「旧版」徽章标着（见 ``SourceTable`` 的
-    ``VersionCell``），是生效版时用户看到的就是「—」。两者都不需要
-   「第 1 版」这三个字。
+     第 1 版**不是「没有版本信息」**，而是「这一份是该组的第 1 版」。
+     它是旧版时前端另有「旧版」徽章标着（见 ``SourceTable`` 的
+     ``VersionCell``），是生效版时用户看到的就是「—」。两者都不需要
+    「第 1 版」这三个字。
 
-    所以只有 **第 2 版及以上**才带标记——那时「这是第几版」才真的
-    在回答一个用户关心的问题（这份资料被改过几次）。
+     所以只有 **第 2 版及以上**才带标记——那时「这是第几版」才真的
+     在回答一个用户关心的问题（这份资料被改过几次）。
     """
     if group_id is None or version_no <= 1:
         return ""
@@ -530,7 +530,20 @@ async def activate_if_newest(db: AsyncSession, source: Source) -> bool:
     ## 返回值
 
     True = 接管了生效位；False = 组内已有更新的版本生效，这份保持归档。
+
+    ## 用户手动上传的新版本不接管
+
+    ``Source.auto_activate`` 为 False 的版本（用户手动传的「某个资料的新
+    版本」）**即使索引成功也不接管生效位**——用户上传的可能是还没改完的
+    一版，静默把检索池切过去等于换掉他正在依赖的内容。等他自己点
+    「设为生效版」。
+
+    这条检查在**最前面**：连「它是不是最新的」都不必查了。
     """
+    if not source.auto_activate:
+        # 用户手动上传的新版本：等他确认。
+        return False
+
     if source.group_id is None:
         # 未归组的资料：它本身就是生效版。
         source.is_active = True
@@ -641,9 +654,7 @@ async def promote_after_delete(db: AsyncSession, source: Source) -> None:
     if successor_id is None:
         return
 
-    await db.execute(
-        update(Source).where(Source.id == successor_id).values(is_active=True)
-    )
+    await db.execute(update(Source).where(Source.id == successor_id).values(is_active=True))
     logger.info(
         "删除了组 %s 的生效版，改由 source %s 接管",
         source.group_id,

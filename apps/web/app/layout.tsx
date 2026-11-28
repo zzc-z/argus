@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
-import { Geist, Inter, JetBrains_Mono } from 'next/font/google'
+import { Geist, Instrument_Sans, Inter, JetBrains_Mono } from 'next/font/google'
+import { MotionProvider } from '@/components/shell/MotionProvider'
 import { NotificationsProvider } from '@/lib/notifications'
 import { UserProvider } from '@/lib/auth'
 import './globals.css'
@@ -8,6 +9,19 @@ const geist = Geist({
   subsets: ['latin'],
   variable: '--font-geist',
   display: 'swap',
+})
+
+// Instrument Sans 是改版设计稿的拉丁字母与数字字体
+//（docs/design/handoff/tokens/tokens.css 的 --font-sans）。
+// 中文回落到苹方 / 思源黑体，见 globals.css 的 --font-ui。
+//
+// 声明位置受 Next 16 约束：next/font/google 全项目只能有一个导入入口，
+// 与下面 Geist / Inter / JetBrains_Mono 同处这个文件。
+const instrumentSans = Instrument_Sans({
+  subsets: ['latin'],
+  variable: '--font-instrument',
+  display: 'swap',
+  weight: ['400', '500', '600'],
 })
 
 const jetbrainsMono = JetBrains_Mono({
@@ -48,14 +62,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="zh-CN"
-      className={`${geist.variable} ${jetbrainsMono.variable} ${inter.variable} h-full`}
+      className={`${geist.variable} ${jetbrainsMono.variable} ${inter.variable} ${instrumentSans.variable} h-full`}
     >
       {/* 字体已由上方 next/font 的 geist / jetbrainsMono 变量注入。
           不要再加 Google Fonts 的 <link>——那会重复请求一次，
           并绕过 next/font 的自托管与预加载优化。 */}
-      <body className="min-h-screen bg-[var(--token-background)] text-[var(--token-on-background)] antialiased">
+      <body className="min-h-screen bg-(--token-background) text-(--token-on-background) antialiased">
         <UserProvider>
-          <NotificationsProvider>{children}</NotificationsProvider>
+          <NotificationsProvider>
+            <MotionProvider>{children}</MotionProvider>
+          </NotificationsProvider>
         </UserProvider>
       </body>
     </html>

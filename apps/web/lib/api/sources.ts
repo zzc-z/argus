@@ -54,6 +54,15 @@ export interface SourceV {
    */
   is_active: boolean
   /**
+   * 摄取成功后是否自动接管生效位。
+   *
+   * false = 用户手动上传的新版本，**不会**自动接管——前端要提示用户
+   * 「要不要设为生效版」，而不是等它悄悄换掉检索内容。
+   *
+   * 普通上传（`uploadSource`）都是 true。
+   */
+  auto_activate: boolean
+  /**
    * 给人看的版本标记，如「第 2 版」。
    *
    * **空串 = 没有值得显示的版本信息**——不参与分组，或它是该组的第 1 版。
@@ -96,6 +105,92 @@ export function activateSource(sourceId: number, signal?: AbortSignal): Promise<
     method: 'PATCH',
     ...(signal ? { signal } : {}),
   })
+}
+
+/** 一个版本。资料库行展开时列出的版本清单。 */
+export interface SourceVersionV {
+  id: number
+  title: string
+  source_type: string
+  status: string
+  version_no: number
+  /** 展示标记（如「第 2 版」）。空串 = 不标。 */
+  version_label: string
+  /** 是否是组内生效版本。 */
+  is_active: boolean
+  /**
+   * 摄取成功后是否自动接管生效位。
+   *
+   * false = 用户手动上传的新版本，**不会**自动接管——前端要提示用户
+   * 「要不要设为生效版」。
+   */
+  auto_activate: boolean
+  chunk_count: number
+  created_at: string
+}
+
+/** 列出这份资料的全部版本。未归组的资料只返回它自己。 */
+export function fetchSourceVersions(
+  sourceId: number,
+  signal?: AbortSignal,
+): Promise<{ items: SourceVersionV[] }> {
+  return apiFetch<{ items: SourceVersionV[] }>(
+    `/api/v1/sources/${sourceId}/versions`,
+    signal ? { signal } : undefined,
+  )
+}
+
+/**
+ * 上传这份资料的新版本。
+ *
+ * 新版本归入**同一个组**、版本号 +1、**不自动生效**——用户要手动点
+ * 「设为生效版」。自动顶掉生效版的话，用户上传的可能是还没改完的一版，
+ * 那他正在检索的资料就换成了新内容。
+ */
+export function uploadSourceVersion(
+  sourceId: number,
+  file: File,
+  signal?: AbortSignal,
+): Promise<SourceV> {
+  const form = new FormData()
+  form.append('file', file)
+  // **不能用 apiFetch**：它无条件设 `Content-Type: application/json`，
+  // FormData 带上这个头就没有 multipart boundary，后端解析不出 file → 422。
+  // 跟 uploadSource 一样用裸 fetch（不设 Content-Type，让浏览器自己带
+  // 带 boundary 的那一个）。
+  return fetch(`${API_BASE}/api/v1/sources/${sourceId}/versions`, {
+    method: 'POST',
+    credentials: 'include',
+    body: form,
+    ...(signal ? { signal } : {}),
+  }).then(async (res) => {
+    if (!res.ok) {
+      throw new ApiError(res.status, await detailOf(res))
+    }
+    return (await res.json()) as SourceV
+  })
+}
+
+/** 引用了这份资料的某一篇研究。 */
+export interface SourceCitationV {
+  report_id: number
+  /** 报告标题——后端不另存标题，报告的标题就是原始提问。 */
+  question: string
+  /** 被引用的 PDF 页码，去重升序。空数组 = 引用来自非 PDF。 */
+  pages: number[]
+  /** 这份资料在这篇研究里被引了几次（按切片数）。 */
+  cite_count: number
+}
+
+/** 列出引用了这份资料的研究。 */
+export function fetchSourceCitations(
+  sourceId: number,
+  signal?: AbortSignal,
+): Promise<{ items: SourceCitationV[] }> {
+  return apiFetch<{ items: SourceCitationV[] }>(
+    `/api/v1/sources/${sourceId}/citations`,
+    signal ? { signal } : undefined,
+  )
 }
 
 /** 从错误响应体里取 `detail`。422 时它是**数组**（字段级校验），拼成人话。 */

@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>组件：进度卡（暗色）</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Noto+Sans+SC:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<section aria-label="研究进度" style="width: 760px; box-sizing: border-box; border-radius: 16px; background: rgba(40,41,46,.78); -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%); box-shadow: 0 0 0 .5px rgba(255,255,255,0.17), inset 0 1px 0 rgba(255,255,255,.06), inset 0 -1px 0 rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,0.21); padding: 6px; font-family: 'Instrument Sans', 'PingFang SC', 'Noto Sans SC', sans-serif; font-variant-numeric: tabular-nums; color: #F2F2F4; -webkit-font-smoothing: antialiased">
+
+  <!-- 标题行：整行可点，展开/收起 -->
+  <button type="button" aria-expanded="{{expanded}}" onClick="{{toggle}}" class="cv-head" style="width: 100%; height: 40px; box-sizing: border-box; border: 0; border-radius: 11px; background: transparent; padding: 0 8px 0 10px; display: flex; align-items: center; gap: 10px; cursor: pointer; text-align: left; font: inherit; color: inherit">
+
+    <sc-if value="{{running}}" hint-placeholder-val="{{ true }}">
+      <span style="width: 8px; height: 8px; flex: none; border-radius: 50%; background: #08875A; box-shadow: 0 0 0 3px #1F4533"></span>
+      <span style="font-size: 14px; font-weight: 600; white-space: nowrap">正在核对证据</span>
+    </sc-if>
+    <sc-if value="{{done}}" hint-placeholder-val="{{ false }}">
+      <span role="img" aria-label="已完成" style="width: 18px; height: 18px; flex: none; border-radius: 50%; background: #08875A; box-shadow: inset 0 1px 0 rgba(255,255,255,.06); display: flex; align-items: center; justify-content: center"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span>
+      <span style="font-size: 14px; font-weight: 600; white-space: nowrap">研究完成</span>
+    </sc-if>
+
+    <!-- 来源：像网站图标一样的小方块 -->
+    <span style="display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px 0 5px; border-radius: 999px; background: rgba(44,45,50,.82); box-shadow: 0 0 0 .5px rgba(255,255,255,0.13), inset 0 1px 0 rgba(255,255,255,.06); font-size: 12.5px; color: #C8CACF; white-space: nowrap">
+      <span aria-hidden="true" style="display: flex">
+        <span style="width: 17px; height: 17px; border-radius: 5px; background: #3B3F46; outline: 1px solid rgba(255,255,255,.14); outline-offset: -1px; box-shadow: 0 0 0 1.5px #2E2F34, inset 0 1px 0 rgba(255,255,255,.06); color: #FFFFFF; font-size: 9px; font-weight: 600; display: flex; align-items: center; justify-content: center">G</span>
+        <svg width="15" height="18" viewBox="0 0 22 26" aria-hidden="true" style="flex: none; margin-left: -3px; position: relative"><path d="M3 .5h11.2L21.5 7.8V23A2.5 2.5 0 0 1 19 25.5H3A2.5 2.5 0 0 1 .5 23V3A2.5 2.5 0 0 1 3 .5z" fill="#FFFFFF" stroke="#CDD2D9"/><path d="M14 .8v5a2 2 0 0 0 2 2h5.2" fill="#F1F2F5" stroke="#CDD2D9"/><rect x="2.5" y="13.5" width="17" height="8" rx="2" fill="#D9443B"/><text x="11" y="19.7" text-anchor="middle" font-family="Instrument Sans, sans-serif" font-size="6.2" font-weight="700" fill="#FFFFFF">PDF</text></svg>
+        <span style="width: 17px; height: 17px; margin-left: -4px; border-radius: 5px; background: #D9466F; box-shadow: 0 0 0 1.5px #2E2F34, inset 0 1px 0 rgba(255,255,255,.06); color: #FFFFFF; font-size: 9px; font-weight: 600; display: flex; align-items: center; justify-content: center">Q</span>
+        <span style="width: 17px; height: 17px; margin-left: -4px; border-radius: 5px; background: #3A3B41; box-shadow: 0 0 0 1.5px #2E2F34; display: flex; align-items: center; justify-content: center"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#A2A6AD" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>
+      </span>
+      {{sourceText}}
+    </span>
+
+    <span style="display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 8px; border-radius: 999px; background: rgba(44,45,50,.82); box-shadow: 0 0 0 .5px rgba(255,255,255,0.13), inset 0 1px 0 rgba(255,255,255,.06); font-size: 12.5px; color: #C8CACF; white-space: nowrap"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#08875A" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>{{timeText}}</span>
+
+    <!-- 收起时：五段迷你进度 -->
+    <sc-if value="{{showMini}}" hint-placeholder-val="{{ false }}">
+      <span role="img" aria-label="第 3 步，共 5 步，第 4 步已同时开始" style="display: flex; align-items: center; gap: 3px; margin-left: 4px">
+        <span style="width: 16px; height: 4px; border-radius: 2px; background: #08875A"></span>
+        <span style="width: 16px; height: 4px; border-radius: 2px; background: #08875A"></span>
+        <span style="width: 16px; height: 4px; border-radius: 2px; background: #2E6E50"></span>
+        <span style="width: 16px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #2E6E50 50%, #45474D 50%)"></span>
+        <span style="width: 16px; height: 4px; border-radius: 2px; background: #45474D"></span>
+      </span>
+      <span style="font-size: 12.5px; color: #A2A6AD; white-space: nowrap">核对证据，已开始撰写</span>
+    </sc-if>
+
+    <span style="flex: 1"></span>
+    <span style="display: flex; align-items: center; gap: 4px; font-size: 12.5px; color: #A2A6AD; white-space: nowrap">{{toggleText}}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="cv-chev" style="{{chevStyle}}"><path d="m6 15 6-6 6 6"/></svg></span>
+  </button>
+
+  <!-- 展开区 -->
+  <div class="cv-fold" style="{{foldStyle}}">
+    <div style="min-height: 0; overflow: hidden">
+      <div style="display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 6px; padding-top: 2px">
+
+        <ol style="list-style: none; margin: 0; padding: 2px 0; display: flex; flex-direction: column; gap: 1px">
+          <sc-for list="{{steps}}" as="s" hint-placeholder-count="5">
+            <li class="it" title="{{s.who}}" style="{{s.rowStyle}}">
+              <sc-if value="{{s.isDone}}" hint-placeholder-val="{{ false }}">
+                <span role="img" aria-label="已完成" style="width: 16px; height: 16px; flex: none; border-radius: 50%; background: #1C3A2C; box-shadow: inset 0 0 0 .5px rgba(8,135,90,.28); display: flex; align-items: center; justify-content: center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#08875A" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span>
+              </sc-if>
+              <sc-if value="{{s.isActive}}" hint-placeholder-val="{{ false }}">
+                <span role="img" aria-label="进行中" style="width: 16px; height: 16px; flex: none; box-sizing: border-box; border-radius: 50%; border: 2px solid #08875A; background: #2C2D32; box-shadow: 0 0 0 3px #1F4533"></span>
+              </sc-if>
+              <sc-if value="{{s.isParallel}}" hint-placeholder-val="{{ false }}">
+                <span role="img" aria-label="同时进行中" style="width: 16px; height: 16px; flex: none; box-sizing: border-box; border-radius: 50%; border: 1.5px dashed #08875A; background: #1C3A2C"></span>
+              </sc-if>
+              <sc-if value="{{s.isPending}}" hint-placeholder-val="{{ false }}">
+                <span role="img" aria-label="未开始" style="width: 16px; height: 16px; flex: none; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #55585F"></span>
+              </sc-if>
+              <span style="flex: 1">{{s.label}}</span>
+              <span style="{{s.timeStyle}}">{{s.time}}</span>
+            </li>
+          </sc-for>
+        </ol>
+
+        <!-- 进行中：正在对照什么 -->
+        <sc-if value="{{running}}" hint-placeholder-val="{{ true }}">
+          <div class="it" style="animation-delay: 120ms; border-radius: 10px; background: #2C2D32; box-shadow: 0 0 0 .5px rgba(255,255,255,0.13), 0 1px 3px rgba(0,0,0,0.18); padding: 12px 14px 10px">
+            <div style="display: flex; align-items: center; gap: 8px">
+              <span style="width: 20px; height: 20px; border-radius: 6px; background: #1C3A2C; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#08875A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h13M17 20l4-4-4-4M21 16H8"/></svg></span>
+              <span style="font-size: 12px; color: #A2A6AD">正在对照 3 份资料</span>
+            </div>
+            <div style="margin-top: 6px; font-size: 15px; line-height: 22px; font-weight: 600">HNSW 索引在 pgvector 中的内存占用</div>
+            <ul style="list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px">
+              <li style="display: flex; align-items: center; gap: 9px; height: 33px; border-top: .5px solid rgba(255,255,255,0.12)">
+                <span aria-hidden="true" style="width: 20px; height: 20px; flex: none; border-radius: 6px; background: #3B3F46; outline: 1px solid rgba(255,255,255,.14); outline-offset: -1px; box-shadow: inset 0 1px 0 rgba(255,255,255,.06); color: #FFFFFF; font-size: 10px; font-weight: 600; display: flex; align-items: center; justify-content: center">G</span>
+                <span style="font-weight: 500">pgvector README</span><span style="color: #A2A6AD">github.com</span><span style="flex: 1"></span>
+                <span style="display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 6px; border-radius: 999px; background: #1C3A2C; color: #5BD196; font-size: 12px; font-weight: 500"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>以它为准</span>
+              </li>
+              <li style="display: flex; align-items: center; gap: 9px; height: 33px; border-top: .5px solid rgba(255,255,255,0.12)">
+                <svg width="18" height="21" viewBox="0 0 22 26" aria-hidden="true" style="flex: none; margin: 0 1px"><path d="M3 .5h11.2L21.5 7.8V23A2.5 2.5 0 0 1 19 25.5H3A2.5 2.5 0 0 1 .5 23V3A2.5 2.5 0 0 1 3 .5z" fill="#FFFFFF" stroke="#CDD2D9"/><path d="M14 .8v5a2 2 0 0 0 2 2h5.2" fill="#F1F2F5" stroke="#CDD2D9"/><rect x="2.5" y="13.5" width="17" height="8" rx="2" fill="#D9443B"/><text x="11" y="19.7" text-anchor="middle" font-family="Instrument Sans, sans-serif" font-size="6.2" font-weight="700" fill="#FFFFFF">PDF</text></svg>
+                <span style="font-weight: 500">内部技术选型纪要.pdf</span><span style="color: #A2A6AD">第 4 页</span><span style="flex: 1"></span>
+                <span style="display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 6px; border-radius: 999px; background: #33343A; color: #BFC2C8; font-size: 12px; font-weight: 500"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>在找实测数据规模</span>
+              </li>
+              <li style="display: flex; align-items: center; gap: 9px; height: 33px; border-top: .5px solid rgba(255,255,255,0.12)">
+                <span aria-hidden="true" style="width: 20px; height: 20px; flex: none; border-radius: 6px; background: #3A3B41; display: flex; align-items: center; justify-content: center"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#A8ACB3" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>
+                <span style="font-weight: 500">网上搜到的 1 篇</span><span style="color: #A2A6AD">“pgvector HNSW memory”</span><span style="flex: 1"></span>
+                <span style="display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 6px; border-radius: 999px; background: #3B2A15; color: #F2A54A; font-size: 12px; font-weight: 500"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>说法不一致</span>
+              </li>
+            </ul>
+            <p style="margin: 4px 0 0; padding-top: 8px; border-top: .5px solid rgba(255,255,255,0.12); font-size: 12.5px; line-height: 20px; color: #A2A6AD"><span style="color: #5BD196; font-weight: 600; margin-right: 6px">正在想</span>先以官方 README 为准，再看内部纪要里的实测记录是否给出了数据规模……</p>
+          </div>
+        </sc-if>
+
+        <!-- 已完成：结果 -->
+        <sc-if value="{{done}}" hint-placeholder-val="{{ false }}">
+          <div class="it" style="animation-delay: 120ms; border-radius: 10px; background: #2C2D32; box-shadow: 0 0 0 .5px rgba(255,255,255,0.13), 0 1px 3px rgba(0,0,0,0.18); padding: 12px 14px 12px">
+            <div style="display: flex; align-items: center; gap: 8px">
+              <span style="width: 20px; height: 20px; border-radius: 6px; background: #1C3A2C; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#08875A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span>
+              <span style="font-size: 12px; color: #A2A6AD">研究结果</span>
+            </div>
+            <div style="margin-top: 6px; font-size: 15px; line-height: 22px; font-weight: 600">报告已写完，每处引用都核对过</div>
+            <ul style="list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px">
+              <li style="display: flex; align-items: center; gap: 10px; height: 36px; border-top: .5px solid rgba(255,255,255,0.12)">
+                <span style="width: 64px; flex: none; color: #A2A6AD">来源</span>
+                <span aria-hidden="true" style="display: flex">
+                  <span style="width: 18px; height: 18px; border-radius: 5px; background: #3B3F46; outline: 1px solid rgba(255,255,255,.14); outline-offset: -1px; box-shadow: 0 0 0 1.5px #2E2F34; color: #FFFFFF; font-size: 9px; font-weight: 600; display: flex; align-items: center; justify-content: center">G</span>
+                  <svg width="15" height="18" viewBox="0 0 22 26" aria-hidden="true" style="flex: none; margin-left: -3px; position: relative"><path d="M3 .5h11.2L21.5 7.8V23A2.5 2.5 0 0 1 19 25.5H3A2.5 2.5 0 0 1 .5 23V3A2.5 2.5 0 0 1 3 .5z" fill="#FFFFFF" stroke="#CDD2D9"/><path d="M14 .8v5a2 2 0 0 0 2 2h5.2" fill="#F1F2F5" stroke="#CDD2D9"/><rect x="2.5" y="13.5" width="17" height="8" rx="2" fill="#D9443B"/><text x="11" y="19.7" text-anchor="middle" font-family="Instrument Sans, sans-serif" font-size="6.2" font-weight="700" fill="#FFFFFF">PDF</text></svg>
+                  <span style="width: 18px; height: 18px; margin-left: -4px; border-radius: 5px; background: #D9466F; box-shadow: 0 0 0 1.5px #2E2F34; color: #FFFFFF; font-size: 9px; font-weight: 600; display: flex; align-items: center; justify-content: center">Q</span>
+                  <span style="width: 18px; height: 18px; margin-left: -4px; border-radius: 5px; background: #3A3B41; box-shadow: 0 0 0 1.5px #2E2F34; display: flex; align-items: center; justify-content: center"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#A2A6AD" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>
+                </span>
+                <span>查阅了 23 个来源</span>
+                <span style="flex: 1"></span>
+                <a href="#sources" style="font-size: 12.5px; color: #F2F2F4; text-decoration: none">来源清单 ↓</a>
+              </li>
+              <li style="display: flex; align-items: center; gap: 8px; height: 36px; border-top: .5px solid rgba(255,255,255,0.12)">
+                <span style="width: 64px; flex: none; color: #A2A6AD">引用核对</span>
+                <span style="display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px 1px 6px; border-radius: 999px; background: #1C3A2C; color: #5BD196; font-size: 12px; font-weight: 500"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>21 处有原文支持</span>
+                <span style="display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px 1px 6px; border-radius: 999px; background: #3B2A15; color: #F2A54A; font-size: 12px; font-weight: 500"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>2 处存疑</span>
+                <span style="flex: 1"></span>
+                <a href="#doubt" style="font-size: 12.5px; color: #F2F2F4; text-decoration: none">定位存疑句子</a>
+              </li>
+            </ul>
+          </div>
+        </sc-if>
+
+      </div>
+    </div>
+  </div>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"phase":{"editor":"enum","options":["running","done"],"default":"running"},"expanded":{"editor":"boolean","default":true},"$preview":{"width":760,"height":340}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { expanded: props.expanded ?? true };
+  }
+  componentDidUpdate(prev) {
+    if (prev.expanded !== this.props.expanded) this.setState({ expanded: this.props.expanded ?? true });
+  }
+  renderVals() {
+    var self = this;
+    var running = (this.props.phase ?? 'running') !== 'done';
+    var expanded = this.state.expanded;
+    var raw = running ? [
+      { label: '拆解问题', who: '负责：Supervisor', time: '0:18', st: 'done' },
+      { label: '检索资料', who: '负责：Researcher', time: '1:05', st: 'done' },
+      { label: '核对证据', who: '负责：Analyst', time: '1:08', st: 'active' },
+      { label: '撰写报告', who: '负责：Writer。核对完的部分先写，所以和核对证据同时进行', time: '边核对边写', st: 'parallel' },
+      { label: '校验引用', who: '负责：Critic', time: '', st: 'pending' }
+    ] : [
+      { label: '拆解问题', who: '负责：Supervisor', time: '0:18', st: 'done' },
+      { label: '检索资料', who: '负责：Researcher', time: '1:05', st: 'done' },
+      { label: '核对证据', who: '负责：Analyst', time: '[用时]', st: 'done' },
+      { label: '撰写报告', who: '负责：Writer', time: '[用时]', st: 'done' },
+      { label: '校验引用', who: '负责：Critic', time: '[用时]', st: 'done' }
+    ];
+    var steps = raw.map(function (s, i) {
+      var active = s.st === 'active';
+      return {
+        label: s.label, who: s.who, time: s.time,
+        isDone: s.st === 'done', isActive: active, isPending: s.st === 'pending', isParallel: s.st === 'parallel',
+        rowStyle: 'animation-delay: ' + (i * 50) + 'ms; display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 10px; border-radius: 10px; font-size: 13px; ' +
+          (active ? 'background: rgba(44,45,50,.88); box-shadow: 0 0 0 .5px rgba(255,255,255,0.13), inset 0 1px 0 rgba(255,255,255,.06); font-weight: 600;' : (s.st === 'done' || s.st === 'parallel') ? 'font-weight: 500;' : 'color: #8E939B;'),
+        timeStyle: s.st === 'parallel' ? 'font-size: 11.5px; color: #5BD196; font-weight: 500; white-space: nowrap;' : 'font-size: 12px; ' + (active ? 'color: #08875A; font-weight: 600;' : 'color: #A2A6AD; font-weight: 400;')
+      };
+    });
+    return {
+      running: running, done: !running, expanded: expanded,
+      toggle: function () { self.setState({ expanded: !self.state.expanded }); },
+      sourceText: running ? '已查阅 12 个来源' : '23 个来源',
+      timeText: running ? '2:31' : '用时 4 分 12 秒',
+      showMini: running && !expanded,
+      toggleText: running ? (expanded ? '收起过程' : '展开过程') : (expanded ? '收起' : '回看过程'),
+      chevStyle: 'transform: rotate(' + (expanded ? '0' : '180') + 'deg);',
+      foldStyle: 'display: grid; grid-template-rows: ' + (expanded ? '1fr; opacity: 1;' : '0fr; opacity: 0;'),
+      steps: steps
+    };
+  }
+}
+</script>
+</body>
+</html>

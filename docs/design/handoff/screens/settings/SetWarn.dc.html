@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Argus 设置：未配置与索引告警</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Noto+Sans+SC:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#1D1D1F}
+button{font:inherit;color:inherit}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes barIn{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
+.it{animation:rise .42s cubic-bezier(.2,.7,.2,1) both}
+.bar-in{animation:barIn .24s cubic-bezier(.2,.7,.2,1) both}
+@media (prefers-reduced-motion: reduce){.it,.bar-in{animation:none}}
+</style>
+</helmet>
+<div style="height: 100vh; width: 100%">
+  <dc-import name="SettingsPage" state="warn" hint-size="100%,100%"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1400}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

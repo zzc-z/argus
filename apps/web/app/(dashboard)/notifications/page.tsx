@@ -59,7 +59,7 @@ export default function NotificationsPage() {
             <span className="material-symbols-outlined text-[14px]">chevron_right</span>
             <span className="text-primary font-code">/notifications</span>
             <span
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-code text-[10px] ml-2"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-surface-container-high text-on-surface-variant font-code text-[10px] ml-2"
               id="realtime-stream-pill"
             >
               <span className="w-1.5 h-1.5 rounded-full bg-primary" />
@@ -81,7 +81,7 @@ export default function NotificationsPage() {
         <div className="flex items-center gap-1 self-start md:self-auto">
           <button
             type="button"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-lowest hover:bg-surface-container text-on-surface transition-colors shadow-sm text-body-sm font-body-sm"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-lowest hover:bg-surface-container text-on-surface transition-colors shadow-xs text-body-sm font-body-sm"
             id="markAllBtn"
             onClick={markAllRead}
           >

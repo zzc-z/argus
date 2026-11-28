@@ -16,7 +16,7 @@
 
 import type { SourceV } from '@/lib/api/sources'
 
-import { KIND_LABELS } from '../../sources/lib/sourceKind'
+import { KIND_LABELS } from '../../library/lib/sourceKind'
 
 export interface QueueRowItem {
   id: number
@@ -49,7 +49,7 @@ export interface QueueRowItem {
  * 条目（它列的是 Audio / Voice 与 Excel / Sheet，后端不支持），这里用
  * 中性的「文稿」——不改成更「规范」的措辞，用户看的是这份稿子。
  */
-// 标签与图标与资料库页共用一份（sources/lib/sourceKind.ts）——
+// 标签与图标与资料库页共用一份（library/lib/sourceKind.ts）——
 // 之前两边各一份 Record，改 docx 的措辞时不会报错，实测同一份资料在
 // 资料库显示「DOCX」、在这里显示「Word」。
 const KIND = Object.fromEntries(

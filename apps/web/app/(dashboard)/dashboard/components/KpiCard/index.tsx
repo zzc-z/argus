@@ -46,7 +46,7 @@ export function KpiCard({ kpi }: KpiCardProps) {
 
       <div className={styles.valueRow}>
         <span
-          className={`${styles.value} font-headline-xl text-headline-xl text-on-surface font-semibold tracking-tight`}
+          className={`${styles.value} text-headline-xl text-on-surface font-semibold tracking-tight`}
         >
           {kpi.value}
         </span>

@@ -175,6 +175,33 @@ export interface DoneEventV {
   report_id: number | null
 }
 
+/**
+ * `type: "thinking"` —— 模型的思考摘要增量。
+ *
+ * 形状对应后端 `app/services/stream.py` 的 `ThinkingEvent` dataclass。
+ *
+ * ⚠️ **是摘要，不是原始思维链**——上游请求里要了 `display="summarized"`。
+ * 拿到的是模型自己写的概述，可以展示给用户。
+ *
+ * 按 `turn` 分组累积：`thinking[turn] += text`。一次研究有多轮模型请求，
+ * 每轮各有一段思考——要能显示「第 2 轮在想什么」，而不是把几轮拼成一段。
+ *
+ * `reset` 只在流被掐断后整轮重发时出现：该轮已收到的思考作废，
+ * 前端清掉 `thinking[turn]` 再重收（与 `DeltaEvent.reset` 同理）。
+ *
+ * 单独一个事件类型而不是复用 delta：思考不是正文，不进 `report_body`，
+ * 也不参与 `reset_keep_chars` 的已落盘长度计算——混进 delta 通道，
+ * 前端的正文与落盘报告就对不上了。
+ */
+export interface ThinkingEventV {
+  /** 第几轮模型请求（从 0 起）。 */
+  turn: number
+  /** 本次增量。 */
+  text: string
+  /** 该轮已收到的思考作废，从这里重新开始。 */
+  reset?: boolean
+}
+
 /** 一条未被原文支撑的引用。 */
 export interface UnsupportedV {
   /** 角标编号，对应正文里的 `[n]`。 */

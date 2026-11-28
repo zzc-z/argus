@@ -1,0 +1,132 @@
+/* Argus design tokens
+ * Light is the default; dark applies with [data-theme="dark"] or the system setting.
+ * Values are taken from the design files. Every colour in dark/*.dc.html was mapped from its light counterpart with this table.
+ */
+
+:root {
+  /* Surfaces */
+  --bg-window: #ECEDF0;          /* window / sidebar background */
+  --bg-panel: #FAFBFC;           /* content panel (inset 8px from window) */
+  --bg-surface: #FFFFFF;         /* cards, inputs, list rows */
+  --bg-subtle: #F4F5F7;          /* table headers, quiet fills */
+  --bg-muted: #EEF0F3;           /* hover, chips, segmented control */
+  --bg-selected: #EDEEF1;        /* selected list row */
+  --glass: rgba(255,255,255,.8); /* progress card, hover card, composer, save bar */
+  --glass-blur: blur(30px) saturate(170%);
+  --sidebar-active: rgba(255,255,255,.62);
+
+  /* Text */
+  --text-title: #1D1D1F;
+  --text-body: #2A2D34;
+  --text-secondary: #5E6470;
+  --text-tertiary: #80868F;
+  --text-disabled: #A6ACB5;
+
+  /* Lines */
+  --ring: rgba(0,0,0,.09);       /* 0 0 0 .5px hairline around panels/cards */
+  --divider: rgba(0,0,0,.08);
+  --border-strong: #BFC5CF;      /* empty checkbox / pending step ring */
+
+  /* Evidence green: the only accent. Means available / verified / citable */
+  --green: #08875A;              /* solid: active cite marker, success icon */
+  --green-text: #06704A;         /* green text on light */
+  --green-tint: #E3F4EC;         /* idle cite marker, "可引用" pill */
+  --green-highlight: #DDF2E7;    /* highlighter under cited sentence */
+  --green-halo: #D7F0E3;         /* halo around active marker / step ring */
+  --green-process: #9ED6BB;      /* in-progress bar segment */
+
+  /* Amber: doubt / needs handling only */
+  --amber-text: #9A4D00;
+  --amber-bg: #FDF0DC;
+
+  /* Primary button (graphite) */
+  --btn-primary-bg: #1D1D1F;
+  --btn-primary-text: #FFFFFF;
+
+  /* File type colours (keep in both themes) */
+  --file-pdf: #D9443B;
+  --file-docx: #2F63D6;
+  --file-md: #3A3F48;
+  --file-txt: #7D848F;
+  --file-html: #E07B24;
+  --file-url: #EEF1F5;
+  --source-github: #24292F;
+  --source-qdrant: #D9466F;
+
+  /* Shadows */
+  --shadow-panel: 0 0 0 .5px var(--ring), 0 8px 30px rgba(20,22,26,.06);
+  --shadow-glass: 0 0 0 .5px rgba(0,0,0,.14), inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(0,0,0,.04), 0 10px 30px rgba(20,22,26,.09);
+  --shadow-popover: 0 0 0 .5px rgba(0,0,0,.16), inset 0 1px 0 #FFFFFF, 0 16px 40px rgba(20,22,26,.14);
+
+  /* Radius */
+  --radius-panel: 16px;
+  --radius-card: 14px;
+  --radius-composer: 22px;
+  --radius-row: 10px;
+  --radius-cite: 5px;
+  --radius-pill: 999px;
+
+  /* Layout */
+  --sidebar-width: 228px;
+  --toolbar-height: 54px;
+  --panel-inset: 8px;
+  --reading-width: 760px;
+
+  /* Type: Latin and digits in Instrument Sans, CJK in PingFang SC */
+  --font-sans: "Instrument Sans", "PingFang SC", "Noto Sans SC", sans-serif;
+  --fs-title: 26px;   --lh-title: 36px;   /* weight 600 */
+  --fs-h2: 19px;      --lh-h2: 28px;      /* weight 600 */
+  --fs-body: 16px;    --lh-body: 29px;    /* weight 400 */
+  --fs-ui: 13.5px;                         /* 13–14px, 400–600 */
+  --fs-caption: 12px;
+
+  /* Motion: entrance and operation feedback only */
+  --ease-out: cubic-bezier(.2,.7,.2,1);
+  --dur-enter: .42s;   /* rise 6px + fade, stagger ~50ms */
+  --dur-fold: .24s;    /* expand / collapse */
+  --dur-hover: .16s;
+}
+
+:root[data-theme="dark"] {
+  --bg-window: #17181B;
+  --bg-panel: #1F2024;
+  --bg-surface: #2C2D32;
+  --bg-subtle: #2A2B30;
+  --bg-muted: #33343A;
+  --bg-selected: #33343A;
+  --glass: rgba(44,45,50,.8);
+  --sidebar-active: rgba(255,255,255,.08);
+
+  --text-title: #F2F2F4;
+  --text-body: #D7D8DC;
+  --text-secondary: #A2A6AD;
+  --text-tertiary: #7E838B;
+  --text-disabled: #6C7078;
+
+  --ring: rgba(255,255,255,.12);
+  --divider: rgba(255,255,255,.10);
+  --border-strong: #55585F;
+
+  --green: #08875A;
+  --green-text: #5BD196;
+  --green-tint: #1C3A2C;
+  --green-highlight: #214A36;
+  --green-halo: #1F4533;
+  --green-process: #2E6E50;
+
+  --amber-text: #F2A54A;
+  --amber-bg: #3B2A15;
+
+  --btn-primary-bg: #F2F2F4;
+  --btn-primary-text: #1D1D1F;
+
+  --source-github: #3B3F46;     /* plus 1px rgba(255,255,255,.14) inner outline */
+
+  --shadow-panel: 0 0 0 .5px var(--ring), 0 8px 30px rgba(0,0,0,.18);
+  --shadow-glass: 0 0 0 .5px rgba(255,255,255,.17), inset 0 1px 0 rgba(255,255,255,.06), 0 10px 30px rgba(0,0,0,.27);
+  --shadow-popover: 0 0 0 .5px rgba(255,255,255,.19), inset 0 1px 0 rgba(255,255,255,.06), 0 16px 40px rgba(0,0,0,.42);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-enter: 0s; --dur-fold: 0s; --dur-hover: 0s; }
+}

@@ -212,6 +212,24 @@ class Source(Base):
     server_default 是唯一的兜底——所以它必须写在 ORM 上，不能只写在
     迁移文件里。
     """
+    auto_activate: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("1"))
+    """摄取成功后**是否自动接管生效位**。
+
+    默认 True：普通上传（``POST /sources``）走完摄取就该生效——用户
+    传了就是要用。
+
+    False 只出现在一种情况：用户**手动上传某个资料的新版本**
+    （``POST /sources/{id}/versions``）。那种版本不自动接管——
+    用户上传的可能是「还没改完的一版」，静默把检索池切过去等于
+    换掉用户正在依赖的内容。
+
+    ``grouping.activate_if_newest`` 会看这一列：False 的版本即使
+    索引成功也不接管生效位，等用户自己点「设为生效版」
+    （``PATCH /sources/{id}/activate``）。
+
+    **server_default 与 ORM 默认值都要写**：``create_all`` 建的库
+    （测试库就是）没有迁移，server_default 是唯一的兜底。
+    """
 
     created_at: Mapped[datetime] = mapped_column(
         UtcDateTime(),

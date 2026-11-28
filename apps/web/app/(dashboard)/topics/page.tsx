@@ -31,7 +31,7 @@ interface NextStep {
   icon: string
   title: string
   description: string
-  href: '/explore' | '/sources' | '/reports'
+  href: '/explore' | '/library' | '/reports'
 }
 
 /** 现在真正可用的替代路径——都指向已接通后端的页面。 */
@@ -44,9 +44,9 @@ const NEXT_STEPS: ReadonlyArray<NextStep> = [
   },
   {
     icon: 'cloud_upload',
-    title: '去 /sources 上传资料',
+    title: '去 /library 上传资料',
     description: '上传 PDF / 网页 / 文本并建立索引，让检索有据可依。',
-    href: '/sources',
+    href: '/library',
   },
   {
     icon: 'dynamic_feed',

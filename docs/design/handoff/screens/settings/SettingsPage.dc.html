@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Argus 设置</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Noto+Sans+SC:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="height: 100vh; min-height: 760px; width: 100%; display: flex; flex-wrap: wrap; overflow: hidden; background: #ECEDF0; color: #1D1D1F; font-family: 'Instrument Sans', 'PingFang SC', 'Noto Sans SC', sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased">
+
+  <div style="flex: 0 0 228px; height: 100%">
+    <dc-import name="Sidebar" active="settings" hint-size="228px,100%"></dc-import>
+  </div>
+
+  <main style="flex: 999 1 560px; min-width: 0; height: 100%; box-sizing: border-box; padding: 8px 8px 8px 0">
+    <div style="position: relative; width: 100%; height: 100%; border-radius: 16px; background: #FAFBFC; box-shadow: 0 0 0 .5px rgba(0,0,0,.09), 0 8px 30px rgba(20,22,26,.06); overflow: hidden; display: flex; flex-direction: column">
+
+      <dc-import name="Toolbar" title="设置" chevron="{{ false }}" share="{{ false }}" hint-size="100%,54px"></dc-import>
+
+      <div style="flex: 1; min-height: 0; overflow: hidden; padding: 8px 48px 120px">
+        <div style="max-width: 760px; margin: 0 auto; display: flex; flex-direction: column">
+
+          <!-- 个人资料：放在最上面，居中头像 + 名字 -->
+          <section aria-label="个人资料" class="it" style="display: flex; flex-direction: column; align-items: center; padding: 14px 0 26px; text-align: center">
+            <span style="width: 76px; height: 76px; border-radius: 50%; background: #2A2D34; color: #FFFFFF; font-size: 30px; font-weight: 600; box-shadow: 0 0 0 4px #FFFFFF, 0 0 0 4.5px rgba(0,0,0,.08), 0 6px 18px rgba(20,22,26,.12); display: flex; align-items: center; justify-content: center">O</span>
+            <span style="margin-top: 14px; font-size: 19px; line-height: 26px; font-weight: 600; letter-spacing: -0.01em">Oil Review</span>
+            <span style="margin-top: 4px; font-size: 12.5px; line-height: 18px; color: #6B717C">头像和名字暂时不能在这里修改，开放后点头像或名字即可编辑</span>
+          </section>
+
+          <!-- 服务状态总览 -->
+          <section aria-label="服务状态" class="it" style="animation-delay: 40ms; border-radius: 16px; background: rgba(241,242,244,.76); -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%); box-shadow: 0 0 0 .5px rgba(0,0,0,.14), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(0,0,0,.04), 0 8px 24px rgba(20,22,26,.07); padding: 6px">
+            <div style="display: flex; align-items: baseline; gap: 10px; padding: 8px 10px 8px">
+              <span style="font-size: 13.5px; font-weight: 600">服务状态</span>
+              <span style="font-size: 12.5px; color: #5E6470">Argus 研究时会用到这三项服务，点一项可以跳到它的设置</span>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+              <a href="#model" style="display: flex; align-items: center; gap: 10px; padding: 12px 12px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 0 0 .5px rgba(0,0,0,.08), 0 1px 2px rgba(20,22,26,.04); text-decoration: none; color: #1D1D1F">
+                <span style="width: 20px; height: 20px; flex: none; border-radius: 50%; background: #08875A; display: flex; align-items: center; justify-content: center"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span>
+                <span><span style="display: block; font-size: 13.5px; font-weight: 600">模型服务</span><span style="display: block; font-size: 12.5px; color: #06704A">使用你的密钥</span></span>
+              </a>
+              <a href="#retrieval" style="{{tileRetrieval}}">
+                <sc-if value="{{ok}}" hint-placeholder-val="{{ true }}">
+                  <span style="width: 20px; height: 20px; flex: none; border-radius: 50%; background: #08875A; display: flex; align-items: center; justify-content: center"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span>
+                  <span><span style="display: block; font-size: 13.5px; font-weight: 600">资料检索</span><span style="display: block; font-size: 12.5px; color: #06704A">使用你的密钥，索引正常</span></span>
+                </sc-if>
+                <sc-if value="{{warn}}" hint-placeholder-val="{{ false }}">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9A4D00" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>
+                  <span><span style="display: block; font-size: 13.5px; font-weight: 600">资料检索</span><span style="display: block; font-size: 12.5px; color: #9A4D00">索引有告警</span></span>
+                </sc-if>
+              </a>
+              <a href="#search" style="{{tileSearch}}">
+                <sc-if value="{{ok}}" hint-placeholder-val="{{ true }}">
+                  <span style="width: 20px; height: 20px; flex: none; border-radius: 50%; background: #E3F4EC; box-shadow: inset 0 0 0 .5px rgba(8,135,90,.28); display: flex; align-items: center; justify-content: center"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#08875A" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span>
+                  <span><span style="display: block; font-size: 13.5px; font-weight: 600">联网搜索</span><span style="display: block; font-size: 12.5px; color: #5E6470">使用共享密钥</span></span>
+                </sc-if>
+                <sc-if value="{{warn}}" hint-placeholder-val="{{ false }}">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9A4D00" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>
+                  <span><span style="display: block; font-size: 13.5px; font-weight: 600">联网搜索</span><span style="display: block; font-size: 12.5px; color: #9A4D00">未配置</span></span>
+                </sc-if>
+              </a>
+            </div>
+          </section>
+
+          <!-- 1 模型服务 -->
+          <section id="model" aria-labelledby="h-model" class="it" style="animation-delay: 60ms; margin-top: 28px">
+            <header style="display: flex; align-items: center; gap: 12px; padding: 0 4px 10px">
+              <span aria-hidden="true" style="width: 30px; height: 30px; flex: none; border-radius: 9px; background: #EEF0F3; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#30343C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2"/><circle cx="12" cy="12" r="3"/></svg></span>
+              <span style="flex: 1; min-width: 0"><span id="h-model" style="display: block; font-size: 15px; font-weight: 600">模型服务</span><span style="display: block; font-size: 12.5px; color: #5E6470">由 Anthropic 提供，用来理解问题、撰写报告、核对引用</span></span>
+              <span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 6px; border-radius: 999px; background: #E3F4EC; color: #06704A; font-size: 12.5px; font-weight: 500"><span style="width: 14px; height: 14px; border-radius: 50%; background: #08875A; display: flex; align-items: center; justify-content: center"><svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span>使用你的密钥</span>
+            </header>
+            <div style="border-radius: 14px; background: #FFFFFF; box-shadow: 0 0 0 .5px rgba(0,0,0,.09), 0 1px 3px rgba(20,22,26,.04)">
+
+              <div style="display: grid; grid-template-columns: 124px minmax(0, 1fr); column-gap: 20px; padding: 14px 18px">
+                <label for="k-model" style="padding-top: 7px; font-size: 13.5px; font-weight: 500">API 密钥</label>
+                <div>
+                  <!-- 已保存：显示掩码，直接点进去输入即可替换 -->
+                  <sc-if value="{{masked}}" hint-placeholder-val="{{ true }}">
+                    <div onClick="{{startEdit}}" style="height: 32px; box-sizing: border-box; padding: 0 4px 0 11px; border-radius: 8px; background: #FFFFFF; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.18), inset 0 1px 2px rgba(0,0,0,.04); display: flex; align-items: center; gap: 8px; cursor: text">
+                      <input id="k-model" type="password" aria-label="API 密钥，已保存" placeholder="sk-ant-••••••••••••••••••••" style="flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 13px; letter-spacing: .04em; color: #1D1D1F">
+                      <button type="button" aria-label="显示密钥" title="已保存的密钥只显示掩码，输入新密钥后可以切换显示" style="width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: #8A9099; display: flex; align-items: center; justify-content: center; cursor: default"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A9.6 9.6 0 0 1 12 5c5 0 8.5 4.5 9.5 7a12.6 12.6 0 0 1-2.6 3.6M6.3 6.3C4.4 7.6 3.1 9.6 2.5 12c1 2.5 4.5 7 9.5 7 1.7 0 3.2-.5 4.5-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button>
+                    </div>
+                    <p style="margin: 6px 0 0; font-size: 12.5px; line-height: 18px; color: #5E6470">已保存，只显示掩码。直接输入新的密钥即可替换，留空表示不修改</p>
+                  </sc-if>
+                  <!-- 正在输入新密钥：聚焦，可显示/隐藏、可清空 -->
+                  <sc-if value="{{editing}}" hint-placeholder-val="{{ false }}">
+                    <div style="height: 32px; box-sizing: border-box; padding: 0 4px 0 11px; border-radius: 8px; background: #FFFFFF; box-shadow: inset 0 0 0 1px rgba(29,29,31,.7), 0 0 0 4px rgba(29,29,31,.10); display: flex; align-items: center; gap: 4px">
+                      <sc-if value="{{hidden}}" hint-placeholder-val="{{ true }}">
+                        <span aria-label="新的 API 密钥，已隐藏" style="flex: 1; min-width: 0; font-size: 13px; letter-spacing: .12em; color: #1D1D1F; white-space: nowrap; overflow: hidden">••••••••••••••••••••••••••</span>
+                      </sc-if>
+                      <sc-if value="{{reveal}}" hint-placeholder-val="{{ false }}">
+                        <span aria-label="新的 API 密钥" style="flex: 1; min-width: 0; font-size: 13px; color: #1D1D1F; white-space: nowrap; overflow: hidden">sk-ant-[你刚粘贴的新密钥]</span>
+                      </sc-if>
+                      <span aria-hidden="true" style="width: 1.5px; height: 15px; margin-right: 4px; background: #1D1D1F"></span>
+                      <button type="button" onClick="{{cancelEdit}}" aria-label="清空，保留原来的密钥" style="width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: #8A9099; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#C5CAD2"/><path d="M9 9l6 6M15 9l-6 6" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/></svg></button>
+                      <button type="button" onClick="{{toggleReveal}}" aria-label="{{eyeLabel}}" aria-pressed="{{reveal}}" style="width: 26px; height: 26px; border: 0; border-radius: 6px; background: rgba(0,0,0,.05); color: #30343C; display: flex; align-items: center; justify-content: center; cursor: pointer">
+                        <sc-if value="{{hidden}}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12C3.5 9.5 7 5 12 5s8.5 4.5 9.5 7c-1 2.5-4.5 7-9.5 7s-8.5-4.5-9.5-7z"/><circle cx="12" cy="12" r="3"/></svg></sc-if>
+                        <sc-if value="{{reveal}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A9.6 9.6 0 0 1 12 5c5 0 8.5 4.5 9.5 7a12.6 12.6 0 0 1-2.6 3.6M6.3 6.3C4.4 7.6 3.1 9.6 2.5 12c1 2.5 4.5 7 9.5 7 1.7 0 3.2-.5 4.5-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></sc-if>
+                      </button>
+                    </div>
+                    <p style="margin: 6px 0 0; font-size: 12.5px; line-height: 18px; color: #5E6470">点眼睛可以核对刚输入的密钥；清空则保留原来的密钥。保存后同样只显示掩码</p>
+                  </sc-if>
+                </div>
+              </div>
+
+              <div style="display: grid; grid-template-columns: 124px minmax(0, 1fr); column-gap: 20px; padding: 14px 18px; border-top: .5px solid rgba(0,0,0,.08)">
+                <label for="relay" style="padding-top: 7px; font-size: 13.5px; font-weight: 500">中转站地址</label>
+                <div>
+                  <input id="relay" type="url" placeholder="https://你的中转站地址" style="width: 100%; height: 32px; box-sizing: border-box; padding: 0 11px; border: 0; border-radius: 8px; background: #FFFFFF; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.18), inset 0 1px 2px rgba(0,0,0,.04); font: inherit; font-size: 13px; color: #1D1D1F; outline: none">
+                  <p style="margin: 6px 0 0; font-size: 12.5px; line-height: 18px; color: #5E6470">留空则使用 Anthropic 官方地址</p>
+                </div>
+              </div>
+
+              <div style="display: grid; grid-template-columns: 124px minmax(0, 1fr); column-gap: 20px; padding: 14px 18px; border-top: .5px solid rgba(0,0,0,.08)">
+                <span style="padding-top: 7px; font-size: 13.5px; font-weight: 500">复杂任务模型</span>
+                <div>
+                  <button type="button" aria-label="复杂任务模型" style="width: 300px; height: 32px; box-sizing: border-box; padding: 0 9px 0 11px; border: 0; border-radius: 8px; background: #FFFFFF; box-shadow: 0 0 0 .5px rgba(0,0,0,.16), inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(0,0,0,.05); display: flex; align-items: center; justify-content: space-between; font: inherit; font-size: 13px; color: #1D1D1F; cursor: pointer">claude-sonnet-5-5<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#5E6470" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5-5 5 5M7 14l5 5 5-5"/></svg></button>
+                  <p style="margin: 6px 0 0; display: flex; align-items: center; gap: 5px; font-size: 12.5px; line-height: 18px; color: #5E6470">负责检索资料、撰写报告、校验引用<span title="由 Researcher、Writer、Critic 使用" aria-label="由 Researcher、Writer、Critic 使用" style="width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px #BFC5CF; color: #6B717C; font-size: 9.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; cursor: help">i</span></p>
+                </div>
+              </div>
+
+              <div style="display: grid; grid-template-columns: 124px minmax(0, 1fr); column-gap: 20px; padding: 14px 18px; border-top: .5px solid rgba(0,0,0,.08)">
+                <span style="padding-top: 7px; font-size: 13.5px; font-weight: 500">简单任务模型</span>
+                <div>
+                  <button type="button" aria-label="简单任务模型" style="width: 300px; height: 32px; box-sizing: border-box; padding: 0 9px 0 11px; border: 0; border-radius: 8px; background: #FFFFFF; box-shadow: 0 0 0 .5px rgba(0,0,0,.16), inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(0,0,0,.05); display: flex; align-items: center; justify-content: space-between; font: inherit; font-size: 13px; color: #1D1D1F; cursor: pointer">claude-haiku-5-5<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#5E6470" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5-5 5 5M7 14l5 5 5-5"/></svg></button>
+                  <p style="margin: 6px 0 0; display: flex; align-items: center; gap: 5px; font-size: 12.5px; line-height: 18px; color: #5E6470">负责拆解问题、分析、写摘要；不选则跟随复杂任务模型<span title="由 Supervisor、Analyst 使用" aria-label="由 Supervisor、Analyst 使用" style="width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px #BFC5CF; color: #6B717C; font-size: 9.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; cursor: help">i</span></p>
+                </div>
+              </div>
+
+              <div style="display: grid; grid-template-columns: 124px minmax(0, 1fr); column-gap: 20px; padding: 14px 18px; border-top: .5px solid rgba(0,0,0,.08)">
+                <span style="padding-top: 7px; font-size: 13.5px; font-weight: 500">引用核对模型</span>
+                <div>
+                  <button type="button" aria-label="引用核对模型" style="width: 300px; height: 32px; box-sizing: border-box; padding: 0 9px 0 11px; border: 0; border-radius: 8px; background: #FFFFFF; box-shadow: 0 0 0 .5px rgba(0,0,0,.16), inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(0,0,0,.05); display: flex; align-items: center; justify-content: space-between; font: inherit; font-size: 13px; color: #6B717C; cursor: pointer">跟随复杂任务模型<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#5E6470" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5-5 5 5M7 14l5 5 5-5"/></svg></button>
+                  <p style="margin: 6px 0 0; font-size: 12.5px; line-height: 18px; color: #5E6470">判断报告里每处引用是否真的支撑结论；不选则跟随复杂任务模型</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 2 资料检索服务 -->
+          <section id="retrieval" aria-labelledby="h-ret" class="it" style="animation-delay: 120ms; margin-top: 28px">
+            <header style="display: flex; align-items: center; gap: 12px; padding: 0 4px 10px">
+              <span aria-hidden="true" style="width: 30px; height: 30px; flex: none; border-radius: 9px; background: #EEF0F3; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#30343C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg></span>
+              <span style="flex: 1; min-width: 0"><span id="h-ret" style="display: block; font-size: 15px; font-weight: 600">资料检索服务</span><span style="display: block; font-size: 12.5px; color: #5E6470">把你资料库里的资料建立成检索索引，研究时才能找到并引用</span></span>
+              <span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 6px; border-radius: 999px; background: #E3F4EC; color: #06704A; font-size: 12.5px; font-weight: 500"><span style="width: 14px; height: 14px; border-radius: 50%; background: #08875A; display: flex; align-items: center; justify-content: center"><svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span>使用你的密钥</span>
+            </header>
+            <div style="border-radius: 14px; background: #FFFFFF; box-shadow: 0 0 0 .5px rgba(0,0,0,.09), 0 1px 3px rgba(20,22,26,.04)">
+              <div style="display: grid; grid-template-columns: 124px minmax(0, 1fr); column-gap: 20px; padding: 14px 18px">
+                <span style="padding-top: 7px; font-size: 13.5px; font-weight: 500">API 密钥</span>
+                <div>
+                  <div style="height: 32px; box-sizing: border-box; padding: 0 4px 0 11px; border-radius: 8px; background: #FFFFFF; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.18), inset 0 1px 2px rgba(0,0,0,.04); display: flex; align-items: center; gap: 8px; cursor: text">
+                    <input type="password" aria-label="资料检索服务的 API 密钥，已保存" placeholder="••••••••••••••••••••••••" style="flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 13px; letter-spacing: .04em; color: #1D1D1F">
+                    <button type="button" aria-label="显示密钥" title="已保存的密钥只显示掩码，输入新密钥后可以切换显示" style="width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: #8A9099; display: flex; align-items: center; justify-content: center; cursor: default"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A9.6 9.6 0 0 1 12 5c5 0 8.5 4.5 9.5 7a12.6 12.6 0 0 1-2.6 3.6M6.3 6.3C4.4 7.6 3.1 9.6 2.5 12c1 2.5 4.5 7 9.5 7 1.7 0 3.2-.5 4.5-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button>
+                  </div>
+                  <p style="margin: 6px 0 0; font-size: 12.5px; line-height: 18px; color: #5E6470">提供文本嵌入（Embedding）的服务密钥。已保存，直接输入新的即可替换</p>
+                </div>
+              </div>
+              <div style="display: grid; grid-template-columns: 124px minmax(0, 1fr); column-gap: 20px; padding: 14px 18px; border-top: .5px solid rgba(0,0,0,.08)">
+                <label for="emb-url" style="padding-top: 7px; font-size: 13.5px; font-weight: 500">服务地址</label>
+                <div>
+                  <input id="emb-url" type="url" value="https://你的服务地址" style="width: 100%; height: 32px; box-sizing: border-box; padding: 0 11px; border: 0; border-radius: 8px; background: #FFFFFF; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.18), inset 0 1px 2px rgba(0,0,0,.04); font: inherit; font-size: 13px; color: #30343C; outline: none">
+                </div>
+              </div>
+              <div style="display: grid; grid-template-columns: 124px minmax(0, 1fr); column-gap: 20px; padding: 14px 18px 16px; border-top: .5px solid rgba(0,0,0,.08)">
+                <span style="padding-top: 3px; font-size: 13.5px; font-weight: 500">检索索引</span>
+                <div>
+                  <sc-if value="{{ok}}" hint-placeholder-val="{{ true }}">
+                    <div style="display: flex; align-items: center; gap: 8px">
+                      <span style="width: 18px; height: 18px; border-radius: 50%; background: #08875A; display: flex; align-items: center; justify-content: center"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span>
+                      <span style="font-size: 13.5px; font-weight: 600; color: #06704A">索引正常</span>
+                      <span style="flex: 1"></span>
+                      <a href="#library" style="font-size: 12.5px; color: #1D1D1F; text-decoration: none">查看资料库 →</a>
+                    </div>
+                    <p style="margin: 6px 0 0; font-size: 12.5px; line-height: 18px; color: #5E6470">资料库里的资料都已建立检索索引，研究时都能检索到</p>
+                  </sc-if>
+                  <sc-if value="{{warn}}" hint-placeholder-val="{{ false }}">
+                    <div style="padding: 10px 12px; border-radius: 10px; background: #FDF0DC; box-shadow: inset 0 0 0 .5px rgba(154,77,0,.2); display: flex; align-items: center; gap: 12px">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9A4D00" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>
+                      <div style="flex: 1; min-width: 0; font-size: 12.5px; line-height: 19px; color: #2A2D34">
+                        <div style="font-weight: 600; color: #9A4D00">有 [N] 份资料的索引有告警</div>
+                        <div>研究时可能检索不到这些资料里的部分内容</div>
+                      </div>
+                      <a href="#library" style="flex: none; height: 28px; padding: 0 11px; border-radius: 8px; background: #FFFFFF; box-shadow: 0 0 0 .5px rgba(0,0,0,.14), 0 1px 2px rgba(0,0,0,.05); display: flex; align-items: center; font-size: 12.5px; font-weight: 500; color: #1D1D1F; text-decoration: none">去资料库处理</a>
+                    </div>
+                  </sc-if>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 3 联网搜索 -->
+          <section id="search" aria-labelledby="h-search" class="it" style="animation-delay: 180ms; margin-top: 28px">
+            <header style="display: flex; align-items: center; gap: 12px; padding: 0 4px 10px">
+              <span aria-hidden="true" style="width: 30px; height: 30px; flex: none; border-radius: 9px; background: #EEF0F3; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#30343C" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>
+              <span style="flex: 1; min-width: 0"><span id="h-search" style="display: block; font-size: 15px; font-weight: 600">联网搜索</span><span style="display: block; font-size: 12.5px; color: #5E6470">由 Tavily 提供，研究时用来搜索公开网络</span></span>
+              <sc-if value="{{ok}}" hint-placeholder-val="{{ true }}">
+                <span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 6px; border-radius: 999px; background: #F0F1F4; color: #30343C; font-size: 12.5px; font-weight: 500"><span style="width: 14px; height: 14px; border-radius: 50%; background: #E3F4EC; box-shadow: inset 0 0 0 .5px rgba(8,135,90,.3); display: flex; align-items: center; justify-content: center"><svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="#08875A" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span>使用共享密钥</span>
+              </sc-if>
+              <sc-if value="{{warn}}" hint-placeholder-val="{{ false }}">
+                <span style="display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 7px; border-radius: 999px; background: #FDF0DC; color: #9A4D00; font-size: 12.5px; font-weight: 500"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>未配置</span>
+              </sc-if>
+            </header>
+            <div style="border-radius: 14px; background: #FFFFFF; box-shadow: 0 0 0 .5px rgba(0,0,0,.09), 0 1px 3px rgba(20,22,26,.04)">
+              <div style="display: grid; grid-template-columns: 124px minmax(0, 1fr); column-gap: 20px; padding: 14px 18px 16px">
+                <label for="k-search" style="padding-top: 7px; font-size: 13.5px; font-weight: 500">API 密钥</label>
+                <div>
+                  <div style="height: 32px; box-sizing: border-box; padding: 0 4px 0 11px; border-radius: 8px; background: #FFFFFF; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.18), inset 0 1px 2px rgba(0,0,0,.04); display: flex; align-items: center; gap: 8px">
+                    <input id="k-search" type="password" placeholder="填入你自己的 Tavily 密钥" style="flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 13px; color: #1D1D1F">
+                    <button type="button" aria-label="显示密钥" style="width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: #6B717C; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12C3.5 9.5 7 5 12 5s8.5 4.5 9.5 7c-1 2.5-4.5 7-9.5 7s-8.5-4.5-9.5-7z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                  </div>
+                  <sc-if value="{{ok}}" hint-placeholder-val="{{ true }}">
+                    <p style="margin: 8px 0 0; padding: 8px 10px; border-radius: 9px; background: #F5F6F8; display: flex; align-items: center; gap: 8px; font-size: 12.5px; line-height: 18px; color: #30343C"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5E6470" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M15 7a4 4 0 1 1-3.5 6L5 19.5V16h3v-3h2.5"/></svg>当前用的是共享默认的密钥，填入自己的即可覆盖</p>
+                  </sc-if>
+                  <sc-if value="{{warn}}" hint-placeholder-val="{{ false }}">
+                    <p style="margin: 8px 0 0; padding: 8px 10px; border-radius: 9px; background: #FDF0DC; box-shadow: inset 0 0 0 .5px rgba(154,77,0,.2); display: flex; align-items: center; gap: 8px; font-size: 12.5px; line-height: 18px; color: #2A2D34"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9A4D00" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg><span><span style="font-weight: 600; color: #9A4D00">还没有可用的密钥。</span>研究只会用你的资料，不会搜索公开网络；填入 Tavily 密钥即可开启</span></p>
+                  </sc-if>
+                </div>
+              </div>
+            </div>
+          </section>
+
+        </div>
+      </div>
+
+      <!-- 保存条：有改动或刚保存时才出现 -->
+      <sc-if value="{{showBar}}" hint-placeholder-val="{{ false }}">
+        <div class="bar-in" style="position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%)">
+          <dc-import name="SaveBar" kind="{{barKind}}" count="{{ 1 }}" on-save="{{save}}" on-discard="{{discard}}" hint-size="560px,56px"></dc-import>
+        </div>
+      </sc-if>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"state":{"editor":"enum","options":["normal","editing","saved","warn"],"default":"normal"},"$preview":{"width":1440,"height":1400}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = this.fromProps(props);
+  }
+  fromProps(p) {
+    var s = p.state ?? 'normal';
+    return { editing: s === 'editing', reveal: false, result: s === 'saved' ? 'saved' : 'none' };
+  }
+  componentDidUpdate(prev) {
+    if (prev.state !== this.props.state) this.setState(this.fromProps(this.props));
+  }
+  renderVals() {
+    var self = this;
+    var warn = (this.props.state ?? 'normal') === 'warn';
+    var editing = this.state.editing;
+    var saved = this.state.result === 'saved';
+    var tileBase = 'display: flex; align-items: center; gap: 10px; padding: 12px 12px; border-radius: 11px; text-decoration: none; color: #1D1D1F; ';
+    var tileOk = tileBase + 'background: #FFFFFF; box-shadow: 0 0 0 .5px rgba(0,0,0,.08), 0 1px 2px rgba(20,22,26,.04);';
+    var tileWarn = tileBase + 'background: #FDF0DC; box-shadow: inset 0 0 0 .5px rgba(154,77,0,.24);';
+    return {
+      ok: !warn, warn: warn,
+      tileRetrieval: warn ? tileWarn : tileOk,
+      tileSearch: warn ? tileWarn : tileOk,
+      masked: !editing, editing: editing,
+      reveal: this.state.reveal, hidden: !this.state.reveal,
+      eyeLabel: this.state.reveal ? '隐藏密钥' : '显示密钥',
+      toggleReveal: function () { self.setState({ reveal: !self.state.reveal }); },
+      startEdit: function () { self.setState({ editing: true, result: 'none' }); },
+      cancelEdit: function () { self.setState({ editing: false, reveal: false }); },
+      save: function () { self.setState({ editing: false, reveal: false, result: 'saved' }); },
+      discard: function () { self.setState({ editing: false, reveal: false, result: 'none' }); },
+      showBar: editing || saved,
+      barKind: saved ? 'saved' : 'dirty'
+    };
+  }
+}
+</script>
+</body>
+</html>

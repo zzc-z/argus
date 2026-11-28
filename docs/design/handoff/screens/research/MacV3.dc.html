@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Argus 研究页：研究进行中</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Noto+Sans+SC:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#1D1D1F}a:hover{color:#000000}
+button{font:inherit;color:inherit}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.it{animation:rise .42s cubic-bezier(.2,.7,.2,1) both}
+.cv-fold{transition:grid-template-rows .24s cubic-bezier(.2,.7,.2,1),opacity .18s ease}
+.cv-chev{transition:transform .2s ease}
+.cv-head:hover{background:rgba(255,255,255,.55)}
+@media (prefers-reduced-motion: reduce){.it{animation:none}[style*="transition"]{transition:none !important}.cv-fold,.cv-chev{transition:none}}
+</style>
+</helmet>
+<div style="height: 100vh; min-height: 760px; width: 100%; display: flex; flex-wrap: wrap; overflow: hidden; background: #ECEDF0; color: #1D1D1F; font-family: 'Instrument Sans', 'PingFang SC', 'Noto Sans SC', sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased">
+
+  <!-- 侧边栏：共用组件 -->
+  <div style="flex: 0 0 228px; height: 100%">
+    <dc-import name="Sidebar" active="research" hint-size="228px,100%"></dc-import>
+  </div>
+  <!-- 内容面板 -->
+  <main style="flex: 999 1 560px; min-width: 0; height: 100%; box-sizing: border-box; padding: 8px 8px 8px 0">
+    <div style="position: relative; width: 100%; height: 100%; border-radius: 16px; background: #FAFBFC; box-shadow: 0 0 0 .5px rgba(0,0,0,.09), 0 8px 30px rgba(20,22,26,.06); overflow: hidden">
+
+      <dc-import name="Toolbar" title="pgvector 还是专用向量数据库" chevron="{{ true }}" share="{{ true }}" hint-size="100%,54px"></dc-import>
+
+      <div style="padding: 16px 48px 0">
+        <div style="max-width: 760px; margin: 0 auto">
+          <h1 style="margin: 0; font-size: 26px; line-height: 36px; font-weight: 600; letter-spacing: -0.016em">中小团队做 RAG，用 PostgreSQL + pgvector 还是专用向量数据库？从运维成本、检索质量、扩展性三方面对比。</h1>
+
+          <!-- 进度卡：组件，点击标题行展开/收起 -->
+          <div style="margin-top: 18px">
+            <dc-import name="CardV3" phase="running" expanded="{{ true }}" hint-size="760px,282px"></dc-import>
+          </div>
+
+          <article aria-label="研究报告" style="position: relative; margin-top: 24px">
+            <h2 style="margin: 0 0 8px; font-size: 19px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em">结论先行</h2>
+            <p style="margin: 0; font-size: 16px; line-height: 29px; color: #2A2D34">对于数据量在百万级以内、已经在用 PostgreSQL 的团队，<span style="{{hlA}}">pgvector 通常是更省事的起点</span><span style="position: relative; display: inline-block; vertical-align: 2px; margin: 0 2px"><button type="button" aria-label="来源 1：pgvector README" aria-describedby="cite-card-1" onMouseEnter="{{open1}}" onMouseLeave="{{closeCite}}" onFocus="{{open1}}" onBlur="{{closeCite}}" style="{{c1Style}}">1</button><sc-if value="{{show1}}" hint-placeholder-val="{{ true }}"><span role="tooltip" id="cite-card-1" class="it" onMouseEnter="{{keepCard}}" onMouseLeave="{{closeCite}}" style="display: block; position: absolute; left: -278px; top: 27px; width: 356px; box-sizing: border-box; padding: 14px 16px 12px; border-radius: 14px; background: rgba(255,255,255,.8); -webkit-backdrop-filter: blur(30px) saturate(170%); backdrop-filter: blur(30px) saturate(170%); box-shadow: 0 0 0 .5px rgba(0,0,0,.16), inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(0,0,0,.04), 0 16px 40px rgba(20,22,26,.14); font-size: 13px; line-height: 20px; font-weight: 400; color: #1D1D1F; text-align: left; white-space: normal; z-index: 3; animation-duration: .18s"><span aria-hidden="true" style="position: absolute; top: -6px; left: 280px; width: 12px; height: 12px; background: #FFFFFF; transform: rotate(45deg); box-shadow: -.5px -.5px 0 rgba(0,0,0,.16)"></span><span style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #5E6470"><span style="width: 20px; height: 20px; border-radius: 50%; background: #24292F; color: #FFFFFF; font-size: 9px; font-weight: 600; display: flex; align-items: center; justify-content: center">G</span>github.com<span style="margin-left: auto; padding: 0 7px; border-radius: 6px; background: #E3F4EC; color: #06704A; font-size: 11.5px; line-height: 20px">公开网络</span></span><span style="display: block; margin: 8px 0 6px; font-size: 14px; font-weight: 600">pgvector README</span><span style="display: block; padding-left: 10px; border-left: 2px solid #08875A; color: #3A3F48">“Open-source vector similarity search for Postgres. Store your vectors with the rest of your data.”</span><span style="display: flex; justify-content: space-between; margin-top: 10px; font-size: 12px; color: #80868F"><span>按语义和关键词匹配到</span><a href="#" style="color: #1D1D1F; text-decoration: none">打开原文 ↗</a></span></span></sc-if></span><span style="position: relative; display: inline-block; vertical-align: 2px; margin: 0 2px"><button type="button" aria-label="来源 3：Qdrant 文档" aria-describedby="cite-card-3" onMouseEnter="{{open3}}" onMouseLeave="{{closeCite}}" onFocus="{{open3}}" onBlur="{{closeCite}}" style="{{c3Style}}">3</button><sc-if value="{{show3}}" hint-placeholder-val="{{ false }}"><span role="tooltip" id="cite-card-3" class="it" onMouseEnter="{{keepCard}}" onMouseLeave="{{closeCite}}" style="display: block; position: absolute; left: -278px; top: 27px; width: 356px; box-sizing: border-box; padding: 14px 16px 12px; border-radius: 14px; background: rgba(255,255,255,.8); -webkit-backdrop-filter: blur(30px) saturate(170%); backdrop-filter: blur(30px) saturate(170%); box-shadow: 0 0 0 .5px rgba(0,0,0,.16), inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(0,0,0,.04), 0 16px 40px rgba(20,22,26,.14); font-size: 13px; line-height: 20px; font-weight: 400; color: #1D1D1F; text-align: left; white-space: normal; z-index: 3; animation-duration: .18s"><span aria-hidden="true" style="position: absolute; top: -6px; left: 280px; width: 12px; height: 12px; background: #FFFFFF; transform: rotate(45deg); box-shadow: -.5px -.5px 0 rgba(0,0,0,.16)"></span><span style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #5E6470"><span style="width: 20px; height: 20px; border-radius: 50%; background: #D9466F; color: #FFFFFF; font-size: 9px; font-weight: 600; display: flex; align-items: center; justify-content: center">Q</span>qdrant.tech<span style="margin-left: auto; padding: 0 7px; border-radius: 6px; background: #E3F4EC; color: #06704A; font-size: 11.5px; line-height: 20px">公开网络</span></span><span style="display: block; margin: 8px 0 6px; font-size: 14px; font-weight: 600">Qdrant 文档：何时需要专用向量数据库</span><span style="display: block; padding-left: 10px; border-left: 2px solid #08875A; color: #3A3F48">“[原文片段待接入]”</span><span style="display: flex; justify-content: space-between; margin-top: 10px; font-size: 12px; color: #80868F"><span>按语义和关键词匹配到</span><a href="#" style="color: #1D1D1F; text-decoration: none">打开原文 ↗</a></span></span></sc-if></span>：不需要多维护一套服务，<span style="{{hlB}}">事务与权限沿用现有数据库</span><span style="position: relative; display: inline-block; vertical-align: 2px; margin: 0 2px"><button type="button" aria-label="来源 2：内部技术选型纪要.pdf 第 4 页" aria-describedby="cite-card-2" onMouseEnter="{{open2}}" onMouseLeave="{{closeCite}}" onFocus="{{open2}}" onBlur="{{closeCite}}" style="{{c2Style}}">2</button><sc-if value="{{show2}}" hint-placeholder-val="{{ false }}"><span role="tooltip" id="cite-card-2" class="it" onMouseEnter="{{keepCard}}" onMouseLeave="{{closeCite}}" style="display: block; position: absolute; left: -278px; top: 27px; width: 356px; box-sizing: border-box; padding: 14px 16px 12px; border-radius: 14px; background: rgba(255,255,255,.8); -webkit-backdrop-filter: blur(30px) saturate(170%); backdrop-filter: blur(30px) saturate(170%); box-shadow: 0 0 0 .5px rgba(0,0,0,.16), inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(0,0,0,.04), 0 16px 40px rgba(20,22,26,.14); font-size: 13px; line-height: 20px; font-weight: 400; color: #1D1D1F; text-align: left; white-space: normal; z-index: 3; animation-duration: .18s"><span aria-hidden="true" style="position: absolute; top: -6px; left: 280px; width: 12px; height: 12px; background: #FFFFFF; transform: rotate(45deg); box-shadow: -.5px -.5px 0 rgba(0,0,0,.16)"></span><span style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #5E6470"><svg width="17" height="20" viewBox="0 0 22 26" aria-hidden="true"><path d="M2 3a2 2 0 0 1 2-2h10l6 6v16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z" fill="#FFFFFF" stroke="#CDD2D9"/><path d="M14 1v4a2 2 0 0 0 2 2h4" fill="none" stroke="#CDD2D9"/><rect x="2" y="15" width="18" height="7" fill="#D9443B"/><text x="11" y="20.6" text-anchor="middle" font-size="5.6" font-weight="700" fill="#FFFFFF" font-family="Instrument Sans, sans-serif">PDF</text></svg>内部技术选型纪要.pdf<span style="margin-left: auto; padding: 0 7px; border-radius: 6px; background: #F0F1F4; color: #5E6470; font-size: 11.5px; line-height: 20px">你的资料</span></span><span style="display: block; margin: 8px 0 6px; font-size: 14px; font-weight: 600">第 4 页</span><span style="display: block; padding-left: 10px; border-left: 2px solid #08875A; color: #3A3F48">“[第 4 页原文片段]”</span><span style="display: flex; justify-content: space-between; margin-top: 10px; font-size: 12px; color: #80868F"><span>按语义和关键词匹配到</span><a href="#" style="color: #1D1D1F; text-decoration: none">打开原文 ↗</a></span></span></sc-if></span>。专用向量数据库的优势主要出现在<span aria-hidden="true" style="display: inline-block; width: 2px; height: 18px; margin-left: 2px; border-radius: 1px; background: #08875A; vertical-align: -3px"></span></p>
+          </article>
+        </div>
+      </div>
+
+      <form style="position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); width: 780px; box-sizing: border-box; padding: 14px 14px 12px 20px; border-radius: 22px; background: rgba(255,255,255,.8); -webkit-backdrop-filter: blur(30px) saturate(170%); backdrop-filter: blur(30px) saturate(170%); box-shadow: 0 0 0 .5px rgba(0,0,0,.14), inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(0,0,0,.04), 0 10px 30px rgba(20,22,26,.09)">
+        <label for="v3-ask" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">继续追问</label>
+        <textarea id="v3-ask" rows="1" placeholder="继续追问，研究结束后会接着回答…" style="width: 100%; height: 40px; border: 0; outline: none; resize: none; font: inherit; font-size: 15px; line-height: 24px; color: #1D1D1F; background: transparent; padding: 0"></textarea>
+        <div style="display: flex; align-items: center; gap: 14px; color: #59606B">
+          <button type="button" aria-label="添加资料" style="width: 30px; height: 30px; border: 0; border-radius: 999px; background: transparent; color: #48484A; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #5E6470"><kbd style="font-family: inherit; font-size: 11px; line-height: 18px; padding: 0 6px; border-radius: 5px; background: rgba(0,0,0,.06); color: #48484A">/</kbd>模板</span>
+          <span style="flex: 1"></span>
+          <button type="button" aria-label="停止研究" style="width: 36px; height: 36px; border: 0; border-radius: 50%; background: #15171C; box-shadow: inset 0 1px 0 rgba(255,255,255,.18); display: flex; align-items: center; justify-content: center"><span style="width: 11px; height: 11px; border-radius: 3px; background: #FFFFFF"></span></button>
+        </div>
+      </form>
+      <div style="position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 12px; color: #80868F">内容由 AI 生成，结论请以引用原文为准</div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"pinPreview":{"editor":"enum","options":["无","[1]","[2]","[3]"],"default":"[1]","section":"演示"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { cite: 0, touched: false };
+    this.hideTimer = null;
+  }
+  renderVals() {
+    var self = this;
+    var pinMap = { '[1]': 1, '[2]': 2, '[3]': 3 };
+    var pin = pinMap[this.props.pinPreview == null ? '[1]' : this.props.pinPreview] || 0;
+    var open = this.state.touched ? this.state.cite : (this.state.cite || pin);
+    var hl = 'border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: box-shadow .16s ease; ';
+    var mark = function (on) {
+      return 'display: inline-flex; align-items: center; justify-content: center; width: 17px; height: 17px; padding: 0; border: 0; border-radius: 5px; font-size: 10.5px; font-weight: 600; line-height: 1; cursor: pointer; transition: background-color .16s ease, box-shadow .16s ease; ' +
+        (on ? 'background: #08875A; color: #FFFFFF; box-shadow: 0 0 0 3px #DDF2E7;' : 'background: #E3F4EC; color: #06704A; box-shadow: none;');
+    };
+    var openFn = function (n) {
+      return function () { clearTimeout(self.hideTimer); self.setState({ cite: n, touched: true }); };
+    };
+    return {
+      show1: open === 1, show2: open === 2, show3: open === 3,
+      c1Style: mark(open === 1), c2Style: mark(open === 2), c3Style: mark(open === 3),
+      hlA: hl + 'box-shadow: inset 0 -9px 0 ' + (open === 1 || open === 3 ? '#DDF2E7' : 'transparent') + ';',
+      hlB: hl + 'box-shadow: inset 0 -9px 0 ' + (open === 2 ? '#DDF2E7' : 'transparent') + ';',
+      open1: openFn(1), open2: openFn(2), open3: openFn(3),
+      keepCard: function () { clearTimeout(self.hideTimer); },
+      closeCite: function () {
+        clearTimeout(self.hideTimer);
+        self.hideTimer = setTimeout(function () { self.setState({ cite: 0, touched: true }); }, 160);
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

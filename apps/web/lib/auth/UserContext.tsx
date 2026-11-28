@@ -111,6 +111,25 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     }`
   }, [])
 
+  /**
+   * 改自己的资料（展示名 / 头像地址）。
+   *
+   * 成功后**就地更新 context 里的 user**——设置页保存完，侧边栏底部的
+   * 头像与名字要立刻跟着变，不必等下次刷新。
+   */
+  const updateProfile = useCallback(
+    async (patch: { display_name?: string | null; avatar_url?: string | null }) => {
+      const updated = await apiFetch<CurrentUser>('/api/v1/me', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      })
+      setUser(updated)
+      return updated
+    },
+    [],
+  )
+
   // loading 保留是为了兼容既有调用方；语义上就是 status === 'loading'。
   const value = useMemo(
     () => ({
@@ -120,8 +139,9 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
       refresh,
       logout,
       loginWithGithub,
+      updateProfile,
     }),
-    [user, status, refresh, logout, loginWithGithub],
+    [user, status, refresh, logout, loginWithGithub, updateProfile],
   )
 
   return <UserContext.Provider value={value}>{children}</UserContext.Provider>

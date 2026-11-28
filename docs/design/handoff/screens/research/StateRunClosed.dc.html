@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>进度卡：进行中，收起</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Noto+Sans+SC:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.it{animation:rise .42s cubic-bezier(.2,.7,.2,1) both}
+.cv-fold{transition:grid-template-rows .24s cubic-bezier(.2,.7,.2,1),opacity .18s ease}
+.cv-chev{transition:transform .2s ease}
+.cv-head:hover{background:rgba(255,255,255,.55)}
+@media (prefers-reduced-motion: reduce){.it{animation:none}.cv-fold,.cv-chev{transition:none}}
+</style>
+</helmet>
+<div style="width: 856px; height: 160px; box-sizing: border-box; padding: 48px; background: #FAFBFC; font-family: 'Instrument Sans', 'PingFang SC', 'Noto Sans SC', sans-serif; color: #1D1D1F">
+  <dc-import name="CardV3" phase="running" expanded="{{ false }}" hint-size="760px,52px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":856,"height":160}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

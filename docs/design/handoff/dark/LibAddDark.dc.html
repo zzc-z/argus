@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Argus 资料库：添加资料（暗色）</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Noto+Sans+SC:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#F2F2F4}a:hover{color:#FFFFFF}
+button{font:inherit;color:inherit}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes sheetIn{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes dimIn{from{opacity:0}to{opacity:1}}
+.it{animation:rise .42s cubic-bezier(.2,.7,.2,1) both}
+.sheet{animation:sheetIn .26s cubic-bezier(.2,.7,.2,1) both}
+.dim{animation:dimIn .2s ease both}
+.lib-row .lib-check{opacity:0}
+.lib-row.is-hover .lib-check{opacity:1}
+@media (prefers-reduced-motion: reduce){.it,.sheet,.dim{animation:none}}
+</style>
+</helmet>
+<div style="position: relative; height: 100vh; min-height: 760px; width: 100%; overflow: hidden; background: #17181B; color: #F2F2F4; font-family: 'Instrument Sans', 'PingFang SC', 'Noto Sans SC', sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased">
+
+  <!-- 背景：资料列表页本身 -->
+  <div aria-hidden="true" style="position: absolute; inset: 0">
+    <dc-import name="LibListDark" hint-size="100%,100%"></dc-import>
+  </div>
+
+  <!-- 遮罩 + 弹窗 -->
+  <div class="dim" style="position: absolute; inset: 0; background: rgba(0,0,0,0.50); display: flex; align-items: center; justify-content: center; padding: 40px 0 40px 228px; box-sizing: border-box">
+    <section role="dialog" aria-modal="true" aria-labelledby="add-title" class="sheet" style="width: 680px; max-height: 100%; box-sizing: border-box; border-radius: 16px; background: rgba(250,251,252,.95); -webkit-backdrop-filter: blur(40px) saturate(170%); backdrop-filter: blur(40px) saturate(170%); box-shadow: 0 0 0 .5px rgba(255,255,255,0.21), inset 0 1px 0 rgba(255,255,255,.06), 0 30px 80px rgba(0,0,0,0.50), 0 8px 24px rgba(0,0,0,0.36); display: flex; flex-direction: column; overflow: hidden">
+
+      <header style="display: flex; align-items: flex-start; gap: 12px; padding: 18px 18px 0 22px">
+        <div style="flex: 1">
+          <h2 id="add-title" style="margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; letter-spacing: -0.01em">添加资料</h2>
+          <p style="margin: 2px 0 0; font-size: 13px; line-height: 19px; color: #A2A6AD">加进来的资料会被拆成段落并建立检索索引，完成后研究就能引用它</p>
+        </div>
+        <button type="button" aria-label="关闭" style="width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(255,255,255,0.08); color: #B4B6BB; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+
+      <div style="padding: 14px 22px 4px; display: flex; flex-direction: column; gap: 12px">
+
+        <!-- 拖放区 -->
+        <div style="border-radius: 14px; background: #2C2D32; border: 1.5px dashed #55585F; padding: 18px 20px 16px; display: flex; flex-direction: column; align-items: center; text-align: center">
+          <div aria-hidden="true" style="display: flex; align-items: flex-end; height: 34px; margin-bottom: 8px">
+            <svg width="22" height="26" viewBox="0 0 22 26" style="transform: rotate(-8deg) translateY(2px)"><path d="M3 .5h11.2L21.5 7.8V23A2.5 2.5 0 0 1 19 25.5H3A2.5 2.5 0 0 1 .5 23V3A2.5 2.5 0 0 1 3 .5z" fill="#FFFFFF" stroke="#CDD2D9"/><path d="M14 .8v5a2 2 0 0 0 2 2h5.2" fill="#F1F2F5" stroke="#CDD2D9"/><rect x="2.5" y="13.5" width="17" height="8" rx="2" fill="#2F63D6"/><text x="11" y="19.5" text-anchor="middle" font-family="Instrument Sans, sans-serif" font-size="5.4" font-weight="700" fill="#FFFFFF">DOCX</text></svg>
+            <svg width="26" height="31" viewBox="0 0 22 26" style="margin: 0 -2px; position: relative; z-index: 1"><path d="M3 .5h11.2L21.5 7.8V23A2.5 2.5 0 0 1 19 25.5H3A2.5 2.5 0 0 1 .5 23V3A2.5 2.5 0 0 1 3 .5z" fill="#FFFFFF" stroke="#CDD2D9"/><path d="M14 .8v5a2 2 0 0 0 2 2h5.2" fill="#F1F2F5" stroke="#CDD2D9"/><rect x="2.5" y="13.5" width="17" height="8" rx="2" fill="#D9443B"/><text x="11" y="19.7" text-anchor="middle" font-family="Instrument Sans, sans-serif" font-size="6.2" font-weight="700" fill="#FFFFFF">PDF</text></svg>
+            <svg width="22" height="26" viewBox="0 0 22 26" style="transform: rotate(8deg) translateY(2px)"><path d="M3 .5h11.2L21.5 7.8V23A2.5 2.5 0 0 1 19 25.5H3A2.5 2.5 0 0 1 .5 23V3A2.5 2.5 0 0 1 3 .5z" fill="#FFFFFF" stroke="#CDD2D9"/><path d="M14 .8v5a2 2 0 0 0 2 2h5.2" fill="#F1F2F5" stroke="#CDD2D9"/><rect x="2.5" y="13.5" width="17" height="8" rx="2" fill="#3A3F48"/><text x="11" y="19.7" text-anchor="middle" font-family="Instrument Sans, sans-serif" font-size="6.2" font-weight="700" fill="#FFFFFF">MD</text></svg>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600">
+            把文件拖到这里，或
+            <button type="button" style="height: 32px; border: 0; border-radius: 999px; background: #F2F2F4; color: #1D1D1F; padding: 0 14px; font-size: 13.5px; font-weight: 500; box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 2px 6px rgba(0,0,0,0.48); cursor: pointer">选择文件</button>
+          </div>
+          <p style="margin: 8px 0 0; font-size: 12.5px; line-height: 18px; color: #A2A6AD">PDF、Word（.docx）、网页（.html、.htm）、Markdown、纯文本，单个文件不超过 50MB</p>
+          <p style="margin: 4px 0 0; display: flex; align-items: center; gap: 5px; font-size: 12px; color: #8E939B"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>扫描件 PDF 暂不支持；旧版 .doc 请先另存为 .docx</p>
+        </div>
+
+        <!-- 网址导入 -->
+        <div style="display: flex; align-items: center; gap: 10px">
+          <span style="flex: none; font-size: 12.5px; font-weight: 600; color: #A2A6AD">或从网址导入</span>
+          <label style="flex: 1; min-width: 0; height: 34px; box-sizing: border-box; padding: 0 10px; border-radius: 10px; background: #2C2D32; box-shadow: 0 0 0 .5px rgba(255,255,255,0.19), inset 0 1px 2px rgba(0,0,0,.04); display: flex; align-items: center; gap: 8px">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8E939B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
+            <input type="url" aria-label="网址" placeholder="粘贴论文、新闻或研报页面的网址，会抓取并解析正文" style="flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 13px; color: #F2F2F4">
+          </label>
+          <button type="button" style="flex: none; height: 34px; padding: 0 14px; border: 0; border-radius: 10px; background: rgba(44,45,50,.8); box-shadow: 0 0 0 .5px rgba(255,255,255,0.19), inset 0 1px 0 rgba(255,255,255,.06), 0 1px 2px rgba(0,0,0,.05); font-size: 13px; font-weight: 500; cursor: pointer">导入</button>
+        </div>
+
+        <!-- 处理队列 -->
+        <div>
+          <div style="display: flex; align-items: baseline; gap: 10px; padding: 2px 2px 8px">
+            <span style="font-size: 13px; font-weight: 600">处理队列</span>
+            <span style="font-size: 12.5px; color: #A2A6AD">4 份</span>
+            <span style="flex: 1"></span>
+            <span style="font-size: 12px; color: #8E939B">关掉窗口也会继续处理</span>
+          </div>
+          <ul style="list-style: none; margin: 0; padding: 4px 4px; border-radius: 12px; background: #2C2D32; box-shadow: 0 0 0 .5px rgba(255,255,255,0.13), 0 1px 3px rgba(0,0,0,0.15)">
+
+            <!-- 解析正文中（网址导入） -->
+            <li class="it" style="padding: 9px 10px 10px">
+              <div style="display: flex; align-items: center; gap: 10px">
+                <span role="img" aria-label="网址导入" style="width: 24px; height: 24px; flex: none; border-radius: 50%; background: #33343A; box-shadow: inset 0 0 0 .5px rgba(255,255,255,0.15); display: flex; align-items: center; justify-content: center"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#A8ACB3" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>
+                <span style="flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px"><span style="font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">arxiv.org/abs/[编号]</span><span style="flex: none; font-size: 12px; color: #8E939B">从网址导入</span></span>
+                <span style="display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #C8CACF"><span style="width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; border: 2px solid #08875A; box-shadow: 0 0 0 2px #1F4533"></span>正在解析正文</span>
+              </div>
+              <ol aria-label="处理阶段" style="list-style: none; margin: 8px 0 0 34px; padding: 0; display: flex; align-items: center; gap: 6px; font-size: 12px">
+                <li style="display: flex; align-items: center; gap: 5px; color: #C8CACF"><span style="width: 14px; height: 14px; border-radius: 50%; background: #1C3A2C; display: flex; align-items: center; justify-content: center"><svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="#08875A" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-label="已完成" role="img"><path d="m5 12 5 5L20 7"/></svg></span>排队</li>
+                <li aria-hidden="true" style="width: 16px; height: 1.5px; border-radius: 1px; background: #2E6E50"></li>
+                <li style="display: flex; align-items: center; gap: 5px; color: #F2F2F4; font-weight: 600"><span role="img" aria-label="进行中" style="width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; border: 2px solid #08875A; background: #2C2D32; box-shadow: 0 0 0 2.5px #1F4533"></span>解析正文</li>
+                <li aria-hidden="true" style="width: 16px; height: 1.5px; border-radius: 1px; background: #45474D"></li>
+                <li style="display: flex; align-items: center; gap: 5px; color: #7A7F87"><span role="img" aria-label="未开始" style="width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #55585F"></span>拆成段落</li>
+                <li aria-hidden="true" style="width: 16px; height: 1.5px; border-radius: 1px; background: #45474D"></li>
+                <li style="display: flex; align-items: center; gap: 5px; color: #7A7F87"><span role="img" aria-label="未开始" style="width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #55585F"></span>建立检索索引</li>
+              </ol>
+            </li>
+
+            <!-- 建立检索索引中 -->
+            <li class="it" style="animation-delay: 60ms; padding: 9px 10px 10px; border-top: .5px solid rgba(255,255,255,0.10)">
+              <div style="display: flex; align-items: center; gap: 10px">
+                <svg width="22" height="26" viewBox="0 0 22 26" role="img" aria-label="Markdown 文件" style="flex: none; margin: 0 1px"><path d="M3 .5h11.2L21.5 7.8V23A2.5 2.5 0 0 1 19 25.5H3A2.5 2.5 0 0 1 .5 23V3A2.5 2.5 0 0 1 3 .5z" fill="#FFFFFF" stroke="#CDD2D9"/><path d="M14 .8v5a2 2 0 0 0 2 2h5.2" fill="#F1F2F5" stroke="#CDD2D9"/><rect x="2.5" y="13.5" width="17" height="8" rx="2" fill="#3A3F48"/><text x="11" y="19.7" text-anchor="middle" font-family="Instrument Sans, sans-serif" font-size="6.2" font-weight="700" fill="#FFFFFF">MD</text></svg>
+                <span style="flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">召回率评估说明.md</span>
+                <span style="display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #C8CACF"><span style="width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; border: 2px solid #08875A; box-shadow: 0 0 0 2px #1F4533"></span>正在建立检索索引</span>
+              </div>
+              <ol aria-label="处理阶段" style="list-style: none; margin: 8px 0 0 34px; padding: 0; display: flex; align-items: center; gap: 6px; font-size: 12px">
+                <li style="display: flex; align-items: center; gap: 5px; color: #C8CACF"><span style="width: 14px; height: 14px; border-radius: 50%; background: #1C3A2C; display: flex; align-items: center; justify-content: center"><svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="#08875A" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-label="已完成" role="img"><path d="m5 12 5 5L20 7"/></svg></span>排队</li>
+                <li aria-hidden="true" style="width: 16px; height: 1.5px; border-radius: 1px; background: #2E6E50"></li>
+                <li style="display: flex; align-items: center; gap: 5px; color: #C8CACF"><span style="width: 14px; height: 14px; border-radius: 50%; background: #1C3A2C; display: flex; align-items: center; justify-content: center"><svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="#08875A" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-label="已完成" role="img"><path d="m5 12 5 5L20 7"/></svg></span>解析正文</li>
+                <li aria-hidden="true" style="width: 16px; height: 1.5px; border-radius: 1px; background: #2E6E50"></li>
+                <li style="display: flex; align-items: center; gap: 5px; color: #C8CACF"><span style="width: 14px; height: 14px; border-radius: 50%; background: #1C3A2C; display: flex; align-items: center; justify-content: center"><svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="#08875A" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-label="已完成" role="img"><path d="m5 12 5 5L20 7"/></svg></span>拆成段落</li>
+                <li aria-hidden="true" style="width: 16px; height: 1.5px; border-radius: 1px; background: #2E6E50"></li>
+                <li style="display: flex; align-items: center; gap: 5px; color: #F2F2F4; font-weight: 600"><span role="img" aria-label="进行中" style="width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; border: 2px solid #08875A; background: #2C2D32; box-shadow: 0 0 0 2.5px #1F4533"></span>建立检索索引</li>
+              </ol>
+            </li>
+
+            <!-- 完成 -->
+            <li class="it" style="animation-delay: 120ms; padding: 10px 10px 10px; border-top: .5px solid rgba(255,255,255,0.10)">
+              <div style="display: flex; align-items: center; gap: 10px">
+                <svg width="22" height="26" viewBox="0 0 22 26" role="img" aria-label="Word 文件" style="flex: none; margin: 0 1px"><path d="M3 .5h11.2L21.5 7.8V23A2.5 2.5 0 0 1 19 25.5H3A2.5 2.5 0 0 1 .5 23V3A2.5 2.5 0 0 1 3 .5z" fill="#FFFFFF" stroke="#CDD2D9"/><path d="M14 .8v5a2 2 0 0 0 2 2h5.2" fill="#F1F2F5" stroke="#CDD2D9"/><rect x="2.5" y="13.5" width="17" height="8" rx="2" fill="#2F63D6"/><text x="11" y="19.5" text-anchor="middle" font-family="Instrument Sans, sans-serif" font-size="5.4" font-weight="700" fill="#FFFFFF">DOCX</text></svg>
+                <span style="flex: 1; min-width: 0">
+                  <span style="display: block; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">团队知识库迁移方案.docx</span>
+                  <span style="display: flex; align-items: center; gap: 8px; margin-top: 2px; font-size: 12px; color: #A2A6AD">研究时会检索这份资料<a href="#" style="font-weight: 500; color: #F2F2F4; text-decoration: none">在资料库中查看</a></span>
+                </span>
+                <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: #5BD196"><span style="width: 16px; height: 16px; border-radius: 50%; background: #08875A; display: flex; align-items: center; justify-content: center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span>可引用了</span>
+              </div>
+            </li>
+
+            <!-- 失败 -->
+            <li class="it" style="animation-delay: 180ms; padding: 9px 10px 10px; border-top: .5px solid rgba(255,255,255,0.10)">
+              <div style="display: flex; align-items: center; gap: 10px">
+                <svg width="22" height="26" viewBox="0 0 22 26" role="img" aria-label="PDF 文件" style="flex: none; margin: 0 1px"><path d="M3 .5h11.2L21.5 7.8V23A2.5 2.5 0 0 1 19 25.5H3A2.5 2.5 0 0 1 .5 23V3A2.5 2.5 0 0 1 3 .5z" fill="#FFFFFF" stroke="#CDD2D9"/><path d="M14 .8v5a2 2 0 0 0 2 2h5.2" fill="#F1F2F5" stroke="#CDD2D9"/><rect x="2.5" y="13.5" width="17" height="8" rx="2" fill="#D9443B"/><text x="11" y="19.7" text-anchor="middle" font-family="Instrument Sans, sans-serif" font-size="6.2" font-weight="700" fill="#FFFFFF">PDF</text></svg>
+                <span style="flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">年度技术评审（扫描件）.pdf</span>
+                <span style="display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 7px; border-radius: 999px; background: #3B2A15; color: #F2A54A; font-size: 12.5px; font-weight: 500"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>没能处理</span>
+              </div>
+              <ol aria-label="处理阶段" style="list-style: none; margin: 8px 0 0 34px; padding: 0; display: flex; align-items: center; gap: 6px; font-size: 12px">
+                <li style="display: flex; align-items: center; gap: 5px; color: #C8CACF"><span style="width: 14px; height: 14px; border-radius: 50%; background: #1C3A2C; display: flex; align-items: center; justify-content: center"><svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="#08875A" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-label="已完成" role="img"><path d="m5 12 5 5L20 7"/></svg></span>排队</li>
+                <li aria-hidden="true" style="width: 16px; height: 1.5px; border-radius: 1px; background: rgba(242,165,74,0.45)"></li>
+                <li style="display: flex; align-items: center; gap: 5px; color: #F2A54A; font-weight: 600"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F2A54A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="在这一步停下"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>解析正文</li>
+                <li aria-hidden="true" style="width: 16px; height: 1.5px; border-radius: 1px; background: #3A3B41"></li>
+                <li style="display: flex; align-items: center; gap: 5px; color: #6C7078"><span style="width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #45474D"></span>拆成段落</li>
+                <li aria-hidden="true" style="width: 16px; height: 1.5px; border-radius: 1px; background: #3A3B41"></li>
+                <li style="display: flex; align-items: center; gap: 5px; color: #6C7078"><span style="width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #45474D"></span>建立检索索引</li>
+              </ol>
+              <div style="margin: 9px 0 0 34px; padding: 10px 12px; border-radius: 10px; background: #3B2A15; box-shadow: inset 0 0 0 .5px rgba(242,165,74,0.30); display: flex; align-items: center; gap: 12px">
+                <div style="flex: 1; min-width: 0; font-size: 12.5px; line-height: 19px; color: #D7D8DC">
+                  <div style="font-weight: 600; color: #F2A54A">这是扫描件，暂不支持</div>
+                  <div>请上传文本型 PDF，或先用文字识别工具把它转成文字，再重新上传。</div>
+                </div>
+                <button type="button" style="flex: none; height: 28px; padding: 0 11px; border: 0; border-radius: 8px; background: #2C2D32; box-shadow: 0 0 0 .5px rgba(255,255,255,0.17), 0 1px 2px rgba(0,0,0,.05); font-size: 12.5px; font-weight: 500; color: #F2F2F4; cursor: pointer">重新选择文件</button>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <footer style="display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 12px 18px 14px 22px; border-top: .5px solid rgba(255,255,255,0.12)">
+        <span style="flex: 1; font-size: 12.5px; color: #A2A6AD">处理完的资料会出现在资料库里，研究时就能引用</span>
+        <button type="button" style="height: 32px; padding: 0 16px; border: 0; border-radius: 999px; background: rgba(44,45,50,.85); box-shadow: 0 0 0 .5px rgba(255,255,255,0.19), inset 0 1px 0 rgba(255,255,255,.06), 0 1px 2px rgba(0,0,0,.05); font-size: 13px; font-weight: 500; cursor: pointer">完成</button>
+      </footer>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

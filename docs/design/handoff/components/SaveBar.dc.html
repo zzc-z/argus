@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>组件：保存条</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Noto+Sans+SC:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div role="status" aria-live="polite" style="width: 560px; height: 56px; box-sizing: border-box; border-radius: 18px; background: rgba(255,255,255,.84); -webkit-backdrop-filter: blur(30px) saturate(170%); backdrop-filter: blur(30px) saturate(170%); box-shadow: 0 0 0 .5px rgba(0,0,0,.14), inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(0,0,0,.04), 0 12px 32px rgba(20,22,26,.12); padding: 0 10px 0 18px; display: flex; align-items: center; gap: 10px; font-family: 'Instrument Sans', 'PingFang SC', 'Noto Sans SC', sans-serif; font-variant-numeric: tabular-nums; color: #1D1D1F; -webkit-font-smoothing: antialiased">
+
+  <sc-if value="{{dirty}}" hint-placeholder-val="{{ true }}">
+    <span style="width: 8px; height: 8px; border-radius: 50%; background: #1D1D1F"></span>
+    <span style="font-size: 13.5px; font-weight: 500">{{dirtyText}}</span>
+    <span style="flex: 1"></span>
+    <button type="button" onClick="{{onDiscard}}" style="height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; font: inherit; font-size: 13px; color: #30343C; cursor: pointer">放弃</button>
+    <button type="button" onClick="{{onSave}}" style="height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: #1D1D1F; color: #FFFFFF; font: inherit; font-size: 13.5px; font-weight: 500; box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 2px 6px rgba(20,22,26,.16); cursor: pointer">保存更改</button>
+  </sc-if>
+
+  <sc-if value="{{saved}}" hint-placeholder-val="{{ false }}">
+    <span style="width: 20px; height: 20px; border-radius: 50%; background: #08875A; display: flex; align-items: center; justify-content: center"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span>
+    <span style="font-size: 13.5px; font-weight: 600; color: #06704A">配置已保存</span>
+    <span style="font-size: 12.5px; color: #5E6470">只提交了你改动过的内容</span>
+  </sc-if>
+
+  <sc-if value="{{nochange}}" hint-placeholder-val="{{ false }}">
+    <span style="width: 20px; height: 20px; border-radius: 50%; background: #EEF0F3; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#5E6470" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 11v6M12 7h.01"/></svg></span>
+    <span style="font-size: 13.5px; font-weight: 500; color: #30343C">没有需要保存的改动</span>
+  </sc-if>
+
+  <sc-if value="{{failed}}" hint-placeholder-val="{{ false }}">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9A4D00" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>
+    <span style="font-size: 13.5px; font-weight: 600; color: #9A4D00">保存失败</span>
+    <span style="flex: 1; min-width: 0; font-size: 12.5px; color: #5E6470; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">[失败原因]，改动还在，可以再试一次</span>
+    <button type="button" onClick="{{onSave}}" style="height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: #1D1D1F; color: #FFFFFF; font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer">重试</button>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"kind":{"editor":"enum","options":["dirty","saved","nochange","failed"],"default":"dirty"},"count":{"editor":"int","default":1},"onSave":{"editor":null},"onDiscard":{"editor":null},"$preview":{"width":560,"height":56}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var k = this.props.kind ?? 'dirty';
+    var n = this.props.count ?? 1;
+    var noop = function () {};
+    return {
+      dirty: k === 'dirty', saved: k === 'saved', nochange: k === 'nochange', failed: k === 'failed',
+      dirtyText: '有 ' + n + ' 处改动未保存',
+      onSave: this.props.onSave ?? noop,
+      onDiscard: this.props.onDiscard ?? noop
+    };
+  }
+}
+</script>
+</body>
+</html>
