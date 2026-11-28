@@ -268,6 +268,9 @@ async def test_upload_version_of_ungrouped_source_creates_a_group(
 
     不能让新版本也留 group_id=None——那它跟原资料是两个互不相干的独立
     资料，「版本」这个概念就没了。
+
+    **用生产同款的 autoflush=False session**（见下方 no_autoflush_db
+    fixture 的说明）——autoflush=True 时这条测试会假绿。
     """
     me = await _user(api_db, "v7@t.local")
     original = await _source(api_db, me.id, group_id=None, version_no=1, is_active=True)
@@ -313,13 +316,16 @@ async def test_upload_version_version_no_does_not_leak_across_groups(
     assert resp.json()["version_no"] == 2
 
 
-async def test_upload_version_supersedes_stale_pending_duplicate(
+async def test_upload_version_of_same_content_retries_the_original(
     client: TestClient, api_db: AsyncSession
 ) -> None:
-    """同 hash 的「未建成索引」旧行要作废。
+    """上传的内容**跟这份资料本身一样**时，重试它，不建新版本。
 
-    不做这一步：用户重传同一份文件会建出两条 Source，各自切片各自索引，
-    最后两份都生效、都进检索池——检索会召回两份一模一样的证据。
+    这是「上次摄取失败了，再试一次」——不是「新版本」。
+
+    不特殊处理会让组里一个生效版都不剩：原资料被 supersede（它没建成
+    索引），新版本是 auto_activate=False 永远不会接管 → 这份资料一条都
+    召不回来。
     """
     from app.services.grouping import content_hash
 
@@ -332,13 +338,57 @@ async def test_upload_version_supersedes_stale_pending_duplicate(
         group_id=gid,
         version_no=1,
         is_active=True,
-        status=SourceStatus.PENDING,
+        status=SourceStatus.FAILED,
         content_hash=content_hash(body),
     )
     _auth(client, me)
 
     resp = client.post(
         f"/api/v1/sources/{stale.id}/versions",
+        files={"file": ("same.txt", body, "text/plain")},
+    )
+
+    assert resp.status_code == 201
+    body_out = resp.json()
+    # 复用原资料，没有新建行。
+    assert body_out["id"] == stale.id
+    assert body_out["version_no"] == 1
+    # 回到 pending，等摄取重跑。
+    await api_db.refresh(stale)
+    assert stale.status == SourceStatus.PENDING
+    # 仍是生效版——生效位不能空。
+    assert stale.is_active is True
+
+
+async def test_upload_version_supersedes_other_stale_pending_duplicate(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """**别的**资料的同 hash 未建成索引旧行要作废。
+
+    不做这一步：用户重传同一份文件会建出两条 Source，各自切片各自索引，
+    最后两份都生效、都进检索池——检索会召回两份一模一样的证据。
+    """
+    from app.services.grouping import content_hash
+
+    me = await _user(api_db, "v11@t.local")
+    body = "重复上传的内容".encode()
+    gid = await _group(api_db, me.id)
+    # 目标资料：内容**不同**。
+    target = await _source(api_db, me.id, group_id=gid, version_no=1, is_active=True)
+    # 另一条同 hash 的未建成索引旧行（用户上次误传留下的）。
+    stale = await _source(
+        api_db,
+        me.id,
+        group_id=gid,
+        version_no=2,
+        is_active=False,
+        status=SourceStatus.PENDING,
+        content_hash=content_hash(body),
+    )
+    _auth(client, me)
+
+    resp = client.post(
+        f"/api/v1/sources/{target.id}/versions",
         files={"file": ("same.txt", body, "text/plain")},
     )
 

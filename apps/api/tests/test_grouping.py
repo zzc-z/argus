@@ -225,9 +225,7 @@ def _profile(source_id: int, text: str, group_id: int | None = 1) -> Profile:
 
 def _pool_profiles() -> list[Profile]:
     """候选池：池子里四个人 + 张建鹏的第 1 版。"""
-    profiles = [
-        _profile(i + 1, text, group_id=i + 1) for i, text in enumerate(_POOL_TEXTS)
-    ]
+    profiles = [_profile(i + 1, text, group_id=i + 1) for i, text in enumerate(_POOL_TEXTS)]
     profiles.append(_profile(_ZHANG_PROFILE_ID, _ZHANG_V1, group_id=_ZHANG_PROFILE_ID))
     return profiles
 
@@ -379,8 +377,7 @@ def test_different_people_score_below_threshold() -> None:
     score, matched = similarity(profile_counts(_OUYANG), profiles)
 
     assert score < SIMILARITY_THRESHOLD, (
-        f"不同人的简历相似度 {score:.4f} 未低于阈值 {SIMILARITY_THRESHOLD}——"
-        f"会被误并到同一组"
+        f"不同人的简历相似度 {score:.4f} 未低于阈值 {SIMILARITY_THRESHOLD}——会被误并到同一组"
     )
     # 命中的那份也不是张建鹏
     assert matched != _ZHANG_PROFILE_ID
@@ -786,9 +783,7 @@ async def test_grouping_does_not_leak_across_users(db_session: AsyncSession) -> 
 # ── C 段：生效版切换 ─────────────────────────────────────────
 
 
-async def _make_version_pair(
-    db_session: AsyncSession, user: User
-) -> tuple[int, int, int]:
+async def _make_version_pair(db_session: AsyncSession, user: User) -> tuple[int, int, int]:
     """建一组：旧版生效、新版归档。返回 (group_id, old_id, new_id)。"""
     group_id = await _make_group(db_session, user)
     old_id = await _make_source(
@@ -810,9 +805,7 @@ async def _make_version_pair(
     return group_id, old_id, new_id
 
 
-async def _active_states(
-    db_session: AsyncSession, group_id: int
-) -> dict[int, bool]:
+async def _active_states(db_session: AsyncSession, group_id: int) -> dict[int, bool]:
     """读一组里每份资料的 is_active。
 
     **必须用新查询读，不能信 identity map**：``activate_version`` 走的是
@@ -820,13 +813,17 @@ async def _active_states(
     ``populate_existing=True`` 强制绕过 identity map。
     """
     rows = (
-        await db_session.execute(
-            select(Source)
-            .where(Source.group_id == group_id)
-            .order_by(Source.id)
-            .execution_options(populate_existing=True)
+        (
+            await db_session.execute(
+                select(Source)
+                .where(Source.group_id == group_id)
+                .order_by(Source.id)
+                .execution_options(populate_existing=True)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     return {row.id: row.is_active for row in rows}
 
 
@@ -843,6 +840,10 @@ async def test_activate_version_activates_target_and_archives_others(
     group_id, old_id, new_id = await _make_version_pair(db_session, user)
 
     await activate_version(db_session, await _get_source(db_session, new_id))
+    # 显式 flush 再读——测试用的 session 是 autoflush=False（与生产同配置），
+    # 不 flush 的话下面的 SELECT 读的是数据库里的旧值，看不到这次改动。
+    # 生产里这一步由调用方的 commit 完成。
+    await db_session.flush()
 
     states = await _active_states(db_session, group_id)
     assert states[new_id] is True, "目标版本应被设为生效"
@@ -892,9 +893,11 @@ async def test_activate_version_does_not_commit(db_session: AsyncSession) -> Non
     group_id, old_id, new_id = await _make_version_pair(db_session, user)
 
     await activate_version(db_session, await _get_source(db_session, new_id))
-    assert (await _get_source(db_session, new_id)).is_active is True, (
-        "调用后当前事务里应已改成生效"
-    )
+    # 显式 flush 再读——测试用的 session 是 autoflush=False（与生产同配置），
+    # 不 flush 的话读的是数据库里的旧值。这里 flush 但**不 commit**，
+    # 所以后面的 rollback 仍然能验证「改动没被提交」。
+    await db_session.flush()
+    assert (await _get_source(db_session, new_id)).is_active is True, "调用后当前事务里应已改成生效"
 
     await db_session.rollback()
 
@@ -1433,9 +1436,9 @@ async def test_find_duplicate_hash_ignores_not_indexed_sources(
         status=SourceStatus.FAILED,
     )
 
-    assert (
-        await find_duplicate_hash(db_session, user.id, digest)
-    ) is None, "还没建成索引的不该算重复"
+    assert (await find_duplicate_hash(db_session, user.id, digest)) is None, (
+        "还没建成索引的不该算重复"
+    )
     assert (
         await find_duplicate_hash(db_session, user.id, content_hash(b"failed file bytes"))
     ) is None, "摄取失败的也不该算重复"
@@ -1534,14 +1537,15 @@ async def test_new_upload_profile_uses_chunks_not_raw_blocks(
     from app.services.source_versions import _profile_text
 
     # 一份长文档：正文远超 8 片切片的量级。
-    long_text = ("张建鹏 13800138000 zhangjp@example.com 北京 后端开发工程师 "
-                 "字节跳动 推荐系统召回链路 实时特征平台 " * 2000)
+    long_text = (
+        "张建鹏 13800138000 zhangjp@example.com 北京 后端开发工程师 "
+        "字节跳动 推荐系统召回链路 实时特征平台 " * 2000
+    )
 
     profile = await _profile_text(long_text.encode(), SourceType.TEXT)
 
     # 8 片 × 512 字符 ≈ 4096。留一倍余量给切片器的实际切法。
     assert len(profile) <= 4096 * 2, (
-        f"画像文本 {len(profile)} 字，超出「8 片切片」的量级——"
-        "说明还在用解析块而不是切片"
+        f"画像文本 {len(profile)} 字，超出「8 片切片」的量级——说明还在用解析块而不是切片"
     )
     assert len(profile) > 0

@@ -311,7 +311,22 @@ async def create_version(
             "这份资料已经上传过了",
         )
 
-    # 同 hash 的「未建成索引」旧行作废——与普通上传同一套处理。
+    # 用户传的**就是这份资料本身的内容**（同 hash）——这不是「新版本」，
+    # 是「重试这一份」（上一次摄取失败了，想再试一次）。
+    #
+    # 不特殊处理会让组里一个生效版都不剩：下面 ``supersede_stale_pending``
+    # 会把原资料作废（它没建成索引），而新版本是 ``auto_activate=False``
+    # ——永远不会接管生效位。结果这份资料一条都召不回来。
+    if source.content_hash == digest:
+        # 原资料还在就复用它：回到 pending 重跑摄取，不建新行。
+        source.status = SourceStatus.PENDING
+        source.is_active = True
+        source.error_message = None
+        await db.commit()
+        _schedule_ingest(source.id, payload)
+        return _to_response(source)
+
+    # 同 hash 的「未建成索引」**其它**旧行作废——与普通上传同一套处理。
     # 不做这一步，用户重传同一份文件会建出两条 Source，各自切片各自索引，
     # 最后**两份都生效、都进检索池**（普通上传路径靠
     # ``create_source_from_upload`` 里的这一步挡）。
@@ -329,13 +344,16 @@ async def create_version(
         source.version_no = 1
         source.is_active = True
 
-    # 组内版本号 = 当前最大 + 1。
-    max_no = await db.scalar(
-        select(func.max(Source.version_no)).where(
-            Source.group_id == group_id,
-            Source.user_id == user.id,
-        )
-    )
+    # 组内版本号 = 原资料的版本号 + 1。
+    #
+    # **不用 `select(func.max(...))` 查**：`app/db.py` 的 SessionLocal 是
+    # `autoflush=False`，上面刚改的 ``source.group_id`` 还没 flush，
+    # 查出来的 max 是 None（组里只有刚改的那一条，看不见）——新版本
+    # 算成 version_no=1，跟原资料撞号。
+    #
+    # 直接用 ``source.version_no + 1``：原资料本来就是这个组里版本号
+    # 最大的（它是生效版），加一就是新版本号。
+    next_version_no = source.version_no + 1
 
     new_source = Source(
         user_id=user.id,
@@ -346,7 +364,7 @@ async def create_version(
         status=SourceStatus.PENDING,
         content_hash=digest,
         group_id=group_id,
-        version_no=(max_no or 0) + 1,
+        version_no=next_version_no,
         # **不生效**：用户要手动切。见上面的说明。
         is_active=False,
         # 摄取成功后**也不自动接管**——``grouping.activate_if_newest``

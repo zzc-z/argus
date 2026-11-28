@@ -305,7 +305,19 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
-    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    # **autoflush=False——与 app.db 的 SessionLocal 同配置。**
+    #
+    # 默认 autoflush=True：任何 SELECT 之前 ORM 会自动把 pending 的改动写进库。
+    # 生产用 autoflush=False（显式控制 flush 时机），两者行为不同——
+    # 代码里「改了字段紧接着 SELECT 查它」在测试里查得到、在生产查不到，
+    # **测试假绿**。
+    #
+    # 真实踩过的坑：``create_version`` 里给原资料赋了 group_id（未 flush），
+    # 紧接着用 SELECT 算组内最大 version_no——测试里 autoflush 悄悄把改动
+    # 写进去了所以绿，生产里查不到、两个版本撞同一个号。
+    factory = async_sessionmaker(
+        engine, class_=AsyncSession, expire_on_commit=False, autoflush=False
+    )
     async with factory() as session:
         yield session
 
