@@ -36,22 +36,34 @@
 
 import type * as React from 'react'
 
-import { IconSpan } from '@/components/common/IconSpan'
+import { CircleAlert, ClipboardCheck, ShieldCheck, type LucideIcon } from 'lucide-react'
+
 import type { FaithfulnessEventV, UnsupportedV } from '@/lib/api/sse'
-import styles from './index.module.css'
 
 export interface FaithfulnessPanelProps {
   report: FaithfulnessEventV
 }
 
 interface PanelShellProps {
-  icon: string
-  /** CSS Modules 的类名类型是 `string | undefined`，与取值方式保持一致。 */
-  iconClass: string | undefined
+  icon: LucideIcon
+  /** 图标颜色（设计 token 工具类）。 */
+  iconClass: string
   tag: string
-  tagClass: string | undefined
+  /** 标签底色与字色（设计 token 工具类）。 */
+  tagClass: string
   children: React.ReactNode
 }
+
+/**
+ * 三种语气的配色。设计规范：证据绿只表示「已核对 / 可引用」，琥珀只表示
+ * 「存疑 / 需要处理」，不用红色。没有结论的状态（校验中 / 未完成 / 未校验）
+ * 用中性灰——它们不是好消息也不是坏消息，只是「还不知道」。
+ */
+const TONE = {
+  ok: { icon: 'text-evidence', tag: 'bg-evidence-tint text-evidence-text' },
+  warn: { icon: 'text-caution', tag: 'bg-caution-bg text-caution' },
+  muted: { icon: 'text-body-secondary', tag: 'bg-muted text-body-secondary' },
+} as const
 
 /**
  * 通过率的展示文本。
@@ -69,7 +81,7 @@ function formatRate(report: FaithfulnessEventV): string {
 function MissingHint({ numbers }: { numbers: number[] }) {
   if (numbers.length === 0) return null
   return (
-    <p className={styles.missing}>
+    <p className="mt-1.5 mb-0 text-[12.5px] text-caution">
       正文中有 {numbers.map((n) => `[${n}]`).join('、')} 未出现在引用表中。
     </p>
   )
@@ -85,13 +97,19 @@ function MissingHint({ numbers }: { numbers: number[] }) {
  * 没落在这里就自动得知「结论开始了」——这个组件的整个立论就是让用户知道
  * 结论到没到，对读屏用户这条链不能断。
  */
-function PanelShell({ icon, iconClass, tag, tagClass, children }: PanelShellProps) {
+function PanelShell({ icon: Icon, iconClass, tag, tagClass, children }: PanelShellProps) {
   return (
-    <section className={styles.panel} aria-label="引用校验" role="status">
-      <div className={styles.head}>
-        <IconSpan name={icon} size={14} className={iconClass} />
+    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- <output> 只能装行内内容，面板里有段落与列表
+    <section role="status"
+      className="mt-4 rounded-card bg-subtle px-3.5 py-3 shadow-[0_0_0_0.5px_rgb(0_0_0/0.08)]"
+      aria-label="引用校验"
+    >
+      <div className="flex items-center gap-2 text-[13px] font-semibold text-title">
+        <Icon aria-hidden="true" size={14} strokeWidth={2} className={iconClass} />
         <span>引用校验</span>
-        <span className={tagClass}>{tag}</span>
+        <span className={`ml-auto rounded-pill px-2 py-px text-[12px] font-medium ${tagClass}`}>
+          {tag}
+        </span>
       </div>
       {children}
     </section>
@@ -102,12 +120,12 @@ function PanelShell({ icon, iconClass, tag, tagClass, children }: PanelShellProp
 export function FaithfulnessPending() {
   return (
     <PanelShell
-      icon="fact_check"
-      iconClass={styles.headIconMuted}
+      icon={ClipboardCheck}
+      iconClass={TONE.muted.icon}
       tag="校验中"
-      tagClass={styles.tagMuted}
+      tagClass={TONE.muted.tag}
     >
-      <p className={styles.reason}>正在核对引用是否能在原文中找到支撑，结果稍后给出。</p>
+      <p className="mt-1.5 mb-0 text-[13px] leading-5 text-body-secondary">正在核对引用是否能在原文中找到支撑，结果稍后给出。</p>
     </PanelShell>
   )
 }
@@ -125,12 +143,12 @@ export function FaithfulnessPending() {
 export function FaithfulnessAbort() {
   return (
     <PanelShell
-      icon="fact_check"
-      iconClass={styles.headIconMuted}
+      icon={ClipboardCheck}
+      iconClass={TONE.muted.icon}
       tag="未完成"
-      tagClass={styles.tagMuted}
+      tagClass={TONE.muted.tag}
     >
-      <p className={styles.reason}>
+      <p className="mt-1.5 mb-0 text-[13px] leading-5 text-body-secondary">
         校验未完成，引用是否被原文支撑尚未核对。重试本次提问可得到结论。
       </p>
     </PanelShell>
@@ -140,11 +158,15 @@ export function FaithfulnessAbort() {
 /** 一条未被支撑的引用。单独成组件是为了把 JSX 嵌套压回 4 层上限内。 */
 function UnsupportedItem({ item }: { item: UnsupportedV }) {
   return (
-    <li className={styles.item}>
-      <span className={styles.footnote}>[{item.footnote}]</span>
-      <div className={styles.itemBody}>
-        <p className={styles.sentence}>{item.sentence}</p>
-        {item.reason && <p className={styles.itemReason}>{item.reason}</p>}
+    <li className="flex gap-2.5 rounded-row bg-surface px-3 py-2">
+      <span className="shrink-0 font-code text-[12px] font-semibold text-caution">
+        [{item.footnote}]
+      </span>
+      <div className="min-w-0">
+        <p className="m-0 text-[13px] leading-5 text-title">{item.sentence}</p>
+        {item.reason && (
+          <p className="mt-0.5 mb-0 text-[12.5px] leading-[19px] text-body-secondary">{item.reason}</p>
+        )}
       </div>
     </li>
   )
@@ -158,32 +180,33 @@ export function FaithfulnessPanel({ report }: FaithfulnessPanelProps) {
   if (report.skipped || report.checked === 0) {
     return (
       <PanelShell
-        icon="fact_check"
-        iconClass={styles.headIconMuted}
+        icon={ClipboardCheck}
+        iconClass={TONE.muted.icon}
         tag="未校验"
-        tagClass={styles.tagMuted}
+        tagClass={TONE.muted.tag}
       >
-        <p className={styles.reason}>{report.reason || '本次运行没有可校验的引用'}</p>
+        <p className="mt-1.5 mb-0 text-[13px] leading-5 text-body-secondary">{report.reason || '本次运行没有可校验的引用'}</p>
         <MissingHint numbers={report.missing} />
       </PanelShell>
     )
   }
 
   const hasIssues = report.unsupported.length > 0
+  const tone = hasIssues ? TONE.warn : TONE.ok
 
   return (
     <PanelShell
-      icon={hasIssues ? 'error_outline' : 'verified'}
-      iconClass={hasIssues ? styles.headIconWarn : styles.headIconOk}
+      icon={hasIssues ? CircleAlert : ShieldCheck}
+      iconClass={tone.icon}
       tag={formatRate(report)}
-      tagClass={hasIssues ? styles.tagWarn : styles.tagOk}
+      tagClass={tone.tag}
     >
       {/* 分母是「实际判定过的条数」，不是报告里的角标总数。这里显式写出
           两个数字，避免用户把「20 条角标校验了 18 条」误读成漏了 2 条。
 
           注意「条」指的是**判定项**：同一角标被多个句子引用时，每个句子
           是独立的一项（后端逐条判定），所以 checked 可能大于角标数。 */}
-      <p className={styles.reason}>
+      <p className="mt-1.5 mb-0 text-[13px] leading-5 text-body-secondary">
         已判定 {report.checked} 条引用，其中 {report.supported} 条能在原文中找到支撑
         {report.unsupported.length > 0 && `，${report.unsupported.length} 条未能找到`}。
       </p>
@@ -195,7 +218,8 @@ export function FaithfulnessPanel({ report }: FaithfulnessPanelProps) {
         // 列表语义（读屏不再播报「N 项列表」）——这不算 bug，是 WebKit 对
         // 「视觉上去掉项目符号的列表」的既定处理，且是否触发还取决于嵌套上下文。
         // role="list" 是标准补法，CSS 补不了这个语义。
-        <ul className={styles.list} role="list">
+        // oxlint-disable-next-line jsx-a11y/no-redundant-roles -- Safari 对 list-style:none 的列表会去掉列表语义，见上方注释
+        <ul className="mt-2 mb-0 flex list-none flex-col gap-1.5 p-0" role="list">
           {/* key 必须含 variant：同一角标被多个句子引用时，后端会产出**多条**
               Unsupported（每个句子一条）。只用 footnote 会让 React 复用同一个
               DOM 节点，列表项显示的内容会串。 */}
