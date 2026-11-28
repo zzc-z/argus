@@ -1,0 +1,233 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { CircleCheck, Upload } from 'lucide-react'
+
+import {
+  fetchSourceCitations,
+  fetchSourceVersions,
+  type SourceCitationV,
+  type SourceVersionV,
+} from '@/lib/api/sources'
+import { formatRelativeTime, type SourceGroup } from '../../lib/libraryTypes'
+
+/**
+ * 资料行展开后的详情面板。
+ *
+ * 设计稿 `LibList.dc.html` 的展开区是左右两块：
+ * - **左**：版本清单 + 「上传新版本」
+ * - **右**：引用它的研究 + 被引页码
+ *
+ * 两个数据都是**按需拉**的（`/versions` 与 `/citations`），展开时才请求——
+ * 列表页一次拿全部资料的版本与引用会让首屏变成 N×2 个请求。
+ *
+ * 拉取失败**就地显示**而不是静默：用户展开是为了看内容，看到一个空面板
+ * 会以为「这资料没有版本 / 没被引用过」。
+ */
+export interface LibraryVersionPanelProps {
+  group: SourceGroup
+  /** 切换生效版。 */
+  onActivate: (sourceId: number) => void
+  /** 上传新版本。 */
+  onUploadVersion: (sourceId: number, file: File) => void
+}
+
+export function LibraryVersionPanel({
+  group,
+  onActivate,
+  onUploadVersion,
+}: LibraryVersionPanelProps) {
+  const [versions, setVersions] = useState<SourceVersionV[] | null>(null)
+  const [citations, setCitations] = useState<SourceCitationV[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  const primaryId = group.primary.id
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let cancelled = false
+
+    // 两个请求都拉，任一失败都要说出来——但不互相阻塞。
+    void fetchSourceVersions(primaryId, controller.signal)
+      .then((data) => {
+        if (!cancelled) setVersions(data.items)
+        return data
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError('版本清单加载失败')
+      })
+
+    void fetchSourceCitations(primaryId, controller.signal)
+      .then((data) => {
+        if (!cancelled) setCitations(data.items)
+        return data
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError('引用记录加载失败')
+      })
+
+    return () => {
+      cancelled = true
+      controller.abort()
+    }
+  }, [primaryId])
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2.5">
+      <section aria-label="版本" className="rounded-[12px] bg-subtle px-3 py-2.5">
+        <h3 className="mb-1 text-[12px] font-semibold text-body-secondary">版本</h3>
+
+        {loadError ? (
+          <p role="alert" className="py-1 text-[12px] text-caution">
+            {loadError}
+          </p>
+        ) : null}
+
+        {versions === null && !loadError ? (
+          <p className="py-1 text-[12px] text-body-secondary">加载中…</p>
+        ) : null}
+
+        {versions?.map((version) => (
+          <VersionRow
+            key={version.id}
+            version={version}
+            onActivate={onActivate}
+          />
+        ))}
+
+        <label className="mt-1 flex h-7 cursor-pointer items-center gap-1.5 bg-transparent px-1 text-[12.5px] text-body">
+          <Upload size={13} strokeWidth={2} />
+          上传新版本
+          <input
+            type="file"
+            className="hidden"
+            aria-label="上传新版本"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (file) onUploadVersion(primaryId, file)
+            }}
+          />
+        </label>
+      </section>
+
+      <section aria-label="引用它的研究" className="rounded-[12px] bg-subtle px-3 py-2.5">
+        <h3 className="mb-1.5 text-[12px] font-semibold text-body-secondary">
+          引用它的研究
+        </h3>
+
+        {citations === null && !loadError ? (
+          <p className="py-1 text-[12px] text-body-secondary">加载中…</p>
+        ) : null}
+
+        {citations?.length === 0 ? (
+          <p className="py-1 text-[12px] text-body-tertiary">还没有研究引用过它</p>
+        ) : null}
+
+        {citations?.map((citation) => (
+          <CitationCard key={citation.report_id} citation={citation} />
+        ))}
+      </section>
+    </div>
+  )
+}
+
+/** 版本清单里的一行。 */
+function VersionRow({
+  version,
+  onActivate,
+}: {
+  version: SourceVersionV
+  onActivate: (sourceId: number) => void
+}) {
+  const marker = version.is_active ? (
+    <span
+      aria-hidden="true"
+      className="h-4 w-4 shrink-0 rounded-full border-[5px] border-evidence bg-surface"
+    />
+  ) : (
+    <span
+      aria-hidden="true"
+      className="h-4 w-4 shrink-0 rounded-full border-[1.5px] border-strong bg-surface"
+    />
+  )
+
+  return (
+    <div className="flex h-[38px] items-center gap-2.5 border-t-[0.5px] border-divider first:border-t-0">
+      {marker}
+      <span className="text-[13px] font-semibold">v{version.version_no}</span>
+      {version.is_active ? (
+        <span className="rounded-pill bg-evidence-tint px-2 text-[12px] font-semibold leading-[19px] text-evidence-text">
+          生效中
+        </span>
+      ) : null}
+      <span className="text-[12.5px] text-body-secondary">
+        {formatRelativeTime(version.created_at)}上传
+      </span>
+      <span className="flex-1" />
+      <VersionAction version={version} onActivate={onActivate} />
+    </div>
+  )
+}
+
+/**
+ * 版本行尾的动作。
+ *
+ * 只有**已建成索引且未生效**的版本给「设为生效版」——没建成索引的版本
+ * 接管生效位等于「整组都搜不到」，后端也会以 409 拒掉（见
+ * `source_versions.NotIndexableError`）。前端不给点不出错的按钮。
+ */
+function VersionAction({
+  version,
+  onActivate,
+}: {
+  version: SourceVersionV
+  onActivate: (sourceId: number) => void
+}) {
+  if (version.status !== 'indexed') {
+    const text = version.status === 'failed' ? '没能处理' : '还在处理'
+    return <span className="text-[12.5px] text-body-tertiary">{text}</span>
+  }
+  if (version.is_active) {
+    return null
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => onActivate(version.id)}
+      className="h-[26px] rounded-[7px] bg-surface px-2.5 text-[12.5px] text-title shadow-[0_0_0_0.5px_rgb(0_0_0/0.14),inset_0_1px_0_#fff,0_1px_2px_rgb(20_22_26/0.05)]"
+    >
+      设为生效版
+    </button>
+  )
+}
+
+/** 「引用它的研究」里的一张卡。 */
+function CitationCard({ citation }: { citation: SourceCitationV }) {
+  return (
+    <a
+      href={`/report/${citation.report_id}`}
+      className="flex items-center gap-2.5 rounded-[10px] bg-surface px-2.5 py-2 text-title no-underline shadow-[0_0_0_0.5px_rgb(0_0_0/0.08)]"
+    >
+      <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[7px] bg-evidence-tint">
+        <CircleCheck size={14} strokeWidth={2} className="text-evidence" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-[13px] font-semibold">
+          {citation.question}
+        </span>
+        <span className="mt-0.5 flex items-center gap-1.5 text-[12px] text-body-secondary">
+          {citation.pages.length > 0 ? (
+            <span>引用了第 {citation.pages.join('、')} 页</span>
+          ) : (
+            <span>引用了 {citation.cite_count} 处</span>
+          )}
+          <span className="inline-flex h-[15px] min-w-[15px] items-center justify-center rounded-[4px] bg-evidence-tint px-1 text-[12px] font-semibold leading-none text-evidence-text">
+            {citation.cite_count}
+          </span>
+        </span>
+      </span>
+      <span className="whitespace-nowrap text-[12.5px] text-body">打开报告 ↗</span>
+    </a>
+  )
+}

@@ -1,5 +1,5 @@
 /**
- * add-sources 页的队列行：后端 `SourceV` 的展示态映射。
+ * 「添加资料」弹窗的队列行：后端 `SourceV` 的展示态映射。
  *
  * ## 为什么进度条是「不定长」而不是百分比
  *
@@ -16,7 +16,7 @@
 
 import type { SourceV } from '@/lib/api/sources'
 
-import { KIND_LABELS } from '../../library/lib/sourceKind'
+import { KIND_LABELS } from './sourceKind'
 
 export interface QueueRowItem {
   id: number

@@ -1,245 +1,606 @@
 'use client'
 
-import * as React from 'react'
-import { EmptyState } from '@/components/common/EmptyState'
-import { useRouter } from 'next/navigation'
-
-import { PageLayout } from '@/components/common/PageLayout'
-import { SourceFilterBar } from './components/SourceFilterBar'
-import { SourceFilterSidebar } from './components/SourceFilterSidebar'
-import { SourceBulkRibbon } from './components/SourceBulkRibbon'
-import { SourceTable } from './components/SourceTable'
-import { SourcePagination } from './components/SourcePagination'
+import { useEffect, useRef, useState } from 'react'
+import { Toolbar } from '@/components/shell'
 import { ApiError } from '@/lib/api/client'
-import { activateSource, deleteSource, fetchSources, type SourceV as ApiSource } from '@/lib/api/sources'
 import {
-  countByStatus,
-  countByType,
-  type TabKey,
-  filterSources,
-  toSourceRows,
-  type RowStatus,
-} from './lib/sourceTypes'
-import styles from './page.module.css'
+  activateSource,
+  deleteSource,
+  fetchSource,
+  fetchSources,
+  uploadSource,
+  uploadSourceVersion,
+  type SourceV,
+} from '@/lib/api/sources'
 
-export default function SourcesPage() {
-  const router = useRouter()
-  // 存的是**后端对象**而非表格行：筛选与统计都要原始 status / source_type，
-  // 映射后的展示态（status 已压成 3 态、kind 已翻成英文标签）反推不回去。
-  const [sources, setSources] = React.useState<ApiSource[]>([])
-  const [loading, setLoading] = React.useState(true)
-  const [errorText, setErrorText] = React.useState<string | null>(null)
-  // **字符串**：PlainTable 的 getRowId/selectedIds 契约是 string。
-  // 真要发请求时 Number() 转回——后端 id 是 int。
-  const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set())
-  // 筛选状态。空集合 = 不过滤该维度。
-  // 筛选的语义是**tab**（pdf/html/text），不是后端的 source_type。
-  // 用 tab key 做 state 类型，「映射到一个不存在的 tab」就变成编译错误。
-  const [selectedTypes, setSelectedTypes] = React.useState<ReadonlySet<TabKey>>(new Set())
-  const [selectedStatuses, setSelectedStatuses] = React.useState<ReadonlySet<RowStatus>>(new Set())
+import { AddSourceDialog } from './components/AddSourceDialog'
+import { LibraryBatchBar } from './components/LibraryBatchBar'
+import { LibraryEmptyState } from './components/LibraryEmptyState'
+import { LibraryFilterBar } from './components/LibraryFilterBar'
+import { LibraryRow } from './components/LibraryRow'
+import {
+  filterGroups,
+  groupSources,
+  sortGroups,
+  type SortKey,
+  type SourceGroup,
+  type StatusFilter,
+} from './lib/libraryTypes'
 
-  const refresh = React.useCallback(async (signal: AbortSignal) => {
-    try {
-      const data = await fetchSources(signal)
-      setSources(data.items)
-      setErrorText(null)
-    } catch (err) {
-      if (signal.aborted) return
-      // 401 不在这里报：登录态由布局层的 AuthGuard 负责（未登录时它把
-      // 整页换成登录入口）。列表页再弹一条「未登录」横幅，等于把同一件事
-      // 说两遍，且它会盖在筛选栏上方、看起来像筛选坏了。
-      if (err instanceof ApiError && err.status === 401) {
-        setErrorText(null)
-        return
+/**
+ * 资料库页。
+ *
+ * 视觉规格来自设计稿 `docs/design/handoff/screens/library/LibList.dc.html`
+ * （列表）、`LibEmpty.dc.html`（空状态）、`LibBatch.dc.html`（批量删除）、
+ * `LibAdd.dc.html`（添加资料弹窗）。
+ *
+ * ## 与旧页面的差别
+ *
+ * 旧版是**后台表格**（PlainTable + 侧栏筛选 + 表格分页），这一版是
+ * **可以逐行展开的文件列表**。数据逻辑（fetch / 筛选 / 批量删除 / 错误提示）
+ * 全部保留，只换展示层。
+ *
+ * ## 一行 = 一份资料（不是一行 = 一个版本）
+ *
+ * 后端 `GET /sources` 返回的是**每个版本一行**（`Source.list_owned` 明确
+ * 包含归档旧版）。设计稿的列表是「一份资料一行，展开看版本」——所以前端
+ * 按 `group_id` 把行收成组（见 `lib/libraryTypes.ts` 的 `groupSources`）。
+ */
+export default function LibraryPage() {
+  // 存的是**后端对象**而非展示行：筛选与统计都要原始 status / source_type，
+  // 映射后的展示态反推不回去。
+  const [sources, setSources] = useState<SourceV[]>([])
+  const [loading, setLoading] = useState(true)
+  const [errorText, setErrorText] = useState<string | null>(null)
+  // **字符串**：勾选集合存的是分组 key（`g<group_id>` / `s<id>`）。
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set())
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [typeFilter, setTypeFilter] = useState<'all' | SourceV['source_type']>('all')
+  const [sortKey, setSortKey] = useState<SortKey>('recent')
+  const [search, setSearch] = useState('')
+  const [dialogOpen, setDialogOpen] = useState(false)
+  /**
+   * 上传新版本后的待决项：`{ versionId, title }`。
+   *
+   * 新版本**不会自动生效**（后端 `auto_activate=false`），所以前端必须
+   * 让用户选「设为生效版」还是「先放着」——不提示的话，用户会以为上传
+   * 的新内容已经被检索到了。
+   */
+  const [pendingVersion, setPendingVersion] = useState<{
+    versionId: number
+    title: string
+  } | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function load() {
+      try {
+        const items = await loadSources(controller.signal)
+        if (controller.signal.aborted) return
+        setSources(items)
+      } catch (err: unknown) {
+        if (controller.signal.aborted) return
+        // 401 不在这里报：登录态由布局层的 AuthGuard 负责（未登录时它把
+        // 整页换成登录入口）。列表页再弹一条「未登录」横幅，等于把同一件事
+        // 说两遍，且它会盖在筛选栏上方、看起来像筛选坏了。
+        if (!(err instanceof ApiError && err.status === 401)) {
+          setErrorText(err instanceof Error ? err.message : '加载资料失败')
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false)
       }
-      setErrorText(err instanceof Error ? err.message : '加载资料失败')
-    } finally {
-      if (!signal.aborted) setLoading(false)
     }
+
+    // setSources / setLoading 发生在**异步网络请求的回调里**（await 之后），
+    // 不是 effect body 里的同步调用——所以不触发 react-hooks/set-state-in-effect。
+    // 与 `lib/auth/UserContext.tsx` 同一处理：本项目不引数据层，effect 是
+    // 唯一选择。
+    void load()
+    return () => controller.abort()
   }, [])
 
-  React.useEffect(() => {
-    const controller = new AbortController()
-    // react-hooks/set-state-in-effect 的误报：setRows 发生在**异步网络请求的
-    // 回调里**（await 之后），不是 effect body 里的同步调用。与
-    // `lib/auth/UserContext.tsx` 同一处理——本项目不引数据层，effect 是唯一选择。
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void refresh(controller.signal)
-    return () => controller.abort()
-  }, [refresh])
-
-  const rows = React.useMemo(
-    () => toSourceRows(filterSources(sources, selectedTypes, selectedStatuses)),
-    [sources, selectedTypes, selectedStatuses],
+  const groups = groupSources(sources)
+  const visibleGroups = sortGroups(
+    filterGroups(groups, { status: statusFilter, type: typeFilter, search }),
+    sortKey,
   )
 
-  const typeCounts = React.useMemo(() => countByType(sources), [sources])
-  const statusCounts = React.useMemo(() => countByStatus(sources), [sources])
-
-  const toggleIn =
-    <T,>(set: React.Dispatch<React.SetStateAction<ReadonlySet<T>>>) =>
-    (v: T) =>
-      set((prev) => {
-        const next = new Set(prev)
-        if (next.has(v)) next.delete(v)
-        else next.add(v)
-        return next
-      })
-
-  const toggleType = toggleIn(setSelectedTypes)
-  const toggleStatus = toggleIn(setSelectedStatuses)
-
-  const toggleRow = (id: string) => {
-    setSelectedIds((prev) => {
+  const toggleCheck = (groupKey: string) => {
+    setSelectedKeys((prev) => {
       const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
+      if (next.has(groupKey)) next.delete(groupKey)
+      else next.add(groupKey)
       return next
     })
   }
 
-  const toggleAll = () => {
-    setSelectedIds((prev) => {
-      if (prev.size === rows.length) return new Set()
-      return new Set(rows.map((r) => String(r.id)))
-    })
+  const selectAll = () => {
+    setSelectedKeys(new Set(visibleGroups.map((g) => g.key)))
   }
 
-  const allChecked = rows.length > 0 && selectedIds.size === rows.length
-  const indeterminate = selectedIds.size > 0 && selectedIds.size < rows.length
+  const clearSelection = () => {
+    setSelectedKeys(new Set())
+  }
 
-  const indexedCount = rows.filter((r) => r.status === 'ready' || r.status === 'processing').length
-  const failedCount = rows.filter((r) => r.status === 'failed').length
+  /**
+   * 重新拉全量。
+   *
+   * 切换生效版、删资料、上传新版本之后都要重来一遍：那些操作会改整组
+   * 的状态（组内其他版本转归档、生效版接管），本地改一行要同步维护
+   * 「哪些行同组」——那是后端的判断，前端不该猜。
+   */
+  const refresh = async () => {
+    try {
+      const items = await loadSources()
+      setSources(items)
+      setErrorText(null)
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : '加载资料失败')
+    }
+  }
 
-  const onBulkDelete = React.useCallback(async () => {
-    const ids = [...selectedIds]
-    if (ids.length === 0) return
-    // 删资料不可撤销（连带删掉它的全部切片与向量），必须先确认。
-    // 用 window.confirm：与 settings 页既有的破坏性操作同一套交互。
-    const ok = window.confirm(
-      `确认删除选中的 ${ids.length} 份资料？\n\n删除后其全部切片与向量都会一并移除，且无法恢复。`,
-    )
-    if (!ok) return
+  /**
+   * 批量删除。
+   *
+   * 逐条串行而不是 `Promise.all`：并发删时任意一条失败会让整个 all
+   * reject，已成功的那些却无从得知，用户只看到「什么都没删」。串行能
+   * 精确报出「删了几份、失败几份」。
+   */
+  const deleteSelected = async () => {
+    const keys = [...selectedKeys]
+    if (keys.length === 0) return
 
     setErrorText(null)
-    // 逐条串行而不是 Promise.all：并发删时任意一条失败会让整个 all reject，
-    // 已成功的那些却无从得知，用户只看到「什么都没删」。串行能精确报出
-    // 「删了几份、失败几份」。
+    // 勾选的是「这份资料」，不是「这个版本」——先按 key 找到组。
+    const byKey = new Map<string, SourceGroup>()
+    for (const group of groups) byKey.set(group.key, group)
+
     let failed = 0
-    for (const id of ids) {
+    /* oxlint-disable eslint/no-await-in-loop, react-doctor/async-await-in-loop --
+       **刻意串行**：并发删时任意一条失败会让整个 all reject，已成功的那些
+       却无从得知，用户只看到「什么都没删」。串行能精确报出「删了几份、
+       失败几份」。 */
+    for (const key of keys) {
+      const group = byKey.get(key)
+      if (!group) continue
       try {
-        await deleteSource(Number(id))
+        // 删的是**组内所有版本**：只删代表版会让组里剩下旧版，它接管生效
+        // 位——用户以为删干净了，结果这份资料还在库里。
+        for (const version of group.versions) {
+          await deleteSource(version.id)
+        }
       } catch {
         failed += 1
       }
     }
+    /* oxlint-enable eslint/no-await-in-loop, react-doctor/async-await-in-loop */
     setErrorText(failed === 0 ? null : `${failed} 份删除失败，其余已删除`)
-    setSelectedIds(new Set())
-    await refresh(new AbortController().signal)
-  }, [selectedIds, refresh])
+    clearSelection()
+    await refresh()
+  }
 
-  const onActivate = React.useCallback(
-    async (sourceId: number) => {
-      setErrorText(null)
+  const onActivate = async (sourceId: number) => {
+    setErrorText(null)
+    try {
+      await activateSource(sourceId)
+    } catch (err) {
+      // 失败要说出来——「点了没反应」会让用户以为按钮坏了，
+      // 而实际是后端拒绝了或网络挂了。
+      setErrorText(err instanceof Error ? err.message : '切换生效版本失败')
+      return
+    }
+    await refresh()
+  }
+
+  /**
+   * 上传新版本。
+   *
+   * 上传后**不自动生效**（后端 `auto_activate=false`），所以弹一个选择：
+   * 「设为生效版」还是「先放着」。这是用户明确要求的交互。
+   */
+  const onUploadVersion = async (sourceId: number, file: File) => {
+    setErrorText(null)
+    try {
+      const created = await uploadSourceVersion(sourceId, file)
+      setPendingVersion({ versionId: created.id, title: created.title })
+      await refresh()
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : '上传新版本失败')
+    }
+  }
+
+  /** 空状态里的「选择文件」：直接上传。 */
+  const uploadFiles = async (files: File[]) => {
+    if (files.length === 0) return
+    setErrorText(null)
+    /* oxlint-disable eslint/no-await-in-loop, react-doctor/async-await-in-loop --
+       串行上传：后端 `upload_source` 一次只接一个文件，并发没有收益。 */
+    for (const file of files) {
       try {
-        await activateSource(sourceId)
+        await uploadSource(file)
       } catch (err) {
-        // 失败要说出来——「点了没反应」会让用户以为按钮坏了，
-        // 而实际是后端拒绝了或网络挂了。
-        setErrorText(err instanceof Error ? err.message : '切换生效版本失败')
-        return
+        setErrorText(err instanceof Error ? err.message : '上传失败')
       }
-      // 切换后组内其他版本会转归档，整份列表的状态都变了——
-      // 重新拉全量而不是本地改一行：本地改要同步维护「哪些行同组」，
-      // 那是后端的判断，前端不该猜。
-      await refresh(new AbortController().signal)
-    },
-    [refresh],
-  )
+    }
+    /* oxlint-enable eslint/no-await-in-loop, react-doctor/async-await-in-loop */
+    await refresh()
+  }
 
   return (
-    <PageLayout
-      header={{
-        title: '资料库 (Source Library)',
-        enLabel: 'RAG Vector Hub',
-        stats: [
-          { label: '个数据源', value: rows.length },
-          { label: '已索引', value: indexedCount },
-          // 失败数不是装饰：摄取失败是常态（抓取超时、格式不支持），不给
-          // 数字的话用户得逐行找红色 badge。
-          { label: '失败', value: failedCount, tone: failedCount > 0 ? 'highlight' : 'default' },
-        ],
-        actions: [
-          { label: '+ 上传新资料', icon: 'add_circle', variant: 'primary', href: '/add-sources' },
-        ],
-      }}
-    >
-      <SourceFilterBar
-        counts={typeCounts}
-        total={sources.length}
-        active={selectedTypes}
-        onChange={setSelectedTypes}
+    <div className="flex min-h-full flex-col">
+      <Toolbar
+        title="资料库"
+        search
+        searchPlaceholder="搜索资料名称"
+        addLabel="添加资料"
+        onAdd={() => setDialogOpen(true)}
+        onSearch={setSearch}
       />
-      <div className={styles.workspace}>
-        <SourceFilterSidebar
-          typeCounts={typeCounts}
-          statusCounts={statusCounts}
-          selectedTypes={selectedTypes}
-          selectedStatuses={selectedStatuses}
-          onToggleType={toggleType}
-          onToggleStatus={toggleStatus}
-        />
-        <div className={styles.stage}>
-          {errorText && <p role="alert">{errorText}</p>}
-          <SourceBulkRibbon
-            selectedCount={selectedIds.size}
-            allChecked={allChecked}
-            indeterminate={indeterminate}
-            onToggleAll={toggleAll}
-            onBulkDelete={onBulkDelete}
-          />
-          <SourceTable
-            data={rows}
-            onActivate={onActivate}
-            selection={{
-              selectedIds,
-              onToggle: toggleRow,
-              onToggleAll: toggleAll,
-              allSelected: allChecked,
-              partiallySelected: indeterminate,
-            }}
-          />
-          {loading ? (
-            <p className={styles.loading}>加载中…</p>
-          ) : rows.length === 0 ? (
-            /* 「库里本来就没有」和「筛选后没有」必须分开说：后者给不出
-               「上传资料」的建议——用户已经有资料了，他需要的是清筛选。 */
-            sources.length === 0 ? (
-              <EmptyState
-                icon="upload_file"
-                title="资料库还是空的"
-                description="上传 PDF、网页或文本资料后，系统会自动切片、向量化并建好索引，之后的提问就能引用到这些资料。"
-                action={{ label: '+ 上传新资料', onClick: () => router.push('/add-sources') }}
-              />
-            ) : (
-              <EmptyState
-                icon="filter_alt_off"
-                title="没有符合筛选条件的资料"
-                description={`当前筛选命中 0 条，共 ${sources.length} 条资料。放宽类型或状态条件即可看到更多。`}
-                action={{
-                  label: '清空筛选条件',
-                  onClick: () => {
-                    setSelectedTypes(new Set())
-                    setSelectedStatuses(new Set())
-                  },
-                }}
-              />
-            )
-          ) : (
-            <SourcePagination total={sources.length} shown={rows.length} />
-          )}
-        </div>
-      </div>
-    </PageLayout>
+
+      <LibraryBody
+        sources={sources}
+        visibleGroups={visibleGroups}
+        loading={loading}
+        errorText={errorText}
+        selectedKeys={selectedKeys}
+        statusFilter={statusFilter}
+        typeFilter={typeFilter}
+        sortKey={sortKey}
+        onStatusChange={setStatusFilter}
+        onTypeChange={setTypeFilter}
+        onSortChange={setSortKey}
+        onToggleCheck={toggleCheck}
+        onSelectAll={selectAll}
+        onClearSelection={clearSelection}
+        onDeleteSelected={deleteSelected}
+        onActivate={onActivate}
+        onUploadVersion={onUploadVersion}
+        onUploadFiles={uploadFiles}
+        onOpenDialog={() => setDialogOpen(true)}
+      />
+
+      <AddSourceDialog
+        open={dialogOpen}
+        onClose={() => {
+          setDialogOpen(false)
+          // 弹窗里刚加的资料要出现在列表上——不刷新的话用户关掉弹窗
+          // 看不到新资料，以为没加成功。
+          refresh().catch(() => null)
+        }}
+      />
+
+      <VersionChoiceDialog
+        pending={pendingVersion}
+        onActivate={onActivate}
+        onSettled={() => {
+          refresh().catch(() => null)
+        }}
+        onDismiss={() => setPendingVersion(null)}
+      />
+    </div>
   )
+}
+
+/**
+ * 列表区（空状态 / 有内容两条路）。
+ *
+ * 拆成独立组件是为了让「空状态」与「筛选后没有」这两条分支各自读起来
+ * 是一条直线——它们的内容完全不同，塞在一个组件里会互相干扰。
+ */
+function LibraryBody({
+  sources,
+  visibleGroups,
+  loading,
+  errorText,
+  selectedKeys,
+  statusFilter,
+  typeFilter,
+  sortKey,
+  onStatusChange,
+  onTypeChange,
+  onSortChange,
+  onToggleCheck,
+  onSelectAll,
+  onClearSelection,
+  onDeleteSelected,
+  onActivate,
+  onUploadVersion,
+  onUploadFiles,
+  onOpenDialog,
+}: {
+  sources: SourceV[]
+  visibleGroups: SourceGroup[]
+  loading: boolean
+  errorText: string | null
+  selectedKeys: Set<string>
+  statusFilter: StatusFilter
+  typeFilter: 'all' | SourceV['source_type']
+  sortKey: SortKey
+  onStatusChange: (value: StatusFilter) => void
+  onTypeChange: (value: 'all' | SourceV['source_type']) => void
+  onSortChange: (value: SortKey) => void
+  onToggleCheck: (groupKey: string) => void
+  onSelectAll: () => void
+  onClearSelection: () => void
+  onDeleteSelected: () => void
+  onActivate: (sourceId: number) => void
+  onUploadVersion: (sourceId: number, file: File) => void
+  onUploadFiles: (files: File[]) => void
+  onOpenDialog: () => void
+}) {
+  const isEmpty = !loading && sources.length === 0
+
+  if (isEmpty) {
+    return (
+      <div className="flex flex-1 flex-col p-1.5">
+        <LibraryEmptyState onFilesSelected={onUploadFiles} onOpenUrlImport={onOpenDialog} />
+      </div>
+    )
+  }
+
+  return (
+    <div className="relative flex flex-1 flex-col px-10 pt-2.5">
+      <div className="mx-auto w-full max-w-[1080px]">
+        <LibraryFilterBar
+          status={statusFilter}
+          type={typeFilter}
+          sort={sortKey}
+          onStatusChange={onStatusChange}
+          onTypeChange={onTypeChange}
+          onSortChange={onSortChange}
+        />
+
+        {errorText ? (
+          <p role="alert" className="mt-3 mb-0 text-[12.5px] text-caution">
+            {errorText}
+          </p>
+        ) : null}
+
+        <ListBody
+          loading={loading}
+          visibleGroups={visibleGroups}
+          selectedKeys={selectedKeys}
+          onToggleCheck={onToggleCheck}
+          onActivate={onActivate}
+          onUploadVersion={onUploadVersion}
+        />
+      </div>
+
+      <LibraryBatchBar
+        selectedCount={selectedKeys.size}
+        pageCount={visibleGroups.length}
+        onSelectAll={onSelectAll}
+        onClear={onClearSelection}
+        onDelete={onDeleteSelected}
+      />
+    </div>
+  )
+}
+
+/** 列表本身：加载中 / 筛选后为空 / 有内容。 */
+function ListBody({
+  loading,
+  visibleGroups,
+  selectedKeys,
+  onToggleCheck,
+  onActivate,
+  onUploadVersion,
+}: {
+  loading: boolean
+  visibleGroups: SourceGroup[]
+  selectedKeys: Set<string>
+  onToggleCheck: (groupKey: string) => void
+  onActivate: (sourceId: number) => void
+  onUploadVersion: (sourceId: number, file: File) => void
+}) {
+  if (loading) {
+    return (
+      <p className="mt-6 text-center text-[13px] text-body-secondary">加载中…</p>
+    )
+  }
+
+  if (visibleGroups.length === 0) {
+    /* 「库里本来就没有」和「筛选后没有」必须分开说：后者给不出
+       「上传资料」的建议——用户已经有资料了，他需要的是清筛选。 */
+    return (
+      <p className="mt-8 text-center text-[13px] text-body-secondary">
+        没有符合筛选条件的资料。放宽类型或状态条件即可看到更多。
+      </p>
+    )
+  }
+
+  return (
+    <ul
+      aria-label="资料列表"
+      className="m-0 mt-3.5 list-none rounded-[14px] bg-surface p-1 shadow-[0_0_0_0.5px_rgb(0_0_0/0.09),0_1px_3px_rgb(20_22_26/0.04)]"
+    >
+      {visibleGroups.map((group) => (
+        <li
+          key={group.key}
+          className="list-none border-t-[0.5px] border-divider first:border-t-0"
+        >
+          <LibraryRow
+            group={group}
+            checked={selectedKeys.has(group.key)}
+            onToggleCheck={onToggleCheck}
+            onActivate={onActivate}
+            onUploadVersion={onUploadVersion}
+          />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** 新版本的处理进度（选择弹窗用）。 */
+type VersionProgress = 'processing' | 'indexed' | 'failed'
+
+/** 轮询间隔。与添加资料弹窗的队列轮询同一节奏。 */
+const VERSION_POLL_MS = 1500
+
+/**
+ * 轮询一个新版本直到终态，返回停止函数（给 effect 当 cleanup）。
+ *
+ * 自调度：请求完成后才排下一拍，不堆叠；到 indexed / failed 自然结束。
+ * `id` 为 null 时什么都不做，直接返回停止函数——让 effect 每条路径都
+ * 返回同一种东西。
+ */
+function pollVersion(
+  id: number | null,
+  onDone: (state: 'indexed' | 'failed', reason: string) => void,
+): () => void {
+  let stopped = false
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const controller = new AbortController()
+  const stop = () => {
+    stopped = true
+    controller.abort()
+    if (timer !== null) clearTimeout(timer)
+  }
+  const tick = async (target: number) => {
+    try {
+      const fresh = await fetchSource(target, controller.signal)
+      if (stopped) return
+      if (fresh.status === 'indexed' || fresh.status === 'failed') {
+        onDone(fresh.status, fresh.error_message ?? '')
+        return
+      }
+    } catch {
+      // 单次轮询失败不打断——下一拍再试。停止时 abort 抛的错也落在这里。
+      if (stopped) return
+    }
+    // tick 内部吞掉所有错误，不会 reject。
+    timer = setTimeout(() => {
+      tick(target).catch(() => null)
+    }, VERSION_POLL_MS)
+  }
+  if (id != null) tick(id).catch(() => null)
+  return stop
+}
+
+/**
+ * 上传新版本后的选择弹窗。
+ *
+ * 新版本**不会自动生效**（后端 `auto_activate=false`），所以必须让用户
+ * 明确选一次：「设为生效版」还是「先放着」。不提示的话，用户会以为刚
+ * 上传的内容已经能被检索到了——实际检索的还是旧版。
+ *
+ * ## 为什么要等索引建好
+ *
+ * 上传接口立刻返回 `status: pending`（摄取在后台跑），而后端对**没建好
+ * 索引**的版本激活返回 409。所以「设为生效版」要等这个版本 `indexed`
+ * 才能点——否则用户上传完马上点，几乎必然失败。
+ *
+ * 轮询与添加资料弹窗同一种写法：请求完成后才排下一拍（不堆叠），
+ * 到终态自然结束，弹窗关闭即停。
+ */
+function VersionChoiceDialog({
+  pending,
+  onActivate,
+  onSettled,
+  onDismiss,
+}: {
+  pending: { versionId: number; title: string } | null
+  onActivate: (sourceId: number) => Promise<void>
+  /** 新版本到终态（建好索引 / 失败）时调用——列表上那一行要跟着刷新。 */
+  onSettled: () => void
+  onDismiss: () => void
+}) {
+  const busyRef = useRef(false)
+  const [progress, setProgress] = useState<{ id: number; state: VersionProgress; reason: string }>({
+    id: -1,
+    state: 'processing',
+    reason: '',
+  })
+  // onSettled 每次渲染都是新函数；放进依赖会让轮询链每拍重建。用 ref 读最新的。
+  const onSettledRef = useRef(onSettled)
+  useEffect(() => {
+    onSettledRef.current = onSettled
+  })
+
+  const versionId = pending?.versionId ?? null
+
+  useEffect(
+    () =>
+      pollVersion(versionId, (state, reason) => {
+        if (versionId == null) return
+        setProgress({ id: versionId, state, reason })
+        onSettledRef.current()
+      }),
+    [versionId],
+  )
+
+  if (!pending) return null
+
+  // 进度属于哪一个版本要对上——连续上传两个版本时，上一个的结果不能
+  // 套到这一个头上。
+  const state: VersionProgress = progress.id === pending.versionId ? progress.state : 'processing'
+
+  const activate = async () => {
+    // 双击会发两次 PATCH——第二个会 409（版本已经生效）。这里挡一下。
+    if (busyRef.current) return
+    busyRef.current = true
+    await onActivate(pending.versionId)
+    busyRef.current = false
+    onDismiss()
+  }
+
+  return (
+    <dialog
+      open
+      aria-labelledby="version-choice-title"
+      className="fixed top-1/2 left-1/2 m-0 w-[360px] -translate-x-1/2 -translate-y-1/2 rounded-[16px] border-0 bg-panel/95 px-5 py-4 shadow-popover backdrop-blur-[40px]"
+    >
+      <h2 id="version-choice-title" className="m-0 text-[15px] font-semibold">
+        新版本已上传
+      </h2>
+      <p aria-live="polite" className="mt-1.5 mb-0 text-[13px] leading-[19px] text-body-secondary">
+        {VERSION_MESSAGE[state](pending.title, progress.reason)}
+      </p>
+      <div className="mt-4 flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="h-8 rounded-pill bg-black/[0.05] px-3.5 text-[13px] text-title"
+        >
+          {state === 'failed' ? '知道了' : '先放着'}
+        </button>
+        {state === 'failed' ? null : (
+          <button
+            type="button"
+            onClick={activate}
+            disabled={state !== 'indexed'}
+            className="h-8 rounded-pill bg-btn-primary px-4 text-[13px] font-medium text-btn-primary-text disabled:opacity-40"
+          >
+            设为生效版
+          </button>
+        )}
+      </div>
+    </dialog>
+  )
+}
+
+/** 三种进度下弹窗说的话。查表而不是嵌套三元。 */
+const VERSION_MESSAGE: Record<VersionProgress, (title: string, reason: string) => string> = {
+  processing: (title) =>
+    `「${title}」的新版本正在建立检索索引，建好后就能设为生效版。也可以先放着，之后在版本列表里切换。`,
+  indexed: (title) =>
+    `「${title}」的新版本已经建好检索索引。要现在就设为生效版吗？设了之后，研究就会检索新版本。`,
+  failed: (title, reason) =>
+    reason
+      ? `「${title}」的新版本没能处理成功：${reason}。生效版仍是原来那一版。`
+      : `「${title}」的新版本没能处理成功。生效版仍是原来那一版。`,
+}
+
+/**
+ * 拉全量资料。
+ *
+ * 单独抽出来是因为两处要用：首屏加载、之后的刷新（切换生效版 / 删除 /
+ * 上传新版本之后都要重来一遍）。**不按状态过滤**——库里所有版本都返回，
+ * 筛选是前端的事。
+ */
+async function loadSources(signal?: AbortSignal): Promise<SourceV[]> {
+  const data = await fetchSources(signal)
+  return data.items
 }
