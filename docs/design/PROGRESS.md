@@ -6,8 +6,8 @@
 ## 一句话状态
 
 **阶段 0（地基）+ CR 两轮已 merge 进 master**（`6d4889a`）。**阶段 1 进行中**：
-1A（研究页）已完成并提交（`9105590` + `62fabd3`）；1B（资料库）与 1C（设置）
-各由一个 Sonnet agent 在独立 worktree 里并行改版中。
+1A（研究页）完成；1B（资料库）完成并已合进 master（`bc92183`）；
+**1C（设置）未完成**——它的 agent 因套餐额度触顶（429）中途停止，只写了约 490 行。
 
 ## 分支与提交
 
@@ -18,7 +18,8 @@
 
 | 阶段 | 提交 | 内容 |
 | --- | --- | --- |
-| 1A | `9105590` `62fabd3` | 研究页改版：进度卡 / 引用来源卡 / 空状态 |
+| 1A | `9105590` `62fabd3` `b07ece1` `c95e26b` `abbab22` | 研究页改版：进度卡 / 引用来源卡 / 空状态 / 玻璃追问框 + 停止键 |
+| 1B | `f458623` `18551bd`，合并 `bc92183` | 资料库改版：可展开文件列表 + 添加资料弹窗；`/add-sources` 删除并 308 到 `/library` |
 
 | 阶段 | 提交 | 内容 |
 | --- | --- | --- |
@@ -114,9 +115,13 @@
 
 | 阶段 | 谁 | worktree / 分支 | 状态 |
 | --- | --- | --- | --- |
-| 1A 研究页 | 主会话 | master（直接改） | **已完成**（`9105590` `62fabd3`） |
-| 1B 资料库 | Sonnet agent | `/Users/zzc-z/argus-stage1-library` / `feat/stage1-library` | 进行中 |
-| 1C 设置 | Sonnet agent | `/Users/zzc-z/argus-stage1-settings` / `feat/stage1-settings` | 进行中 |
+| 1A 研究页 | 主会话 | master（直接改） | **已完成** |
+| 1B 资料库 | Sonnet agent + 主会话收尾 | `/Users/zzc-z/argus-stage1-library` / `feat/stage1-library` | **已完成，已合进 master** |
+| 1C 设置 | Sonnet agent | `/Users/zzc-z/argus-stage1-settings` / `feat/stage1-settings` | **中断**（额度 429），半成品未提交：`ProfileSection/` `SettingsField/` `useCredentialsForm.ts`，另有一个临时文件 `__scratch.tsx` 待删 |
+
+1B 主会话收尾时修的两处（agent 写法会在实际使用中出错）：
+- 上传新版本后弹窗立刻让点「设为生效版」，但上传返回 `pending`、后端对未建好索引的版本激活返回 409——改成弹窗轮询到 `indexed` 才可点
+- 添加资料弹窗关闭时不刷新列表——改成关闭即刷新
 
 1A 交付内容：
 
@@ -135,8 +140,8 @@
 
 接下来：
 
-1. 等两个 agent 交付 → 主会话代跑门禁 + 截图
-2. 合并（1C → 1B → 1A）→ 复跑门禁 → `/code-review high`（≤2 轮）
+1. 1C 设置页：续派 agent（额度重置后）或主会话自己做——待用户定
+2. 合并 1C → 复跑门禁 → `/code-review high`（≤2 轮）
 3. 阶段 3 文档统一更新（清单见 `IMPLEMENTATION-PLAN.md` 的「阶段 3 要改的规则」）
 
 ### 派 agent 时的三个约束（别踩）
@@ -144,7 +149,11 @@
 - **auto mode 会终止后台 agent 的 Bash** → agent 不能自己跑 lint/tsc/build/截图。
   让它只写代码 + 写交付说明，**主会话代跑门禁**。
 - **worktree 里没有 `node_modules`**（pnpm store 不可写，装不了）→ agent 连
-  tsc 都跑不了，别让它们试。门禁一律主会话代跑。
+  tsc 都跑不了，别让它们试。门禁一律主会话代跑：临时把主仓库的
+  `node_modules` 与 `apps/web/node_modules` **软链**进 worktree 就能跑，
+  跑完 `unlink` 掉（软链不被 `node_modules/` 规则忽略，别误提交）。
+- **并行 agent 会一起吃套餐额度**：两个 Sonnet agent 同时跑，把 5 小时窗口
+  打满（429）后双双中断。下次并行前先看额度余量。
 - **共用层已冻结**：`components/ui`、`components/shell`、`components/argus`、
   `lib/motion.ts`、`app/globals.css`、`lib/api/sse.ts`。agent 缺组件要写进交付说明，
   由主会话补，不要让 agent 改这些。
