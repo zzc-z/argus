@@ -3,27 +3,24 @@
 /**
  * /explore — Argus 多智能体深度研究控制台。
  *
- * 配色全部走项目 Material 3 token（`--token-surface-*` / `--token-primary`），
- * 跟随全局主题切换。UI 主字体用 Inter，通过 next/font/google 按页面加载。
+ * ## 视觉规格
  *
- * 顶栏与侧边栏来自 `(dashboard)/layout.tsx`，本页不再自带一套。
+ * 来自设计稿 `docs/design/handoff/screens/research/`（MacV3 / ResearchDone /
+ * ResearchEmpty 三张画板）与 `docs/design-spec.md §研究页`：
  *
- * 布局（中心栏 + 可折叠检查器）：
- *   ┌─────────────────────────────────┬────────────┐
- *   │ 页面标题栏 + 检查器开关          │            │
- *   ├─────────────────────────────────┤ Inspector  │
- *   │ Center column (920px)           │ (380px)    │
- *   │  ├ AgentDAG (5 nodes)           │ collapsible│
- *   │  ├ 收尾统计 + FaithfulnessPanel │            │
- *   │  ├ StreamingReport (正文)       │            │
- *   └─────────────────────────────────┴────────────┘
- *           ┌──────────────────────────┐
- *           │ PromptInput (48px fixed) │
- *           └──────────────────────────┘
+ * - 工具栏：左边研究标题加下拉箭头，右边胶囊里放分享和更多
+ * - 进度卡：五个动作步骤 + 右侧对照面板，点标题行展开收起
+ * - 报告正文：单栏居中 760px，行内引用角标悬停弹出来源卡
+ * - 输入框：浮在底部的玻璃面板
  *
- * 页面无任何演示数据：节点名册来自 `constants.ts`（后端 Stage 枚举的镜像），
- * 其余一切——正文、引用、工具轨迹、校验结论——都来自 `/research/ask` 的
- * SSE 流或 chunks 接口。
+ * 配色全部走设计 token（globals.css 的 `@theme inline` 段）。
+ *
+ * ## 数据流没变
+ *
+ * 这一版只换展示层。SSE 事件处理、竞态令牌、原文拉取、错误分档、
+ * 「上次研究」的本地记录——全部与改版前一致（见下方各函数的注释）。
+ * 页面无任何演示数据：正文、引用、工具轨迹、校验结论都来自
+ * `/research/ask` 的 SSE 流。
  */
 
 import {
@@ -37,31 +34,22 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react'
-import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 
-import { AgentDAG } from './components/AgentDAG'
-import { StreamingReport } from './components/StreamingReport'
 import {
   InspectorDrawer,
-  buildNodePayload,
   buildCitationPayload,
   emptyInspectorPayload,
   type InspectorPayload,
   type SourceTextState,
 } from './components/InspectorDrawer'
-import {
-  FaithfulnessPanel,
-  FaithfulnessAbort,
-  FaithfulnessPending,
-} from './components/FaithfulnessPanel'
-import { PromptInput } from './components/PromptInput'
-import { ResumeRunCard } from './components/ResumeRunCard'
+import type { ReportCitation } from './components/ReportBody'
+import { ResearchView } from './components/ResearchView'
+import type { ResearchTemplate } from './components/ResearchEmpty'
 import { ApiError, type SseEvent } from '@/lib/api/client'
 import { clearChunkCache, fetchChunks } from '@/lib/api/sources'
 import { parseEvent } from '@/lib/api/sse'
 import { useStickToBottom } from '@/lib/hooks/useStickToBottom'
-import { IconSpan } from '@/components/common/IconSpan'
 import type {
   DeltaEventV,
   DoneEventV,
@@ -92,7 +80,7 @@ import {
 import { writeActiveRunId } from './activeRun'
 import { useRunSession } from './useRunSession'
 import { formatElapsed } from './formatElapsed'
-import styles from './page.module.css'
+import { toMiniProgress, toMiniText, toProgressSteps, toSourceText } from './steps'
 
 /**
  * 运行态。刻意不含 'error'——错误由 `errorInfo` 单独承担。
@@ -413,6 +401,34 @@ function settleFaithfulness(h: RunHandlers): void {
   h.setFaithfulness((prev) => (prev.kind === 'pending' ? { kind: 'abort' } : prev))
 }
 
+
+/**
+ * 设计稿的三张模板卡。与斜杠指令一一对应——同一套数据，两个入口。
+ *
+ * 卡片文案用设计稿的原文（ResearchEmpty.dc.html），斜杠指令的 description
+ * 是给键盘用户看的，两者措辞可以不同但指向同一个模板。
+ */
+const TEMPLATES: ResearchTemplate[] = [
+  {
+    title: '深度检索',
+    description: '多来源交叉核对，写成完整报告，适合技术选型和行业调研',
+    prompt: '请围绕以下主题做深度检索，多来源交叉核对，写成完整报告：',
+    icon: '◈',
+  },
+  {
+    title: '对照矩阵',
+    description: '把几个选项按你关心的维度并排比较，每格都标出处',
+    prompt: '请以对照矩阵的形式比较以下主题的关键参数，逐项给出差异并标明出处：',
+    icon: '▦',
+  },
+  {
+    title: '结论摘要',
+    description: '先给结论，再列关键证据',
+    prompt: '请把以下主题压缩成核心结论摘要，不超过 5 条：',
+    icon: '☰',
+  },
+]
+
 /** 一次提问开始前把所有单次运行的产物清干净。 */
 function resetForRun(h: RunHandlers, question: string): void {
   h.setNodes(initialNodes())
@@ -437,6 +453,7 @@ function resetForRun(h: RunHandlers, question: string): void {
   h.invalidateSourceText()
 }
 
+
 export default function ExplorePage() {
   const [inspectorOpen, setInspectorOpen] = useState(false)
   const [inspectorPayload, setInspectorPayload] = useState<InspectorPayload>(emptyInspectorPayload)
@@ -455,7 +472,7 @@ export default function ExplorePage() {
   // `useStickToBottom` 的注释：hook 返回一个内嵌 ref 的对象时，
   // ESLint 的 `react-hooks/refs` 规则会把整个返回值当成「可能是个
   // ref」，渲染期读它的任何属性都报错。
-  const scrollRef = useRef<HTMLElement | null>(null)
+  const scrollRef = useRef<HTMLDivElement | null>(null)
   // 依赖传**正文长度**（单调递增），不传对象——对象每次渲染都是新引用，
   // 跟随逻辑会被反复触发。
   const stick = useStickToBottom(scrollRef, streamedText.length)
@@ -477,6 +494,14 @@ export default function ExplorePage() {
   const [toolCalls, setToolCalls] = useState<ToolCall[]>([])
   // 引用表：后端 reference 事件下发。未提问时为空，正文里也就没有角标。
   const [citations, setCitations] = useState<Citation[]>([])
+  // 角标悬停时弹出的来源卡要显示**原文**。角标自带 120 字的 excerpt
+  // （后端截断），够不着「这句话到底有没有出处」这个结论，所以按
+  // chunk_id 真拉一次原文。拉到的按 chunk_id 缓存——同一份资料的多个
+  // 角标指向同一片原文时不用重复拉。
+  const [citationBodies, setCitationBodies] = useState<Record<number, string>>({})
+  // 存疑高亮是否展开。设计稿里「N 处存疑」是个按钮，点了才铺琥珀底——
+  // 不点就满屏黄，反而看不清正常结论。
+  const [showDoubtful, setShowDoubtful] = useState(false)
 
   // 上次跑完的研究（存在 localStorage）。切页回来时用它给出「去看报告」
   // 的入口——运行态本身不持久化，但报告是落盘的。
@@ -594,20 +619,6 @@ export default function ExplorePage() {
     onError: reportStreamError,
   })
 
-  const handleSelectNode = useCallback(
-    (node: AgentNode) => {
-      setInspectorOpen(true)
-      setInspectorPayload(buildNodePayload(node))
-      // 令牌要自增 + 请求要 abort，两件事缺一不可：
-      // 令牌拦住「响应写进 state」，abort 拦住「继续下载」。少了后者，
-      // 「点角标 → 点 DAG 节点」之后那个请求仍会跑完全量 payload。
-      sourceAbortRef.current?.abort()
-      sourceTextToken.current += 1
-      setSourceText({ kind: 'none' })
-    },
-    [],
-  )
-
   const handleSelectCitation = useCallback(
     async (citation: Citation) => {
       setInspectorOpen(true)
@@ -637,6 +648,12 @@ export default function ExplorePage() {
             ? `第 ${chunk.page} 页 · 第 ${chunk.chunk_index + 1} 块`
             : `第 ${chunk.chunk_index + 1} 块`
         setSourceText({ kind: 'ready', title: label, body: chunk.content })
+        // 同一片原文也给来源卡用——角标悬停弹出的那张卡。
+        setCitationBodies((prev) =>
+          prev[citation.chunk_id] === chunk.content
+            ? prev
+            : { ...prev, [citation.chunk_id]: chunk.content },
+        )
       } catch (err) {
         if (sourceTextToken.current !== token) return
         if (err instanceof DOMException && err.name === 'AbortError') return
@@ -648,6 +665,8 @@ export default function ExplorePage() {
     },
     [],
   )
+
+
 
   const handleToggleInspector = useCallback(() => {
     setInspectorOpen((v) => !v)
@@ -798,132 +817,115 @@ export default function ExplorePage() {
     // 注释也写在那儿。
   }, [session])
 
-  const reportId = summary?.report_id ?? null
+  // ── 派生给展示层的数据 ──
+
+  /** 五步骤（设计稿的动作名，不是智能体名）。 */
+  const steps = toProgressSteps(nodes, summary?.elapsed_ms ?? null)
+  /** 收起时显示的迷你进度条。 */
+  const miniProgress = toMiniProgress(steps)
+  /** 收起时显示的进度文案。 */
+  const miniText = toMiniText(steps)
+
+  /**
+   * 引用表 → 展示态。
+   *
+   * 用 Map 而不是数组：角标渲染时要按编号**查**（`citations.get(n)`），
+   * 数组得每次 find 一遍。
+   */
+  const citationMap = useMemo(() => {
+    const map = new Map<number, ReportCitation>()
+    for (const c of citations) {
+      map.set(c.n, {
+        reference: c,
+        body: citationBodies[c.chunk_id],
+      })
+    }
+    return map
+  }, [citations, citationBodies])
+
+  /** 存疑的角标编号。后端 faithfulness 判定的无原文支撑项。 */
+  const doubtfulNumbers = useMemo(() => {
+    if (faithfulness.kind !== 'done') return new Set<number>()
+    return new Set(faithfulness.report.unsupported.map((u) => u.footnote))
+  }, [faithfulness])
+
+  /** 存疑的原句（供正文高亮定位）。 */
+  const doubtfulSentences = useMemo(() => {
+    if (faithfulness.kind !== 'done') return []
+    return faithfulness.report.unsupported.map((u) => u.sentence)
+  }, [faithfulness])
+
+  /** 引用核对结论的摘要行。设计稿：「23 处引用里 21 处找到原文支持」。 */
+  const faithfulnessSummary = useMemo(() => {
+    if (faithfulness.kind !== 'done') return null
+    const { checked, supported, unsupported, skipped } = faithfulness.report
+    if (skipped || checked === 0) return null
+    return {
+      text: `${checked} 处引用里 ${supported} 处找到原文支持`,
+      doubtfulCount: unsupported.length,
+    }
+  }, [faithfulness])
+
+  /**
+   * 上次研究的问题。
+   *
+   * 提前取出来：`isBlank` 的条件里有 `!lastRun`，在那个分支里 TypeScript
+   * 会把 `lastRun` 窄化成 null，后面再读它的字段就成了 `never`。
+   */
+  const lastQuestion = lastRun?.question
 
   return (
-    <div className={styles.shell}>
-      <div className={styles.pageBar}>
-        <span className={styles.pageTitle}>研究控制台 / Explore</span>
-        <div className={styles.pageBarActions}>
-          {/* 「新建会话」：主流页面的基本动作（ChatGPT / Claude 都有）。
-              没有它，用户想换个问题就只能在当前这轮里重问 —— 旧那轮的
-              正文还挂在页面上，URL 里的 run id 也指向旧那轮。
+    <>
+        <ResearchView
+        question={question}
+        runState={runState}
+        steps={steps}
+        miniProgress={miniProgress}
+        miniText={miniText}
+        sourceText={toSourceText(citations.length)}
+        timeText={summary ? formatElapsed(summary.elapsed_ms) : undefined}
+        nodes={nodes}
+        toolCalls={toolCalls}
+        citations={citations}
+        errorInfo={errorInfo}
+        faithfulness={faithfulness}
+        doubtful={doubtfulNumbers}
+        doubtfulSentences={doubtfulSentences}
+        showDoubtful={showDoubtful}
+        citationMap={citationMap}
+        streamedText={streamedText}
+        summary={summary}
+        faithfulnessSummary={faithfulnessSummary}
+        promptValue={promptValue}
+        slashVisible={slashVisible}
+        slashCommands={SLASH_COMMANDS}
+        templates={TEMPLATES}
+        lastQuestion={lastQuestion}
+        lastRun={lastRun}
+        stickPaused={stick.paused}
+        hasRun={Boolean(session.runId)}
+        scrollRef={scrollRef}
+        promptInputRef={promptInputRef}
+        onPromptChange={setPromptValue}
+        onPromptSubmit={handlePromptSubmit}
+        onSlashSelect={handleSlashSelect}
+        onSelectCitation={handleSelectCitation}
+        onToggleDoubtful={() => setShowDoubtful((v) => !v)}
+        onScrollToBottom={() => stick.scrollToBottom()}
+        onNewSession={handleNewSession}
+        onToggleInspector={handleToggleInspector}
+          onReask={handleReask}
+          inspectorOpen={inspectorOpen}
+      />
 
-              **只有这一轮存在时才显示** —— 空会话上没有「新会话」可建，
-              摆个按钮在那儿是噪声。 */}
-          {session.runId && (
-            <button
-              type="button"
-              onClick={handleNewSession}
-              className={styles.inspectorToggle}
-              title="停掉当前这一轮，回到空白会话"
-            >
-              <IconSpan name="add" size={16} className={styles.newSessionIcon} />
-              <span>新建会话</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleToggleInspector}
-            className={styles.inspectorToggle}
-            aria-pressed={inspectorOpen}
-          >
-            {inspectorOpen ? '隐藏检查器' : '显示检查器'}
-          </button>
-        </div>
-      </div>
-
-      <div className={styles.main}>
-        {/* Center column: DAG + Streaming Report */}
-        <main className={styles.center} ref={scrollRef}>
-          <AgentDAG
-            onSelectNode={handleSelectNode}
-            nodes={nodes}
-            elapsed={summary ? `${(summary.elapsed_ms / 1000).toFixed(1)}秒` : undefined}
-            tokens={summary ? `${summary.output_tokens} 标记` : undefined}
-          />
-          {errorInfo && (
-            <div role="alert" className={styles.errorBanner}>
-              <div className={styles.errorHead}>
-                <span className={styles.errorCode}>{errorInfo.code}</span>
-                {!errorInfo.retryable && <span className={styles.errorNoRetry}>不可重试</span>}
-              </div>
-              <p className={styles.errorMessage}>{errorInfo.message}</p>
-            </div>
-          )}
-          {/* 恢复条只在**本轮还没跑**时出现。跑完的当次，summary 行里
-              已经有「查看完整报告 ↗」了，两处入口重复。 */}
-          {!summary && lastRun && (
-            <ResumeRunCard run={lastRun} onReask={handleReask} />
-          )}
-          {summary && (
-            <p className={styles.summary}>
-              会话 {summary.session_id.slice(0, 8)} · {summary.turns} 轮 ·{' '}
-              {(summary.elapsed_ms / 1000).toFixed(1)} 秒 · 输入 {summary.input_tokens} / 输出{' '}
-              {summary.output_tokens} tokens{summary.truncated && ' · 已截断'}
-              {reportId != null && (
-                <>
-                  {' · '}
-                  <Link href={`/report/${reportId}`} className={styles.reportLink}>
-                    查看完整报告 ↗
-                  </Link>
-                </>
-              )}
-            </p>
-          )}
-          {faithfulness.kind === 'pending' && <FaithfulnessPending />}
-          {/* 本轮压根失败时不显示「校验未完成」——那一轮没有报告、没有引用，
-              「重试可得到结论」指向一个不存在的问题，而红色横幅已经说清了原因。 */}
-          {faithfulness.kind === 'abort' && !errorInfo && <FaithfulnessAbort />}
-          {faithfulness.kind === 'done' && <FaithfulnessPanel report={faithfulness.report} />}
-          <StreamingReport
-            onSelectCitation={handleSelectCitation}
-            citations={citations}
-            streamedText={streamedText}
-            streaming={runState === 'running'}
-            query={question || undefined}
-          />
-          {/* 用户上滚后暂停跟随，给一个回到底部的入口——主流项目
-              （ChatGPT / Claude）的标准交互。没有它的话，被推走的
-              正文就没有回去的路。 */}
-          {stick.paused && (
-            <button
-              type="button"
-              className={styles.scrollToBottom}
-              onClick={() => stick.scrollToBottom()}
-              aria-label="回到底部"
-              title="回到底部"
-            >
-              <IconSpan name="arrow_downward" size={18} />
-            </button>
-          )}
-        </main>
-
-        {/* Right inspector (collapsible) */}
-        <InspectorDrawer
-          open={inspectorOpen}
-          payload={inspectorPayload}
-          toolCalls={toolCalls}
-          sourceText={sourceText}
-          onClose={handleCloseInspector}
-        />
-      </div>
-
-      {/* Fixed bottom prompt input */}
-      <div className={styles.bottomBar}>
-        <div className={styles.bottomInner}>
-          <PromptInput
-            value={promptValue}
-            onChange={setPromptValue}
-            onSubmit={handlePromptSubmit}
-            slashVisible={slashVisible}
-            slashCommands={SLASH_COMMANDS}
-            disabled={runState === 'running'}
-            onSlashSelect={handleSlashSelect}
-            inputRef={promptInputRef}
-          />
-        </div>
-      </div>
+      {/* 检查器抽屉：节点详情 / 工具轨迹 / 原文 */}
+      <InspectorDrawer
+        open={inspectorOpen}
+        payload={inspectorPayload}
+        toolCalls={toolCalls}
+        sourceText={sourceText}
+        onClose={handleCloseInspector}
+      />
 
       {/* 预填：报告页的「继续推演」带 ?question= 跳过来。
           Suspense 边界包住读 URL 的部分——Next 16 要求 read-URL 的
@@ -931,7 +933,7 @@ export default function ExplorePage() {
       <Suspense fallback={null}>
         <QuestionPrefill onFill={handlePrefillQuestion} />
       </Suspense>
-    </div>
+    </>
   )
 }
 
