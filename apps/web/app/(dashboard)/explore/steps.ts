@@ -37,19 +37,20 @@ const STEP_BY_STAGE: Record<(typeof STEP_ORDER)[number], { label: string; who: s
 /**
  * 运行态 → 步骤状态。
  *
- * `parallel`（虚线圆圈）表示「边核对边写」：后端在检索到足够证据后会
- * **同时**跑 analyst 与 writer（`agent.py` 的 `tracker.switch(Stage.WRITER)`
- * 就在 researcher 的循环里）。所以 writer 已 active 而 analyst 还在跑时，
- * writer 画成 parallel。
+ * ## 为什么没有 parallel
+ *
+ * 设计稿画了「撰写报告」标着「边核对边写」（虚线圆圈），但**当前后端
+ * 表达不出这个状态**：agent 的节点追踪器 `NodeTracker._active` 是**单值**，
+ * `switch()` 先 complete 旧的再 activate 新的——任何时刻只有一个节点
+ * active。analyst 与 writer 是串行的，不是并行的。
+ *
+ * 所以这一版不画 parallel：那个圈画出来会是假的（用户会以为两个步骤
+ * 同时在跑，实际上后端做不到）。等后端真支持并行再画。
  */
-function stepStatus(node: AgentNode, analystStillRunning: boolean): StepStatus {
+function stepStatus(node: AgentNode): StepStatus {
   if (node.lifecycle === 'completed') return 'done'
   if (node.lifecycle === 'failed') return 'pending'
-  if (node.lifecycle === 'active') {
-    // writer 活跃但分析还在跑 = 边核对边写。
-    if (node.id === 'writer' && analystStillRunning) return 'parallel'
-    return 'active'
-  }
+  if (node.lifecycle === 'active') return 'active'
   return 'pending'
 }
 
@@ -61,13 +62,11 @@ function stepStatus(node: AgentNode, analystStillRunning: boolean): StepStatus {
  */
 export function toProgressSteps(nodes: AgentNode[], elapsed: number | null): ProgressStep[] {
   const byId = new Map(nodes.map((n) => [n.id, n]))
-  const analyst = byId.get('analyst')
-  const analystStillRunning = analyst?.lifecycle === 'active'
 
   return STEP_ORDER.map((stageId) => {
     const node = byId.get(stageId)
     const meta = STEP_BY_STAGE[stageId]
-    const status = node ? stepStatus(node, analystStillRunning) : 'pending'
+    const status = node ? stepStatus(node) : 'pending'
 
     return {
       label: meta.label,
@@ -103,16 +102,13 @@ export function toMiniProgress(steps: ProgressStep[]): StepStatus[] {
 /**
  * 收起时显示的进度文案。
  *
- * 设计稿的例子是「核对证据，已开始撰写」——即「当前步骤 + 已经开始的下一步」。
- * 只在真有并行时才这么说；串行时说「正在核对证据」。
+ * 设计稿的例子是「核对证据，已开始撰写」——那是**并行**时的说法，当前
+ * 后端表达不出来（见 stepStatus 的注释）。串行时说「正在核对证据」。
  */
 export function toMiniText(steps: ProgressStep[]): string {
   const active = steps.find((s) => s.status === 'active')
-  const parallel = steps.find((s) => s.status === 'parallel')
-  if (active && parallel) return `${active.label}，已开始${parallel.label}`
-  if (active) return `正在${active.label}`
-  if (parallel) return `正在${parallel.label}`
-  return ''
+  if (!active) return ''
+  return `正在${active.label}`
 }
 
 /**
