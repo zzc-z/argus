@@ -391,6 +391,11 @@ CR 用独立上下文重读 diff，能发现「删一行会不会报错」这类
 
 ## 14. 设计稿还原工作流（html → React）
 
+> ⚠️ **2026-11-29 注**：本节写于 UI 改版前，针对的是旧的 `argus设计稿/argus_*/code.html`
+> （该目录已不在仓库里）。**改版页的设计依据是 `docs/design/handoff/`**：画板是
+> `*.dc.html`（模板语法见其 `README.md`），token 用 `tokens/tokens.css` 的变量、不抄色值。
+> 下面「1:1 对齐」「不用 CDN tailwind」等原则仍适用。
+
 **触发场景**：还原 `argus设计稿/argus_*/code.html` 到 React 组件（登录页 /
 dashboard / 设置页等任意页面）。
 

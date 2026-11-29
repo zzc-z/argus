@@ -43,11 +43,6 @@
 
 ## 还在等用户的
 
-- **`.claude/rules/web.md` 的 W1 / W2 / W6 仍是改版前的旧规则**（组件要带
-  `.module.css`、只许 Material 图标）。不改的后果：`/code-review` 会把改版页的
-  Tailwind 写法报成违规。要改的内容见 `IMPLEMENTATION-PLAN.md`「阶段 3 要改的规则」。
-  该文件在 `.claude/` 下，**需要用户明确放行**。`.claude/skills/` 里的
-  `project-conventions` 与 `api-doc` 也引用了旧规则和已不存在的 `~/Desktop/argus` 路径。
 - 扫描件 PDF 报错文案要不要改（改断言需确认，见 `TODO-backend.md` BE-7）
 - 设计稿没画、要先有交互稿的：个人资料编辑、侧边栏收起态、工具栏「更多」菜单
 
@@ -63,7 +58,7 @@
 | 本地跑起来、环境坑 | `docs/LOCAL-DEV.md` |
 | 目录结构与各页面数据来源 | `docs/STRUCTURE.md` |
 | 编码规范、token、图标 | `AGENTS.md`、`docs/CONVENTIONS.md`、`apps/web/CONTRIBUTING.md` |
-| 审查规则 | 根 `CLAUDE.md`、`.claude/rules/` |
+| 审查规则 | 根 `CLAUDE.md`、`.claude/rules/`（`web.md` W1/W2/W6 已于 2026-11-29 按改版后的写法更新） |
 | W0 设计阶段方案（历史，已多处被推翻） | `prd/` |
 
 ## 验证与门禁

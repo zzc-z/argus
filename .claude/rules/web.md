@@ -12,24 +12,47 @@ paths:
 
 ## W1. 组件必须文件夹形式封装
 
-每个组件一个文件夹，**PascalCase**（`Button.tsx` 不是 `button.tsx`），
-文件夹内固定两文件：`index.tsx` + `index.module.css`。
+每个组件一个文件夹，**PascalCase**，入口是 `index.tsx`。
+改版页面（见 W2）的组件文件夹里**只有 `index.tsx`**；旧页面的组件另有
+`index.module.css`。
 
 **违反判据**：新增组件是单个 `.tsx` 文件（而非文件夹形式），
-或文件名不是 PascalCase。
+或文件夹名不是 PascalCase。
 
-**例外**：`components/ui/<Name>.tsx` 是 shadcn 组件——单文件、无 css。
+**例外**：
+- `components/ui/<name>.tsx` 是 shadcn 组件——单文件、无 css（CLI 生成）
+- **画板图标模块**是「一组 SVG 图标」的集合，不是单个组件：`explore/icons.tsx`、
+  `library/components/LibraryIcons/`、`settings/components/SettingsIcons/` 等
+- 页面目录下的非组件模块（纯函数 / hook / 常量 / 类型，如 `explore/steps.ts`、
+  `explore/useRunClock.ts`、`library/lib/*.ts`）
 
-## W2. 样式用 `.module.css`，不用 `.module.less`
+## W2. 样式：改版页只用 Tailwind，旧页保留 `.module.css`
 
-**违反判据**：出现 `.module.less` 文件，或 CSS 里用了 Less 的 `&` 父选择器嵌套。
+按页面范围分两套（UI 改版 2026-11 定）：
 
-**为什么**：Next.js 15+ 不内置 `.module.less`，手配 loader 会有 css 文本
-丢失、className 注入问题。改用 `.module.css` 是 next 内置方案，零配置。
-嵌套规则必须展开成完整 css selector。
+| 范围 | 写法 |
+|---|---|
+| **改版页**：`explore/` `report/[id]/` `library/` `settings/`、`components/shell/` `components/argus/` | **只用 Tailwind 工具类 + 设计 token，不建任何 CSS 文件** |
+| **旧页**：`dashboard/` `reports/` `notifications/`、`(auth)/login/` | 保留现有 `.module.css`；在旧页里新增样式继续用 `.module.css` |
 
-**颜色**：统一 `var(--token-xxx, #fallback)`，fallback 取 `tailwind.config.ts`
-的 token 原色。禁止 `bg-[#XXX]` / `bg-oklch(...)` 任意值。
+**违反判据**：
+- 改版页里新增 `.module.css` / `.css` 文件，或用内联 `style` 写主题色
+  （动态尺寸、定位这类算出来的值不算）
+- 出现 `.module.less`，或 CSS 里用了 Less 的 `&` 父选择器嵌套
+  （Next 不内置 less loader；嵌套规则必须展开成完整 selector）
+- 颜色写死字面量：`bg-[#XXX]` / `text-[rgb(...)]` / `bg-oklch(...)` 等
+
+**颜色从哪来**：token 真源是 `apps/web/app/globals.css`（Tailwind v4，无
+`tailwind.config.ts`）。改版页用 `@theme inline` 映射出的工具类
+（`bg-panel` `text-title` `bg-evidence-tint` …）；任意值里**引用变量**是允许的
+（如 `shadow-[0_0_0_0.5px_var(--ring)]`、`bg-[color-mix(in_srgb,var(--text-title)_5%,transparent)]`）。
+旧页的 `.module.css` 用桥接变量 `var(--token-xxx, #fallback)`。
+
+**多层阴影写进一个值**：`shadow-[…]` 与 `shadow-list` 这类工具类写的是同一个
+`--tw-shadow`，同一元素叠两个只生效一层（2026-11-29 实测，资料库卡片的发丝线
+因此丢失）。**违反判据**：同一 `className` 里出现两个 `shadow-*` 颜色/形状类
+（`shadow-none`、`hover:` 等不同状态变体不算）。正确写法：
+`shadow-[0_0_0_0.5px_var(--ring),var(--shadow-stack-list)]`。
 
 ## W3. shadcn 优先，禁止引新组件库
 
@@ -69,10 +92,22 @@ paths:
 **正确做法**：每个 id 一条自调度链——请求完成后才安排下一拍。
 资料进入终态（indexed/failed）链自然结束；组件卸载时全部停掉。
 
-## W6. 图标
+## W6. 图标：混合策略
 
-唯一来源：Google `Material Symbols Outlined`（本地 woff2）。
-不用 lucide-react、不用 emoji、不自定义 SVG 替代。
+| 范围 | 来源 |
+|---|---|
+| 改版页的通用 UI 图标 | `lucide-react` |
+| 改版页里与画板形状不一致的图标 | **自绘 SVG 模块**，path 逐字取自设计稿 `.dc.html`：`explore/icons.tsx`、`library/components/LibraryIcons/`、`settings/components/SettingsIcons/`、`components/shell/Sidebar` 内联图标 |
+| 旧页 | Google `Material Symbols Outlined`（本地 woff2），经 `<IconSpan>` |
+
+画板要求形状一致，lucide 的 Check / TriangleAlert / Globe / Eye 等与画板不同，
+所以有自绘模块——**这不是违规**。
+
+**违反判据**：
+- 改版页里用 Material Symbols / `<IconSpan>`，或旧页里混入 lucide
+- 用 emoji 充当图标（✓ ⚠ ↗ 这类**文字符号**出现在画板文案里的不算）
+- 已有自绘模块里的同名图标，又在别处另画一份（应复用模块）
+- 图标按钮没有可访问名（`aria-label`）
 
 ## W7. a11y 补充（argus 特有）
 
@@ -101,26 +136,27 @@ paths:
 - **测试代码里的**——快照不精确、mock 缺失。
 - **「应该用 `light-dark()` / `@layer` / 四层 token 命名」**——本项目主题是
   `html[data-theme]` 手动切换，`light-dark()` 与之不通；token 真源是
-  `tailwind.config.ts`。理由见 `AGENTS.md §10.1`。
+  `globals.css` 的 `@theme`。理由见 `AGENTS.md §10.1`。
 - **「应该用 `modern-web-guidance` 指南里的 X」**——该插件在 argus 只开放
   a11y / 平台 UI 原语 / 环境适配三块，其余建议不采。
 
 ## W8. 已实测的 a11y 缺口（改动碰到对应文件时先看）
 
 以下问题**已经实测并记录在 `docs/TODO-frontend-a11y-platform-ui.md`**，
-每条带 `file:line`：
+每条带 `file:line`。**测于 2026-11-20、早于 UI 改版**：涉及改版页的行号可能已失效，
+报之前先复核现状（下表已按 2026-11-29 核对过的情况修正）：
 
 | 缺口 | 涉及文件 |
 |---|---|
 | 无 skip link | 全局 |
 | 无 polite `aria-live` 区域 | 全局（只有 `role="alert"` 与 1 处 `role="status"`） |
-| `prefers-reduced-motion` 覆盖 1/85 | 全局 |
+| `prefers-reduced-motion` 覆盖不全 | 旧页（改版页已统一走 `MotionConfig reducedMotion="user"` + `motion-reduce:`） |
 | `prefers-contrast` / `forced-colors` 覆盖 0 | 全局 |
-| 3 处 `:focus` 而非 `:focus-visible` | EmailInput / SsoPanel / UrlRssTabs |
+| `:focus` 而非 `:focus-visible` | 登录页 EmailInput / SsoPanel（UrlRssTabs 改版后已无） |
 | 弹层无 focus trap / 焦点不归还 | 全局（Esc 只有 PromptInput 一处） |
 | SlashCommandPopover 缺 `aria-activedescendant` | `explore/components/SlashCommandPopover/index.tsx:31` |
-| UserMenu 声明 `role="menu"` 但无方向键导航 | `dashboard/components/UserMenu/index.tsx` |
-| UserMenu 注释里的 `matchMedia` 未实现 | `dashboard/components/UserMenu/index.tsx:24` |
+| UserMenu 声明 `role="menu"` 但无方向键导航 | `(dashboard)/components/UserMenu/index.tsx` |
+| UserMenu 注释里的 `matchMedia` 未实现 | `(dashboard)/components/UserMenu/index.tsx`（行号以现状为准） |
 | FilterDrawer 是 inline `<aside>`，非 dialog 语义 | `reports/components/FilterDrawer/index.tsx` |
 
 **审查判据**：改到对应文件时，**如果改动正好落在缺口上**（比如给 popover 加
