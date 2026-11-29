@@ -96,6 +96,29 @@ class Settings(BaseSettings):
     # agent 循环照常跑完，只是搜不到东西。
     tavily_api_key: SecretStr | None = Field(default=None)
 
+    # Firecrawl（联网搜索工具的第二个 provider）。与 Tavily 同级——
+    # 谁配了用谁，见 ``services/search.py`` 的 provider 选择顺序。
+    #
+    # Firecrawl 的独特之处：搜索时可以顺带抓全文（``scrapeOptions``），
+    # 且 news 结果带发布日期——Tavily 不一定有。
+    firecrawl_api_key: SecretStr | None = Field(default=None)
+
+    # Firecrawl 的 API 根地址。留空走官方（https://api.firecrawl.dev）。
+    # 留这个口子是为了自建部署与测试打桩，不是给用户填的。
+    firecrawl_base_url: str | None = Field(default=None)
+
+    # 「模型自带搜索」用的模型（Anthropic 服务端 web_search 工具）。
+    #
+    # **刻意与主循环的模型分开**：服务端搜索不是所有模型都支持。
+    # 实测（2026-11-29，中转站 d.llmapi.pro）：
+    #   claude-sonnet-5  ✅ 8 条结果
+    #   claude-haiku-5-5 ❌ 0 条（HTTP 200，模型回「工具未提供」）
+    #   claude-opus-5-5  ❌ 0 条
+    #
+    # 失败的样子是**静默的**——不抛异常、响应里没有结果块。所以这个
+    # 模型必须固定成一个实测可用的，不能跟着用户配的 complex_model 走。
+    search_model: str = Field(default="claude-sonnet-5")
+
     # 中转站 base_url：留空走 Anthropic 官方（https://api.anthropic.com）。
     # 用第三方中转站时填对应地址，例如 https://llmapi.pro。
     # 注意：中转站返回的 model 实际身份不一定是字段名标称的版本——

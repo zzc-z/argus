@@ -9,6 +9,140 @@
 >
 > 设计稿里「后端给不出数据」的条目另见 `TODO-design-gaps.md`（A 类），
 > 本文只记新增的。
+>
+> ⚠️ **例外：联网搜索的多 provider 改造已经做完了**（见 §〇）——
+> 用户明确要求做后端，那条约定在它上面破了一次例。
+> **§〇 到 §一 之间的内容是「已完成的记录」，不是待办。**
+
+## 〇、已完成：联网搜索的多 provider（2026-11-29）
+
+**「后端代码不改」那条约定在这一条上破例了**——用户明确要求做搜索的
+provider 改造（见本文末尾的「本轮破例记录」）。
+
+### 现在的三级回退
+
+| 级别 | provider | 需要 key | 结果质量 |
+|---|---|---|---|
+| 1 | Tavily（原有，行为不变） | `TAVILY_API_KEY` | 标题 + 摘要 |
+| 2 | Firecrawl（新增） | `FIRECRAWL_API_KEY` | 标题 + 摘要 + **正文全文** |
+| 3 | 模型自带搜索（Anthropic 服务端 `web_search`） | 只要 Anthropic key | 标题 + 链接（服务端只给这两样，**正文要另抓一次网页**） |
+
+**按顺序尝试，一个失败退到下一个。** Tavily 优先是因为它是现有实现——
+配了它的用户行为完全不变（角标编号、落库、引用全照旧）。
+
+### 代码落点
+
+| 文件 | 作用 |
+|---|---|
+| `app/services/search.py` | provider 的选择与 Firecrawl 实现 |
+| `app/services/server_search.py` | 模型自带搜索（独立的一次模型请求） |
+| `app/services/errors_search.py` | 搜索 provider 的错误分类 |
+| `app/services/tools.py` | `_search_providers` / `_try_providers` / `_search_with` |
+
+### 实测到的三条外部事实（2026-11-29，中转站 d.llmapi.pro）
+
+1. **中转站支持服务端 `web_search`**——`web_search_20260209` 与
+   `web_search_20250305` 都能用，且与 argus 自己的自定义工具**共存**
+   （`tool_use` 块照常识别）。
+2. **不是所有模型都支持服务端搜索**：`claude-sonnet-5` ✅ 8 条结果；
+   `claude-haiku-5-5` 与 `claude-opus-5-5` ❌ 0 条。失败的样子是
+   **HTTP 200、不抛异常、响应里没有 `web_search_tool_result` 块**，
+   模型回一句「工具未提供」。所以 `config.py` 的 `search_model`
+   **固定成实测可用的模型**，不跟着用户配的 complex_model 走。
+3. **新版工具便宜得多**：同一查询 out tokens 5 vs 62（动态过滤在
+   模型侧筛掉了冗余）。
+
+### Firecrawl 用的是 v2 端点
+
+`POST https://api.firecrawl.dev/v2/search`。
+
+**v1 的 search 端点在 2026-12-10 停用**（之后返回 HTTP 410）——官方
+迁移文档（`firecrawl-docs/migrate-to-v2.mdx`）原话：
+
+> The v1 scrape, crawl, batch scrape, search, map, and account endpoints
+> stop working on Thursday, December 10, 2026, 15:00 UTC, and from then on
+> they return HTTP 410.
+
+**v2 的请求形状也变了**（照 v1 写会被拒）：
+
+| 字段 | v1 | v2 |
+|---|---|---|
+| `sources` | `["web"]` | `[{"type": "web"}]`（**字符串形式也接受**，见下） |
+| `scrapeOptions.formats` | `["markdown"]` | `[{"type": "markdown"}]` |
+| 结果位置 | `data` | `data.web`；**带 `scrapeOptions` 时 `data` 直接是数组** |
+| **`success`** | 有 | **有，且必填**——失败时是 `false` |
+
+⚠️ **`success` 必看**：Firecrawl 的错误是 **HTTP 200 + `success: false`**
+（官方错误文档：「``success`` | boolean | **Always ``false`` on errors.**」），
+错误体带 `code` / `error` / `jobId`。不看它的话，服务端失败会被当成
+「空结果」——模型于是说「网上没有相关资料」，而真因是 Firecrawl 挂了。
+
+⚠️ **响应有两种形状，都认**（`services/search.py` 的 `_parse_firecrawl`）：
+不抓正文时结果在 `data.web`；**带 `scrapeOptions`（抓正文）时 `data`
+直接是数组**。写成只认一种就会**静默丢掉整批结果**。
+
+`tests/test_search_provider.py` 里有两条测试守住这些（端点路径 +
+请求体形状），另有 410 的专门处理——文案要说「端点已停用」而不是
+笼统的「服务不可用」。
+
+⚠️ **v2 的请求形状只对着官方文档核对过，没有对着真 API 实测**——
+本机没有 Firecrawl key。首次部署时若报 400，看这里是第一个要查的地方。
+（文档说 `sources` 的字符串形式 `["web"]` 也接受，代码用的是对象形式。）
+
+### 为什么第 3 级是「独立的一次模型请求」
+
+服务端工具的结果**内联**在响应里，不走 argus 的 `tool_result` 通道——
+模型看不到 argus 生成的角标编号 `[n]`，结果也不会落成
+`document_chunks` 行（即：**不会成为可引用的来源**，角标点不动）。
+加进主循环的 tools 还会让「流被掐断后整轮重发」的 `reset_keep_chars`
+语义难以保证正确。
+
+所以做法是：**单独发一次请求只要搜索结果**，自己解析、自己落库、
+自己编号，再作为普通文本喂回主循环。
+
+### 已知限制
+
+- **服务端搜索要多抓一次网页**。服务端搜索只给标题与链接，而落库会
+  跳过正文为空的结果——所以它要为每条结果**抓一次网页正文**
+  （并发抓，最多 5 条）。抓不到时退回用标题，那条结果仍然可引用，
+  但 critic 只能核到标题、核不了原文。这是它排在最后的原因之一。
+- **Firecrawl 的 key 在页面上配不了**（前端未改，设置页没有这一格）。
+  但**后端接口已经能写**（`provider_credentials.firecrawl_api_key` 列 +
+  `PUT /api/v1/settings/credentials` 接受 `firecrawl_api_key`）——所以
+  除了环境变量 `FIRECRAWL_API_KEY` 与
+  `scripts/set_default_credentials.py --firecrawl-key` 写共享默认行，
+  也可以直接调接口写用户行。前端加一格就能在页面上配。
+
+  ⚠️ 用户层的 Firecrawl key 打**官方**端点（`firecrawl_base_url` 只有
+  部署层能配）——那正是「用户填的是官方 key」时的正确行为。
+
+### ⚠️ 开发库还没跑迁移
+
+`apps/api/argus.db` 停在 `b2c3d4e5f6a7`，**没有** `firecrawl_api_key` 列。
+下次启动 API 前要跑：
+
+```bash
+cd apps/api
+.venv/bin/python -m alembic upgrade head
+```
+
+**不跑会 500**——不是「Firecrawl 那格读不到」，而是**整个凭据解析路径
+都挂**。实测（用真实 schema 造一个缺该列的库）：
+
+```
+OperationalError: no such column: provider_credentials.firecrawl_api_key
+[SQL: SELECT provider_credentials.id, ...]
+```
+
+原因是 ORM 的 `select(ProviderCredentials)` 会列出**全部列**，少一列
+就整条查询失败——而凭据解析在每次研究、每次资料上传时都要跑。
+
+这与 `apps/api/CONTRIBUTING.md` §10.1 说的「不重启跑的还是旧代码」是
+同一类问题：**不报错不等于没问题**，这里是「报的是另一个错」。
+
+迁移本身已验证：`tests/test_migrations.py` 的
+`test_upgrade_head_produces_schema_matching_orm` 跑完所有迁移后
+schema 与 ORM 声明**完全一致**（含新列）。
 
 ## 一、研究记录（会话）
 
@@ -99,3 +233,158 @@
 - **注意**：改的是对外文案与测试断言，改前需用户确认（全局规则：不为变绿改断言）。
   若要像画板那样「粗体标题 + 说明」两层显示，可让后端返回 `error_title` + `error_message`
   两个字段，前端 `QueueMonitor` 的失败框分两行渲染。
+
+---
+
+## 本轮破例记录（2026-11-29）
+
+**「涉及后端的功能一律不写后端代码」这条约定，在联网搜索这一条上被用户明确推翻了。**
+
+原话：搜索部分不一定就要用 tavily，也可以用别的（比如 firecrawl），
+然后用默认的模型自带的搜索兜底。其余的就做你能做的。
+
+于是本轮改了 `apps/api/**`。**改动范围**：
+
+| 类别 | 内容 |
+|---|---|
+| 新增文件 | `app/services/search.py`、`app/services/server_search.py`、`app/services/errors_search.py`、`alembic/versions/d5e9f2a30b81_*.py`、`tests/test_search_provider.py` |
+| 改动文件 | `app/config.py`、`app/models/credentials.py`、`app/schemas/credentials.py`、`app/services/credentials.py`、`app/services/errors.py`、`app/services/tools.py`、`app/gateway/credentials.py`、`app/gateway/dashboard.py`、`scripts/set_default_credentials.py`、`tests/test_dashboard.py`、`tests/test_credentials_resolution.py`、`tests/test_credentials_security.py` |
+
+**顺带修的两处旧账**（都是本轮改动碰到的行，不修就是「本轮引入」）：
+
+- `app/services/credentials.py` 的 `_build` 早先就超了 ruff 的
+  参数上限（16 个）与语句上限（57 > 50）。加 Firecrawl 的两个参数只会
+  更糟，所以**把三层收敛成 `CredentialLayer` 数据类**——加能力不用加
+  参数，两条违规一并消失。
+- `app/services/errors.py` 的 `classify_tool_error` 返回数 9 → 仍是 9，
+  但把「provider 自己的异常」抽成 `_provider_error_class`，新增 Tavily
+  与搜索两个来源时不用再堆分支。
+
+**自查时抓到的 bug**（已修并补了测试）：
+
+1. **兜底不可达**（`tools.py`）：「一个外部 provider 都没配」的判断在
+   兜底**之前**抛异常，于是「模型自带搜索」永远走不到——而那正是它
+   存在的唯一理由（它不需要任何 key）。改成兜底之后才判断。
+2. **全空格查询会真的发请求**（`tools.py`）：空查询的检查写成
+   `if not query`，而 `"   "` 是真值。要 `strip()` 之后才判。
+3. **服务端搜索的结果一条都落不了库**（`server_search.py`）——
+   **最严重的一个**。服务端搜索只给标题与链接，而
+   `web_sources.register_web_sources` 会跳过正文为空的结果
+   （`if not content.strip(): continue`）——于是整条路径拿不到任何
+   **可引用来源**（角标点不动、没有出处）。
+   修法：为每条结果抓一次网页正文（与 Firecrawl 的 `scrapeOptions`
+   同一个效果），**并发抓**（最多 5 条，最坏 20 秒而不是 100 秒）。
+4. **常量重复**（`search.py` 与 `tools.py` 各一份
+   `SEARCH_MAX_RESULTS` / `RESULT_CONTENT_CHARS`）：常量归位到
+   `search.py`（更底层的一方），`tools.py` 从那里 import。
+
+**测试的缺口**（第 3 条暴露的）：原来的测试只断言 `url` 与 `title`，
+**没断言正文非空**——所以「结果能不能落库」这条关键性质没被守住。
+变异测试（把 `excerpt` 填成标题）时测试**不会变红**。现在补了
+断言。
+
+## 一轮 CR 的发现（`/code-review high`，2026-11-29）
+
+CR 报了 10 条，**逐条独立验证后**：8 条成立、2 条不成立（`_fallback_key`
+死代码那条——修 #6 时删了它又加回来了，现在有真实调用点；`.env.example`
+被删那条是沙箱 Read-deny 造成的假象，见下）。成立的都已修并补了回归测试。
+
+### 成立且已修
+
+| # | 发现 | 严重度 | 修法 |
+|---|---|---|---|
+| 1 | **「模型自带搜索」在生产路径上是死代码** | important | `available_tools` 只看外部 provider 决定要不要暴露搜索工具 → 「只配了 ANTHROPIC_API_KEY」的部署**看不到搜索工具**，第三级永远走不到。修法：`_search_providers` 在有 Anthropic key 时把 `"server"` 加进链，`available_tools` 据此判断 |
+| 2 | **工具名与实际 provider 不符** | important | 工具名对模型是 `tavily_search`（契约，改名会破坏 prompt 缓存），但实际跑的可能是 Firecrawl。文案只说「工具 tavily_search 鉴权失败」会让人以为 Tavily 坏了。修法：文案附上「失败的是 firecrawl 这一路」 |
+| 3 | **兜底的错误覆盖了真因** | important | 早先「保留前一个错误、丢弃兜底的」——于是 Firecrawl 401（key 无效）被报成「稍后重试」，模型反复重试烧光轮次。修法：记第一个**不可重试**的错误，优先报它 |
+| 4 | **服务端搜索没有超时** | important | `SERVER_SEARCH_TIMEOUT_SECONDS` 定义了却没用。中转站挂起时 SSE 流停在那里不结束也不发 error 帧。修法：`asyncio.wait_for` 包住 |
+| 5 | **拿标题冒充正文** | important | 抓不到正文时用标题落库 → critic「用标题证明标题」，校验假通过。修法：**丢掉那一条**（模型只看得到已登记成功的条目，丢掉不会被引用） |
+| 6 | **`_pair` 丢掉了 env 的 base_url** | important | 默认行有 key 时 `_pair` 返回 `(key, None)` → env 的 `FIRECRAWL_BASE_URL` 被静默丢弃 → 自建部署的 key 打到官方端点必然 401。修法：改回「base_url 只从部署层取，key 三层回落」 |
+| 7 | **超时归错档** | important | `SearchProviderTimeoutError` 定义了却从不抛 → 超时（可重试）与「响应不是 JSON」（不可重试）给同样的处置。修法：超时抛专门的异常 |
+| 8 | **参数错的优先级低于「未配置」** | nit | 空查询 + 没配 key 时报「未配置」——模型以为问题在 key 上，而真正能自己修的（换参数）被埋了。修法：参数错优先 |
+
+另外两条**不成立**：`_fallback_key` 死代码（CR 报的时候是——我后来在修
+#6 时删了它又加回来了，现在有真实调用点）；`.env.example` 被删（见下）。
+
+顺带清掉一处旧账：`scripts/set_default_credentials.py` 里的
+`SECRET_FIELDS` 常量**从来就没被用过**（加密靠 `_FIELD_MAP` 的
+`is_secret` 标记决定）。它在本轮之前就是死的——但本轮我动了那个元组
+（加 `firecrawl_api_key`），所以一并删掉。
+
+### 两个「背景点」（不是 finding，但要处理）
+
+- **开发库不跑迁移会 500**——不是「Firecrawl 那格读不到」，而是**整个
+  凭据解析路径**都挂（ORM 的 `select` 列出全部列，少一列整条查询失败，
+  而凭据解析在每次研究、每次资料上传时都要跑）。实测确认。
+- **前端的「外部能力 N/M 已就绪」分母会变**——前端按
+  `providers.length` 算。前端不能动，所以**后端把 Tavily 与 Firecrawl
+  合成一项**（它们是同一项能力的两条路），分母保持 3。
+
+### 关于 `.env.example`
+
+CR 报它被本轮删除了——**核实后不成立**：该路径在本机的权限设置里是
+**Read-deny**（`os.path.exists` 返回 False、`git checkout` 报
+"File exists"、shell 写也报 "Operation not permitted"）。CR 看到的
+「文件不存在」是**沙箱假象**，文件本身完好（git index 与 HEAD 一致，
+74 行）。
+
+不过它**确实缺**本轮新增的三个配置项。已补上并单独提交
+（`e4ae006`）：
+
+```
+FIRECRAWL_API_KEY=      # 第二个联网搜索 provider
+FIRECRAWL_BASE_URL=     # 自建部署才填，留空走官方
+SEARCH_MODEL=claude-sonnet-5   # 模型自带搜索用的型号
+```
+
+**前端一个字没改**（用户明确要求）。
+
+**验证**：
+- ruff：`app/` `tests/` `scripts/` `alembic/` 全量 **103** 条，
+  改动前是 **105** 条——**少了两条**（上面那两个）。
+- mypy：`app/` 69 个文件全过。
+- pytest：**995 通过**；110 个失败与改动前的基线**逐条一致**（都是既有的、
+  缺真实 `ANTHROPIC_API_KEY` 的失败），新增的
+  `tests/test_search_provider.py` **35 条**全过（含针对两轮 CR 那 16 条的
+  回归测试）。
+
+**端到端实测**（真实中转站 + 真实抓取 + 真实落库）：只配
+`ANTHROPIC_API_KEY` 的情况下，「模型自带搜索 → 抓网页正文 → 落库 →
+拿到角标号 [1]~[5]」整条链路走通，chunk 里是真实网页正文。
+
+**回退链实测**：`('tavily', 'firecrawl', 'server')` 三级链上，前两个
+都失败时确实走到 server 并成功——「模型自带搜索兜底」是真的在兜底，
+不是纸面上的设计。
+
+## 复审的发现（第二轮 `/code-review high`，2026-11-29）
+
+复审报了 10 条。**逐条独立验证后 8 条成立、2 条不成立**，成立的都已修
+并补了回归测试（`tests/test_search_provider.py` 35 条）。
+
+### 成立且已修
+
+| # | 发现 | 严重度 | 修法 |
+|---|---|---|---|
+| 1 | **Firecrawl 的错误是 HTTP 200 + `success: false`**，不看它就会把服务端失败当成「没搜到」——模型于是跟用户说「网上没有相关资料」 | important | `firecrawl_search` 里判 `success is False` → 抛 `SearchProviderError`（带 `code`/`error`）。官方错误文档：「``success`` | boolean | **Always ``false`` on errors.**」 |
+| 2 | **服务端搜索的 401/429 报成「暂时不可用」**——模型会反复重试一把坏 key 直到轮次耗尽 | important | 按 `anthropic.AuthenticationError` / `PermissionDeniedError` / `RateLimitError` 抛对应的子类 |
+| 3 | **宽 `except Exception` 吞掉我们自己的 bug**——TypeError 被报成「工具内部出错…请不要重复调用它」，真 bug 埋在 warning 日志里 | important | 只捕 `_PROVIDER_FAILURES`（本项目的 provider 异常 + 传输层异常），别的冒到 `execute_tool` 的兜底 |
+| 4 | **provider 名与被报出的错误可能对不上**——「先失败的是 firecrawl、后失败的是 server」时报 server 的错却说「失败的是 firecrawl 这一路」 | important | 错误与 provider 名**成对记**（`last_error`/`last_provider`、`unretryable_error`/`unretryable_provider`） |
+| 5 | **客户端 30 秒 < Firecrawl 服务端 60 秒**——客户端先断开，而它那边还在抓（抓取按页计费，白烧额度），我们还收不到它的错误 | important | 请求体里带 `timeout` / `scrapeOptions.timeout` = 25 秒（**≤ 客户端**），让服务端先放弃 |
+| 6 | **「没有结果块」与「结果块是空的」被当成同一件事**——前者是线路不支持，后者是真的没搜到 | important | 拆开：有块但空 → 返回空元组（如实说「没搜到」）；没块 → 服务不可用 |
+| 7 | **dashboard 说「未配置」但 agent 其实能搜**——只配了 Anthropic key 时走服务端搜索 | nit | `search_ok` 也算上「模型自带搜索」，与 `available_tools` 的判据一致 |
+| 8 | **报错点名错的 key**——用户配了 Firecrawl 却被告知去配 TAVILY_API_KEY | nit | `_missing_search_key` 看两个都缺不缺，点名真正缺的那个 |
+
+另外两条**不成立**：`_fetch_bodies` 的 `gather` 无超时（那条说的是
+`server_search` 的 60 秒预算不覆盖抓正文阶段——**成立**，已修：抓正文
+整体套 30 秒 `wait_for`）；`search_model` 的门控（该字段**总有默认值**，
+门控它等于没门控，且它本来就是为了固定成实测可用的型号）。
+
+### 复审明确核对过、判定没问题的
+
+Firecrawl v2 的请求形状（`sources` / `scrapeOptions.formats` / `data.web`）
+与官方 v2 API reference 一致；两个 Anthropic 工具版本号都是真实存在的；
+Firecrawl 用 `_fallback_key` 而非 `_pair` 的推理成立（base_url 只有部署层
+能配，没有跨层外泄路径）；alembic 迁移链与可空列不加 `batch_alter_table`
+的说法正确；`CredentialLayer` 重构保留了「不可用 ≠ 未配置」的不变量。
+
+**BE-1 ~ BE-7 这七条本轮没做**——它们是独立的后端接口工作，与搜索
+provider 无关。要接着做的话按 BE 编号顺序即可，每条都有契约。

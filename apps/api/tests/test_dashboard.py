@@ -293,13 +293,19 @@ async def test_settings_status_never_leaks_secrets(
 async def test_settings_status_lists_all_providers(
     db_session: AsyncSession, client: TestClient
 ) -> None:
-    """三个外部能力都要出现在列表里——少一个用户就看不出少了什么。"""
+    """每个外部能力都要出现在列表里——少一个用户就看不出少了什么。"""
     me = await _user(db_session, "me@example.com")
     _auth(client, me)
 
     body = client.get("/api/v1/settings/status").json()
     ids = {p["id"] for p in body["providers"]}
-    assert ids == {"anthropic", "tavily", "embedding"}
+    # **三个**能力，不是四个。
+    #
+    # Tavily 与 Firecrawl 是**同一项能力（联网搜索）的两条路**，合成
+    # 一项——前端的「外部能力 N/M 已就绪」按 ``providers.length`` 算
+    # 分母，分成两项的话配了 Tavily 没配 Firecrawl 的用户会看到
+    # 「2/4 已就绪」，而他只配过 3 项能力。
+    assert ids == {"anthropic", "search", "embedding"}
     for provider in body["providers"]:
         assert isinstance(provider["configured"], bool)
         assert provider["detail"]

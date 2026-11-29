@@ -57,6 +57,9 @@ class CredentialsResponse(BaseModel):
     anthropic_api_key: CredentialItem = Field(description="Anthropic API key")
     anthropic_base_url: CredentialItem = Field(description="中转站地址")
     tavily_api_key: CredentialItem = Field(description="Tavily API key")
+    firecrawl_api_key: CredentialItem = Field(
+        description="Firecrawl API key（第二个联网搜索 provider）"
+    )
     embedding_api_key: CredentialItem = Field(description="嵌入服务 API key")
     embedding_base_url: CredentialItem = Field(description="嵌入服务端点")
 
@@ -81,6 +84,9 @@ class CredentialsResponse(BaseModel):
     tavily_api_key_value: str | None = Field(
         default=None, description="用户自己配的 Tavily API key（他人配的返回占位串）"
     )
+    firecrawl_api_key_value: str | None = Field(
+        default=None, description="用户自己配的 Firecrawl API key（他人配的返回占位串）"
+    )
     embedding_api_key_value: str | None = Field(
         default=None, description="用户自己配的嵌入服务 API key（他人配的返回占位串）"
     )
@@ -102,7 +108,7 @@ class CredentialsResponse(BaseModel):
     masked_key_fields: list[str] = Field(
         default_factory=list,
         description="哪些 key 的值是占位串（不是真值）。取值："
-        "anthropic_api_key / tavily_api_key / embedding_api_key",
+        "anthropic_api_key / tavily_api_key / firecrawl_api_key / embedding_api_key",
     )
     anthropic_base_url_value: str | None = Field(
         default=None,
@@ -153,6 +159,9 @@ class CredentialsUpdate(BaseModel):
     anthropic_api_key: str | None = Field(default=None, description="Anthropic API key")
     anthropic_base_url: str | None = Field(default=None, description="中转站地址")
     tavily_api_key: str | None = Field(default=None, description="Tavily API key")
+    firecrawl_api_key: str | None = Field(
+        default=None, description="Firecrawl API key（第二个联网搜索 provider）"
+    )
     embedding_api_key: str | None = Field(default=None, description="嵌入服务 API key")
     embedding_base_url: str | None = Field(default=None, description="嵌入服务端点")
 

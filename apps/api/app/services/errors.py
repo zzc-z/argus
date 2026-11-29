@@ -54,6 +54,7 @@ from app.services.errors_base import (
     RetrievalNotEvaluatedError,
     cause_chain,
 )
+from app.services.errors_search import classify_search_error, find_search_error
 from app.services.errors_tavily import classify_tavily_error, find_tavily_error
 from app.services.llm import LLMNotConfiguredError, is_stream_interrupt, is_timeout
 from app.services.stream import ErrorEvent
@@ -819,9 +820,14 @@ def classify_tool_error(exc: BaseException, tool_name: str) -> Classified:
             retryable=False,
         )
 
-    tavily_class = find_tavily_error(exc)
-    if tavily_class is not None:
-        return classify_tavily_error(tavily_class, tool_name)
+    # **provider 自己的异常**（Tavily 的裸异常类、本项目搜索层的异常）。
+    #
+    # 必须放在兜底档**之前**：兜底档的文案是「请不要重复调用它」——
+    # 对「key 无效」是**反的处置**（真因是该换 key，模型反复重试只是
+    # 烧调用次数）。
+    provider_class = _provider_error_class(exc, tool_name)
+    if provider_class is not None:
+        return provider_class
 
     status = _status_code(exc)
     if status == 401:
@@ -868,6 +874,26 @@ def classify_tool_error(exc: BaseException, tool_name: str) -> Classified:
         preview="工具内部错误",
         retryable=False,
     )
+
+
+def _provider_error_class(exc: BaseException, tool_name: str) -> Classified | None:
+    """provider 自己的异常 → 分类。不是 provider 的异常 → None。
+
+    两个来源：
+
+    - **Tavily SDK 的裸异常类**（不带 ``status_code``，只能按类型认——
+      见 ``services/errors_tavily.py`` 的说明）
+    - **本项目搜索层的异常**（``services/errors_search.py``）
+    """
+    tavily_class = find_tavily_error(exc)
+    if tavily_class is not None:
+        return classify_tavily_error(tavily_class, tool_name)
+
+    search_class = find_search_error(exc)
+    if search_class is not None:
+        return classify_search_error(search_class, tool_name)
+
+    return None
 
 
 # ── 兜底 ─────────────────────────────────────────────────────

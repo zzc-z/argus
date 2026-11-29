@@ -56,7 +56,8 @@ argus/
 | 检索 | `retriever` `bm25` `embedder` `vectorstore`（sqlite-vec）`chunker` |
 | 摄取 | `ingest` `parser` `fetcher` `storage` `web_sources` `urls` |
 | 引用与校验 | `citation` `faithfulness`（Critic 引用校验） |
-| 错误分类 | `errors_base` `errors` `errors_tavily` |
+| 错误分类 | `errors_base` `errors` `errors_tavily` `errors_search` |
+| 联网搜索 | `search`（provider 选择 + Firecrawl）`server_search`（模型自带搜索） |
 | 其他 | `llm` `stream`（SSE 编码）`persistence` `runs` `tasks` `auth` `token`（JWT）`tools` |
 
 > **agent 编排是手写的**，`agent.py` 的 docstring 明确「不用 LangGraph」。

@@ -85,6 +85,8 @@ class ResolvedCredentials:
     anthropic_complex_model: str
     anthropic_default_model: str
     tavily_api_key: str | None
+    firecrawl_api_key: str | None
+    firecrawl_base_url: str | None
     embedding_api_key: str | None
     embedding_base_url: str | None
     embedding_dimensions: int
@@ -120,6 +122,7 @@ class ResolvedCredentials:
     anthropic_key_source: ConfigSource = "none"
     anthropic_base_url_source: ConfigSource = "none"
     tavily_key_source: ConfigSource = "none"
+    firecrawl_key_source: ConfigSource = "none"
     embedding_key_source: ConfigSource = "none"
     embedding_base_url_source: ConfigSource = "none"
 
@@ -139,6 +142,7 @@ class ResolvedCredentials:
     # 「生效的 key」。
     user_anthropic_api_key: str | None = None
     user_tavily_api_key: str | None = None
+    user_firecrawl_api_key: str | None = None
     user_embedding_api_key: str | None = None
     user_anthropic_base_url: str | None = None
     user_embedding_base_url: str | None = None
@@ -216,6 +220,42 @@ def _source(
     if env_value:
         return "env"
     return "none"
+
+
+def _fallback_key(
+    user_key: str | None,
+    user_ok: bool,
+    default_key: str | None,
+    default_ok: bool,
+    env_key: str | None,
+) -> str | None:
+    """三层回落一个 key。**每一层的「不可用」独立判断。**
+
+    规则与 Tavily 的回落链一致（见 ``_build`` 里的注释）：
+
+    - 用户层不可用（解不开）→ **不回落**。用户的配置坏了就是坏了，
+      不能改用别人的 key——那是静默烧别人的额度。
+    - 默认层不可用 → **跳过它**，继续看 env（env 是明文，不受主密钥
+      影响，很可能可用）。
+    - 正常情况 → 用户 > 默认 > env。
+
+    **与 Tavily 分开调用**：两个 provider 是独立的能力，一把坏 key
+    不该让另一个也失效。
+
+    ## 什么时候用它、什么时候用 ``_pair``
+
+    - **没有配对 url 的能力**（Tavily、Firecrawl 的 base_url 只有部署层
+      能配）→ 用它。
+    - **key 与 url 都是用户能填的**（Anthropic、Embedding）→ 用
+      ``_pair``，因为那里的 url 可能是别人的中转站，跨层拼会外泄密钥。
+    """
+    if not user_ok:
+        return None
+    if user_key:
+        return user_key
+    if not default_ok:
+        return env_key
+    return default_key or env_key
 
 
 def _key_source(
@@ -479,22 +519,29 @@ async def resolve_credentials(
     user_row, default_row = await ProviderCredentials.find_user_and_default(db, user_id)
     # 值不在这里清洗——``_build`` 统一做（见那里的说明）。
     return _build(
-        user_anthropic_key=user_row.anthropic_api_key if user_row else None,
-        user_anthropic_base_url=user_row.anthropic_base_url if user_row else None,
-        user_complex_model=user_row.anthropic_complex_model if user_row else None,
-        user_default_model=user_row.anthropic_default_model if user_row else None,
-        user_critic_model=user_row.anthropic_critic_model if user_row else None,
-        user_tavily_key=user_row.tavily_api_key if user_row else None,
-        user_embedding_key=user_row.embedding_api_key if user_row else None,
-        user_embedding_base_url=user_row.embedding_base_url if user_row else None,
-        default_anthropic_key=default_row.anthropic_api_key if default_row else None,
-        default_anthropic_base_url=default_row.anthropic_base_url if default_row else None,
-        default_complex_model=default_row.anthropic_complex_model if default_row else None,
-        default_default_model=default_row.anthropic_default_model if default_row else None,
-        default_critic_model=default_row.anthropic_critic_model if default_row else None,
-        default_tavily_key=default_row.tavily_api_key if default_row else None,
-        default_embedding_key=default_row.embedding_api_key if default_row else None,
-        default_embedding_base_url=default_row.embedding_base_url if default_row else None,
+        user=_layer_of(user_row),
+        default=_layer_of(default_row),
+    )
+
+
+def _layer_of(row: ProviderCredentials | None) -> CredentialLayer:
+    """把一行 ORM 收成 ``CredentialLayer``。没有行 → 空层。
+
+    **值原样带过去**——不清洗、不解密：那是 ``_build`` 的事（那里是
+    所有路径的汇合处，在那里做一次就够）。
+    """
+    if row is None:
+        return CredentialLayer()
+    return CredentialLayer(
+        anthropic_key=row.anthropic_api_key,
+        anthropic_base_url=row.anthropic_base_url,
+        tavily_key=row.tavily_api_key,
+        firecrawl_key=row.firecrawl_api_key,
+        embedding_key=row.embedding_api_key,
+        embedding_base_url=row.embedding_base_url,
+        complex_model=row.anthropic_complex_model,
+        default_model=row.anthropic_default_model,
+        critic_model=row.anthropic_critic_model,
     )
 
 
@@ -506,38 +553,168 @@ def resolve_env_credentials() -> ResolvedCredentials:
 
     **共享默认行也读不到**（它也在 DB 里）——所以这条路没有默认层。
     """
-    return _build(
-        user_anthropic_key=None,
-        user_anthropic_base_url=None,
-        user_complex_model=None,
-        user_default_model=None,
-        user_critic_model=None,
-        user_tavily_key=None,
-        user_embedding_key=None,
-        user_embedding_base_url=None,
+    return _build(user=CredentialLayer())
+
+
+@dataclass(frozen=True, slots=True)
+class CredentialLayer:
+    """一层凭据（用户行 / 共享默认行）。
+
+    ## 为什么要这个类
+
+    早先 ``_build`` 用 16 个关键字参数接收各层的值。那样每加一个
+    能力（key / base_url / 模型名）就要加两个参数——参数列表越加越长，
+    「用户层的」与「默认层的」靠参数名前缀区分，两组夹在一起时很容易
+    传错位置（而且都是 ``str | None``，传错编译器不报错）。
+
+    收成 dataclass 后：每个层一个对象，属性名自带归属，
+    **加能力不用加参数**。
+
+    字段的值**还没有归一**（没去空白、没解密）——那两件事在
+    ``_build`` 里做，因为那是所有路径的汇合处。
+    """
+
+    anthropic_key: str | None = None
+    anthropic_base_url: str | None = None
+    tavily_key: str | None = None
+    firecrawl_key: str | None = None
+    embedding_key: str | None = None
+    embedding_base_url: str | None = None
+    complex_model: str | None = None
+    default_model: str | None = None
+    critic_model: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _NormalizedLayer:
+    """归一 + 解密之后的一层。
+
+    「归一」= 去空白、空串当 None；「解密」= 把 DB 里的密文还原成明文。
+
+    **「不可用」单独记**（``*_unusable``）——「解不开」与「没配」是两件事，
+    前者不回落。见 ``_build`` 的说明。
+    """
+
+    anthropic_key: str | None = None
+    anthropic_base_url: str | None = None
+    tavily_key: str | None = None
+    firecrawl_key: str | None = None
+    embedding_key: str | None = None
+    embedding_base_url: str | None = None
+    complex_model: str | None = None
+    default_model: str | None = None
+    critic_model: str | None = None
+
+    anthropic_unusable: bool = False
+    tavily_unusable: bool = False
+    firecrawl_unusable: bool = False
+    embedding_unusable: bool = False
+
+
+def _normalize_and_decrypt(
+    user: CredentialLayer,
+    default: CredentialLayer,
+) -> tuple[_NormalizedLayer, _NormalizedLayer]:
+    """两层各走一遍「归一 + 解密」。
+
+    ## 归一：去空白，空串当 None
+
+    **必须在这一层做**——这里是所有路径的汇合处。漏在这里的后果：
+    用户那格填了空格，``"   "`` 是真值，于是 ``user or env`` 选中它，
+    最终拿一把**全是空格的 key** 去调模型——那不是「没配」，
+    是「配了一把废 key」，错误信息会指向别处。
+
+    ## 解密：DB 里的 key 是密文
+
+    解密必须发生在这里——密文不解密就参与 ``or`` 回落，选中的是
+    密文而不是明文。
+
+    解密失败时该层**不可用**（不回落），理由见 ``_build`` 的说明。
+    """
+    return (
+        _normalize_and_decrypt_one(user, "用户层"),
+        _normalize_and_decrypt_one(default, "默认行"),
     )
+
+
+def _normalize_and_decrypt_one(layer: CredentialLayer, label: str) -> _NormalizedLayer:
+    """一层走一遍「归一 + 解密」。
+
+    ``label`` 是「用户层」/「默认行」，进日志文案——解不开时要能看出
+    是哪一层坏了。
+    """
+    anthropic_key, anthropic_ok = _decrypt_or_none(
+        _clean(layer.anthropic_key), f"{label}的 Anthropic key"
+    )
+    tavily_key, tavily_ok = _decrypt_or_none(
+        _clean(layer.tavily_key), f"{label}的 Tavily key"
+    )
+    firecrawl_key, firecrawl_ok = _decrypt_or_none(
+        _clean(layer.firecrawl_key), f"{label}的 Firecrawl key"
+    )
+    embedding_key, embedding_ok = _decrypt_or_none(
+        _clean(layer.embedding_key), f"{label}的嵌入 key"
+    )
+    return _NormalizedLayer(
+        anthropic_key=anthropic_key,
+        anthropic_base_url=_normalize_base_url(layer.anthropic_base_url),
+        tavily_key=tavily_key,
+        firecrawl_key=firecrawl_key,
+        embedding_key=embedding_key,
+        embedding_base_url=_normalize_base_url(layer.embedding_base_url),
+        complex_model=_clean(layer.complex_model),
+        default_model=_clean(layer.default_model),
+        critic_model=_clean(layer.critic_model),
+        anthropic_unusable=not anthropic_ok,
+        tavily_unusable=not tavily_ok,
+        firecrawl_unusable=not firecrawl_ok,
+        embedding_unusable=not embedding_ok,
+    )
+
+
+def _resolve_models(
+    user: _NormalizedLayer,
+    default: _NormalizedLayer,
+    settings: Settings,
+) -> tuple[str, str, str]:
+    """解析三个模型名：complex（复杂任务）/ default（简单任务）/ critic。
+
+    返回 ``(complex_model, default_model, critic_model)``。
+
+    ## critic 的回落链
+
+    **用户配的 critic → 用户配的 complex → 默认行的 critic → 默认行的
+    complex → env 的 critic → env 的 complex**。
+
+    顺序要紧：用户配了 complex 却没配 critic 时，critic 必须跟着用户的
+    complex 走——不然用户「换了个模型」，critic 还在用 env 里那个旧的，
+    而且页面上看不出来（critic 与 writer 的型号不同 = 表面正常）。
+
+    两种配法都要「用户优先」：用户配了 complex 时，更低层的 critic
+    覆盖**不再适用**——那是部署者给默认那套配的，不是给用户这套配的。
+    于是更低的 critic 只在**用户什么都没配**时才生效。
+    """
+    complex_model = user.complex_model or default.complex_model or settings.anthropic_complex_model
+    default_model = user.default_model or default.default_model or settings.anthropic_default_model
+    if user.critic_model:
+        critic_model = user.critic_model
+    elif user.complex_model:
+        critic_model = user.complex_model
+    elif default.critic_model:
+        critic_model = default.critic_model
+    elif default.complex_model:
+        critic_model = default.complex_model
+    else:
+        critic_model = settings.anthropic_critic_model or complex_model
+    return complex_model, default_model, critic_model
 
 
 def _build(
     *,
-    user_anthropic_key: str | None,
-    user_anthropic_base_url: str | None,
-    user_complex_model: str | None,
-    user_default_model: str | None,
-    user_critic_model: str | None,
-    user_tavily_key: str | None,
-    user_embedding_key: str | None,
-    user_embedding_base_url: str | None,
-    default_anthropic_key: str | None = None,
-    default_anthropic_base_url: str | None = None,
-    default_complex_model: str | None = None,
-    default_default_model: str | None = None,
-    default_critic_model: str | None = None,
-    default_tavily_key: str | None = None,
-    default_embedding_key: str | None = None,
-    default_embedding_base_url: str | None = None,
+    user: CredentialLayer,
+    default: CredentialLayer | None = None,
 ) -> ResolvedCredentials:
-    """把「用户层」「共享默认层」「环境层」合成最终生效的一组。
+    """把「用户层」「共享默认层」「环境变量」合成最终生效的一组。
 
     抽出来是因为 ``resolve_credentials``（有 DB）与
     ``resolve_env_credentials``（无 DB）走的是**同一套优先级规则**——
@@ -563,31 +740,11 @@ def _build(
     """
     settings = get_settings()
 
-    # ── 归一：去空白，空串当 None ────────────────────────────
-    user_anthropic_key = _clean(user_anthropic_key)
-    user_anthropic_base_url = _normalize_base_url(user_anthropic_base_url)
-    user_complex_model = _clean(user_complex_model)
-    user_default_model = _clean(user_default_model)
-    user_critic_model = _clean(user_critic_model)
-    user_tavily_key = _clean(user_tavily_key)
-    user_embedding_key = _clean(user_embedding_key)
-    user_embedding_base_url = _normalize_base_url(user_embedding_base_url)
+    user_layer, default_norm = _normalize_and_decrypt(user, default or CredentialLayer())
 
-    default_anthropic_key = _clean(default_anthropic_key)
-    default_anthropic_base_url = _normalize_base_url(default_anthropic_base_url)
-    default_complex_model = _clean(default_complex_model)
-    default_default_model = _clean(default_default_model)
-    default_critic_model = _clean(default_critic_model)
-    default_tavily_key = _clean(default_tavily_key)
-    default_embedding_key = _clean(default_embedding_key)
-    default_embedding_base_url = _normalize_base_url(default_embedding_base_url)
-
-    # ── 解密：DB 里的 key 是密文 ──────────────────────────────
+    # ── 解密后的各层值 ──────────────────────────────────────
     #
-    # 解密失败（主密钥不对 / 密文被篡改）时**这一层不可用**，并记警告
-    # ——不让整个接口 500。
-    #
-    # ## 「不可用」与「没配」是两件事
+    # 「不可用」与「没配」是两件事：
     #
     # - **没配** → 往下一层回落。这是设计。
     # - **不可用**（解不开）→ **不回落**。回落等于静默改用别人的 key
@@ -611,34 +768,33 @@ def _build(
     #
     # 降级要**记日志**。不记的话「密钥轮换了」这件事没有任何痕迹，
     # 而症状是「用户的 key 莫名其妙失效了」——排查成本极高。
-    user_anthropic_key, user_anthropic_ok = _decrypt_or_none(
-        user_anthropic_key, "用户层的 Anthropic key"
-    )
-    user_tavily_key, user_tavily_ok = _decrypt_or_none(user_tavily_key, "用户层的 Tavily key")
-    user_embedding_key, user_embedding_ok = _decrypt_or_none(
-        user_embedding_key, "用户层的嵌入 key"
-    )
-    default_anthropic_key, default_anthropic_ok = _decrypt_or_none(
-        default_anthropic_key, "默认行的 Anthropic key"
-    )
-    default_tavily_key, default_tavily_ok = _decrypt_or_none(
-        default_tavily_key, "默认行的 Tavily key"
-    )
-    default_embedding_key, default_embedding_ok = _decrypt_or_none(
-        default_embedding_key, "默认行的嵌入 key"
-    )
+    user_anthropic_key = user_layer.anthropic_key
+    user_anthropic_base_url = user_layer.anthropic_base_url
+    user_tavily_key = user_layer.tavily_key
+    user_firecrawl_key = user_layer.firecrawl_key
+    user_embedding_key = user_layer.embedding_key
+    user_embedding_base_url = user_layer.embedding_base_url
+
+    default_anthropic_key = default_norm.anthropic_key
+    default_anthropic_base_url = default_norm.anthropic_base_url
+    default_tavily_key = default_norm.tavily_key
+    default_firecrawl_key = default_norm.firecrawl_key
+    default_embedding_key = default_norm.embedding_key
+    default_embedding_base_url = default_norm.embedding_base_url
 
     # 「解不开」的那一项不可用——**不往下回落**。见 `_pair` 里的说明。
     #
     # ⚠️ **按能力分开判断**：anthropic 的 key 解不开，**不该**让 tavily
     # 也失效（它们是独立的能力）。合成一个「用户层整体不可用」的
     # 标记会让一把坏 key 拖垮所有能力。
-    user_anthropic_unusable = not user_anthropic_ok
-    user_tavily_unusable = not user_tavily_ok
-    user_embedding_unusable = not user_embedding_ok
-    default_anthropic_unusable = not default_anthropic_ok
-    default_tavily_unusable = not default_tavily_ok
-    default_embedding_unusable = not default_embedding_ok
+    user_anthropic_unusable = user_layer.anthropic_unusable
+    user_tavily_unusable = user_layer.tavily_unusable
+    user_firecrawl_unusable = user_layer.firecrawl_unusable
+    user_embedding_unusable = user_layer.embedding_unusable
+    default_anthropic_unusable = default_norm.anthropic_unusable
+    default_tavily_unusable = default_norm.tavily_unusable
+    default_firecrawl_unusable = default_norm.firecrawl_unusable
+    default_embedding_unusable = default_norm.embedding_unusable
 
     env_anthropic_key = (
         _clean(settings.anthropic_api_key.get_secret_value())
@@ -707,31 +863,48 @@ def _build(
     else:
         tavily_key = default_tavily_key or env_tavily_key
 
-    complex_model = (
-        user_complex_model or default_complex_model or settings.anthropic_complex_model
+    # Firecrawl 与 Tavily **同样的回落链**，但**独立判断**——
+    # 一把坏 key 不该拖垮另一个 provider（它们是独立的能力）。
+    env_firecrawl_key = (
+        _clean(settings.firecrawl_api_key.get_secret_value())
+        if settings.firecrawl_api_key
+        else None
     )
-    default_model = (
-        user_default_model or default_default_model or settings.anthropic_default_model
+    # key 三层回落（用户 > 默认行 > env），每层的「不可用」独立判断。
+    firecrawl_key = _fallback_key(
+        user_firecrawl_key,
+        not user_firecrawl_unusable,
+        default_firecrawl_key,
+        not default_firecrawl_unusable,
+        env_firecrawl_key,
     )
-    # critic 的回落链：**用户配的 critic → 用户配的 complex → 默认行的 critic → 默认行的 complex → env 的 critic → env 的 complex**。
+    # base_url **只从部署层取**（用户层与默认行都没有这一列）。
     #
-    # 顺序要紧：用户配了 complex 却没配 critic 时，critic 必须跟着用户的
-    # complex 走——不然用户「换了个模型」，critic 还在用 env 里那个旧的，
-    # 而且页面上看不出来（critic 与 writer 的型号不同 = 表面正常）。
+    # ## 为什么不用 `_pair` 成对解析
     #
-    # 两种配法都要「用户优先」：用户配了 complex 时，更低层的 critic
-    # 覆盖**不再适用**——那是部署者给默认那套配的，不是给用户这套配的。
-    # 于是更低的 critic 只在**用户什么都没配**时才生效。
-    if user_critic_model:
-        critic_model = user_critic_model
-    elif user_complex_model:
-        critic_model = user_complex_model
-    elif default_critic_model:
-        critic_model = default_critic_model
-    elif default_complex_model:
-        critic_model = default_complex_model
-    else:
-        critic_model = settings.anthropic_critic_model or complex_model
+    # `_pair` 的语义是「自上而下找一层，那一层的 key 与 url 一起取」。
+    # 用在这里会**丢掉 env 的 base_url**：默认行有 key 时 `_pair` 返回
+    # `(默认行的 key, None)`——env 的 `FIRECRAWL_BASE_URL` 被静默丢弃，
+    # 请求打到官方端点，而那把 key 是给自建部署用的 → 必然 401。
+    #
+    # ## 那为什么不会把「用户的 key 发到部署的地址」
+    #
+    # 关键区别：**base_url 只有部署层能配**（用户层与默认行都没有这一列），
+    # 所以「部署的地址」不是别人的中转站——它是**这个部署自己的**地址，
+    # 而这个部署配的 key 本来就是给它用的。用户在设置页填的 Firecrawl
+    # key 是**官方 key**（Firecrawl 没有中转站概念），官方 key 打官方
+    # 端点——那正是 `firecrawl_base_url` 为 None 时的默认行为。
+    #
+    # 与 `anthropic_base_url` 的区别：那一列**用户能填**，所以那里必须
+    # 严格成对（用户的官方 key 不能发到部署者的中转站）。这里用户填不了，
+    # 没有跨层外泄的路径。
+    firecrawl_base_url = _normalize_base_url(settings.firecrawl_base_url)
+
+    complex_model, default_model, critic_model = _resolve_models(
+        user_layer,
+        default_norm,
+        settings,
+    )
 
     return ResolvedCredentials(
         anthropic_api_key=anthropic_key,
@@ -739,6 +912,8 @@ def _build(
         anthropic_complex_model=complex_model,
         anthropic_default_model=default_model,
         tavily_api_key=tavily_key,
+        firecrawl_api_key=firecrawl_key,
+        firecrawl_base_url=firecrawl_base_url,
         embedding_api_key=embedding_key,
         embedding_base_url=embedding_base_url,
         embedding_dimensions=settings.embedding_dimensions,
@@ -749,6 +924,7 @@ def _build(
         # 回显的是「你的 key」，不是「生效的 key」。
         user_anthropic_api_key=user_anthropic_key,
         user_tavily_api_key=user_tavily_key,
+        user_firecrawl_api_key=user_firecrawl_key,
         user_embedding_api_key=user_embedding_key,
         user_anthropic_base_url=user_anthropic_base_url,
         user_embedding_base_url=user_embedding_base_url,
@@ -767,6 +943,12 @@ def _build(
             user_tavily_key,
             default_tavily_key,
             default_unusable=default_tavily_unusable,
+        ),
+        firecrawl_key_source=_key_source(
+            firecrawl_key,
+            user_firecrawl_key,
+            default_firecrawl_key,
+            default_unusable=default_firecrawl_unusable,
         ),
         embedding_key_source=_key_source(
             embedding_key,

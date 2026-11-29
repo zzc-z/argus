@@ -22,6 +22,7 @@ import pytest
 
 from app.config import get_settings
 from app.services.credentials import (
+    CredentialLayer,
     _build,
     resolve_env_credentials,
 )
@@ -41,14 +42,13 @@ def _creds(
     派生字段（critic 的回落）就不会被重新算。测试要走真实路径。
     """
     return _build(
-        user_anthropic_key=anthropic_key,
-        user_anthropic_base_url=None,
-        user_complex_model=complex_model,
-        user_default_model=default_model,
-        user_critic_model=critic_model,
-        user_tavily_key=tavily_key,
-        user_embedding_key=None,
-        user_embedding_base_url=None,
+        user=CredentialLayer(
+            anthropic_key=anthropic_key,
+            complex_model=complex_model,
+            default_model=default_model,
+            critic_model=critic_model,
+            tavily_key=tavily_key,
+        )
     )
 
 
@@ -206,16 +206,7 @@ def test_blank_user_value_is_treated_as_missing() -> None:
 
 def test_blank_user_value_falls_back_to_env() -> None:
     """用户那格填了空格 → 当没配 → 用部署默认。"""
-    creds = _build(
-        user_anthropic_key="   ",
-        user_anthropic_base_url=None,
-        user_complex_model=None,
-        user_default_model=None,
-        user_critic_model=None,
-        user_tavily_key=None,
-        user_embedding_key=None,
-        user_embedding_base_url=None,
-    )
+    creds = _build(user=CredentialLayer(anthropic_key="   "))
     # 空串被 _clean 归一成 None，于是这里应该是 env 的值（或 None）
     settings = get_settings()
     env_value = (

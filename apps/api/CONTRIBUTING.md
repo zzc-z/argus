@@ -51,7 +51,8 @@ apps/api/
 │   │   ├── agent_ledger.py           # TurnLedger（用量与产出记账）
 │   │   ├── agent_failures.py  stages.py  persistence.py
 │   │   ├── llm.py                    # Anthropic / Tavily 客户端
-│   │   ├── errors.py errors_base.py errors_tavily.py   # 错误分类
+│   │   ├── search.py server_search.py  # 联网搜索的三个 provider
+│   │   ├── errors.py errors_base.py errors_tavily.py errors_search.py   # 错误分类
 │   │   ├── stream.py                 # SSE 事件契约
 │   │   ├── retriever.py bm25.py embedder.py vectorstore.py
 │   │   ├── ingest.py parser.py fetcher.py chunker.py storage.py

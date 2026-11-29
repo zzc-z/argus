@@ -53,6 +53,7 @@ _WRITABLE_FIELDS = (
     "anthropic_api_key",
     "anthropic_base_url",
     "tavily_api_key",
+    "firecrawl_api_key",
     "embedding_api_key",
     "embedding_base_url",
     "anthropic_complex_model",
@@ -72,7 +73,7 @@ _BASE_URL_FIELDS = frozenset({"anthropic_base_url", "embedding_base_url"})
 # 其余字段（base_url、模型名）明文存：地址与模型名不是秘密，页面要
 # 直接回显它们，加密只会让「读出来给页面」这件事多一道解密。
 _SECRET_FIELDS = frozenset(
-    {"anthropic_api_key", "tavily_api_key", "embedding_api_key"}
+    {"anthropic_api_key", "tavily_api_key", "firecrawl_api_key", "embedding_api_key"}
 )
 
 
@@ -148,6 +149,10 @@ async def read_credentials(user: CurrentUser, db: DbSession) -> CredentialsRespo
             configured=bool(resolved.tavily_api_key),
             source=resolved.tavily_key_source,
         ),
+        firecrawl_api_key=CredentialItem(
+            configured=bool(resolved.firecrawl_api_key),
+            source=resolved.firecrawl_key_source,
+        ),
         embedding_api_key=CredentialItem(
             configured=bool(resolved.embedding_api_key),
             source=resolved.embedding_key_source,
@@ -163,6 +168,9 @@ async def read_credentials(user: CurrentUser, db: DbSession) -> CredentialsRespo
         # 见 ``_mask`` 的注释。
         anthropic_api_key_value=_echo(resolved.user_anthropic_api_key, resolved.anthropic_api_key),
         tavily_api_key_value=_echo(resolved.user_tavily_api_key, resolved.tavily_api_key),
+        firecrawl_api_key_value=_echo(
+            resolved.user_firecrawl_api_key, resolved.firecrawl_api_key
+        ),
         embedding_api_key_value=_echo(
             resolved.user_embedding_api_key, resolved.embedding_api_key
         ),
@@ -172,6 +180,11 @@ async def read_credentials(user: CurrentUser, db: DbSession) -> CredentialsRespo
             for name, own, effective in (
                 ("anthropic_api_key", resolved.user_anthropic_api_key, resolved.anthropic_api_key),
                 ("tavily_api_key", resolved.user_tavily_api_key, resolved.tavily_api_key),
+                (
+                    "firecrawl_api_key",
+                    resolved.user_firecrawl_api_key,
+                    resolved.firecrawl_api_key,
+                ),
                 (
                     "embedding_api_key",
                     resolved.user_embedding_api_key,

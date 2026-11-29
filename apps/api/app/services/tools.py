@@ -19,13 +19,26 @@ from typing import Any, cast
 
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from app.config import get_settings
 from app.services import citation
 from app.services.citation import Reference, ReferenceTable
 from app.services.credentials import ResolvedCredentials, resolve_env_credentials
 from app.services.embedder import EmbeddingError
 from app.services.errors import Classified, classify_embedding_error, classify_tool_error
-from app.services.errors_base import RetrievalNoMatchError
+from app.services.errors_base import (
+    TOOL_UNAVAILABLE,
+    RetrievalNoMatchError,
+)
 from app.services.llm import LLMNotConfiguredError, get_tavily_client
+from app.services.server_search import server_search
+from app.services.search import (
+    RESULT_CONTENT_CHARS,
+    SEARCH_MAX_RESULTS,
+    SearchProviderError,
+    SearchResult,
+    configured_providers,
+    firecrawl_search,
+)
 from app.services.urls import canonicalize_url
 from app.services.web_sources import (
     ToolEvidence,
@@ -36,12 +49,12 @@ from app.services.web_sources import (
 
 # ── 常量 ──────────────────────────────────────────────────────
 
-# 单次搜索取几条结果。5 条够模型判断趋势，再多只是往上下文里塞噪声。
-SEARCH_MAX_RESULTS = 5
-
-# 单条搜索结果的正文截断长度。Tavily 的 content 字段可能包含整篇网页，
-# 一条就够撑爆一轮上下文。
-RESULT_CONTENT_CHARS = 800
+# 搜索相关的两个常量定义在 ``services/search.py``（更底层的一方），
+# 由那边 import——**不要在这里另定义一份**：两份定义值相同但会漂移
+# （改一处忘了另一处，两条 provider 的截断长度就不一样了）。
+#
+# ``search.py`` 之所以是更底层的一方：``tools.py`` import 它
+# （provider 的选择与调用都在这边），反向 import 会成环。
 
 # 全部搜索结果的总量上限。超了追加截断标记——静默截断会让模型误以为
 # 搜索只有这几条，编出「没有更多资料」的结论。
@@ -52,6 +65,29 @@ RESULT_TOTAL_CHARS = 4000
 # 比 ``RESULT_CONTENT_CHARS`` 短：核对要判断的是「这条说的是不是同一
 # 件事、有没有互相矛盾」，那个判断只需要看到结论层面的内容。
 EVIDENCE_EXCERPT_CHARS = 200
+
+# 「这个 provider 真的挂了」——只有这几类该被当成「换下一个 provider」。
+#
+# **不捕宽异常**：我们自己的 bug（TypeError / AttributeError）冒上来时，
+# 那是代码问题，不是 provider 不可用。吞掉它会让用户看到「工具
+# tavily_search 内部出错…请不要重复调用它」这种指向错的说法，而真 bug
+# 埋在 warning 级日志里。别的异常该冒到 ``execute_tool`` 的兜底——那儿
+# 会记完整日志并按「内部错误」分类一次。
+#
+# Tavily SDK 的异常是**裸 Exception 子类**（不带 status_code），所以
+# 按类型认而不是按状态码。
+_PROVIDER_FAILURES: tuple[type[BaseException], ...] = (
+    SearchProviderError,
+    ConnectionError,
+    TimeoutError,
+    OSError,
+)
+"""provider 调用可能抛的异常。
+
+``ConnectionError`` / ``TimeoutError`` / ``OSError`` 覆盖 Tavily SDK 与
+httpx 的传输层失败（ Tavily 的裸异常类不是 ``OSError`` 子类，所以
+``ConnectionError`` 那几个是 httpx 的）。
+"""
 
 # 本地检索取几条切片。与 citation.MAX_REFERENCES 对齐：引用表 10 条封顶，
 # 检索取更多只会让超出的部分被**静默丢弃**——第一次调用就把表灌满的话，
@@ -269,20 +305,27 @@ def available_tools(
 ) -> tuple[ToolSpec, ...]:
     """按外部依赖是否就绪过滤工具列表。
 
-    Tavily key 没配时摘掉 tavily_search，并让调用方在 system prompt 里
-    说明「当前没有联网搜索」。这比让它撞满 MAX_TURNS 次同样的错误优雅得多——
-    模型看不到这个工具，就不会调它。
+    **一个联网搜索 provider 都不可用时**摘掉 tavily_search，并让调用方
+    在 system prompt 里说明「当前没有联网搜索」。这比让它撞满 MAX_TURNS
+    次同样的错误优雅得多——模型看不到这个工具，就不会调它。
+
+    ⚠️ **只要有任一 provider 可用就保留这个工具**——工具名对模型是
+    一个（``tavily_search``），实际用哪个 provider 由运行时决定
+    （见 ``_search_providers``）。摘掉的条件是「一个都没有」。
+
+    ⚠️ **「模型自带搜索」也算一个可用的 provider**——它只需要
+    Anthropic key（那把 key 必然有，否则整个 agent 跑不起来）。
+    漏了它，「只配了 ANTHROPIC_API_KEY」的部署就**看不到搜索工具**，
+    第三级兜底成了死代码。
 
     ``has_local`` 为 False 时摘掉 local_search：没有数据库连接时它必然
     执行不了，而模型看不到就不会浪费一轮去调它。
 
-    ``credentials`` 是**当前用户**的凭据——Tavily key 是按用户配的，
+    ``credentials`` 是**当前用户**的凭据——搜索 key 是按用户配的，
     判断「这个用户能不能联网搜索」就得看他的配置，不是看部署的。
     """
     names = set(ALL_TOOLS_NAMES)
-    try:
-        get_tavily_client(credentials)
-    except LLMNotConfiguredError:
+    if not _search_providers(credentials) and not _server_search_available(credentials):
         names.discard(TAVILY_SEARCH_SPEC.name)
     if not has_local:
         names.discard(LOCAL_SEARCH_SPEC.name)
@@ -423,7 +466,7 @@ async def execute_tool(
             error = _validate_input(TAVILY_SEARCH_SPEC, tool_input)
             if error:
                 return ToolOutcome(ok=False, content=error, preview="参数错误")
-            return await _run_tavily_search(tool_input, context)
+            return await _run_web_search(tool_input, context)
         if name == LOCAL_SEARCH_SPEC.name:
             error = _validate_input(LOCAL_SEARCH_SPEC, tool_input)
             if error:
@@ -448,6 +491,7 @@ async def execute_tool(
             ok=False,
             content=classified.message,
             preview=classified.preview,
+            error_code=classified.code,
         )
     except TimeoutError:
         logger.warning("工具 %s 执行超时，重试可能仍失败但值得一试", name)
@@ -507,53 +551,410 @@ def _classify_tool_failure(name: str, exc: BaseException) -> Classified:
     return classify_tool_error(exc, name)
 
 
-# ── tavily_search 实现 ────────────────────────────────────────
+# ── 联网搜索实现 ──────────────────────────────────────────────
 
 
-async def _run_tavily_search(
+async def _search_with(
+    provider: str,
+    query: str,
+    max_results: int,
+    credentials: ResolvedCredentials,
+) -> ToolOutcome:
+    """调一个具体的搜索 provider。
+
+    Tavily 与 Firecrawl 的**结果形状不同**，但产出统一成
+    ``ToolOutcome``（含 ``evidence``）——落库与渲染的下游不关心
+    是哪个 provider 搜的。
+
+    ## Tavily 走原来的路
+
+    Tavily 的原始响应有自己的格式（``results[]`` 带 ``content``），
+    ``_format_search_results`` 负责裁剪与渲染。这里**保持原样**——
+    配了 Tavily 的用户行为必须完全不变。
+
+    ## Firecrawl 的结果另有渲染
+
+    Firecrawl 的结果已经被 ``services/search.py`` 归一成了
+    ``SearchResult``，渲染走 ``_format_normalized_results``。
+
+    两种渲染的**编号写法刻意不同**：
+
+    - Tavily 路径：结果用「结果 N.」编号——因为 Tavily 的原始序号
+      与角标编号是两套编号，容易让模型写错角标（见该函数的注释）。
+    - Firecrawl 路径：结果**不带编号**，因为登记成功后紧跟着渲染
+      带角标的证据块（``render_web_evidence``），编号由引用表给出。
+      渲染两遍会让模型看到两套编号。
+    """
+    if provider == "tavily":
+        client = get_tavily_client(credentials)
+        raw = await asyncio.wait_for(
+            _search(client, query, max_results),
+            timeout=TAVILY_HARD_TIMEOUT_SECONDS,
+        )
+        return _format_search_results(cast("dict[str, Any]", raw), max_results)
+
+    if provider == "firecrawl":
+        result = await firecrawl_search(query, max_results, credentials)
+        return _format_normalized_results(result.results)
+
+    if provider == "server":
+        # 模型自带搜索：结果**只有标题与链接，没有正文**。
+        # 落库后 critic 校验的素材比 Tavily 的摘要还薄——这是它排在
+        # 最后的原因之一（见 ``services/server_search.py``）。
+        settings = get_settings()
+        results = await server_search(
+            query,
+            credentials,
+            model=settings.search_model,
+        )
+        return _format_normalized_results(results)
+
+    raise SearchProviderError(f"未知的搜索 provider：{provider}")
+
+
+def _format_normalized_results(results: tuple[SearchResult, ...]) -> ToolOutcome:
+    """把归一化的搜索结果渲染成模型能读的紧凑文本。
+
+    与 ``_format_search_results`` 的差别：
+
+    - **不带编号**（「结果 N.」）——登记成功后紧跟着渲染带角标的
+      证据块（``render_web_evidence``），角标编号由引用表给出。
+      这里再编一套编号，模型会看到两套编号而写错角标。
+    - 同样有字符预算与截断标记——静默截断会让模型误判「就这么多资料」。
+    """
+    if not results:
+        return ToolOutcome(ok=True, content="没有搜到相关结果。", preview="0 条结果")
+
+    lines: list[str] = []
+    total = 0
+    over_budget = 0
+    for item in results:
+        block = f"{item.title}\nURL: {item.url}\n{item.body}"
+        if total + len(block) > RESULT_TOTAL_CHARS:
+            over_budget = len(results) - len(lines)
+            break
+        lines.append(block)
+        total += len(block)
+
+    text = "\n\n".join(lines)
+    if over_budget > 0:
+        text += f"\n\n（内容超长，另有 {over_budget} 条未显示）"
+
+    found = len(lines)
+    # 证据取的是**实际进了 content 的那几条**——被字符预算丢掉的内容
+    # 模型都没看到，拿去核对就是核对模型没读过的东西。
+    evidence = tuple(
+        ToolEvidence(
+            title=item.title,
+            excerpt=item.excerpt[:EVIDENCE_EXCERPT_CHARS],
+            content=item.body[:RESULT_CONTENT_CHARS],
+            url=item.url,
+        )
+        for item in results[:found]
+    )
+    return ToolOutcome(
+        ok=True,
+        content=text,
+        preview=f"共 {found} 条结果" + (f"，超长丢弃 {over_budget} 条" if over_budget else ""),
+        evidence=evidence,
+    )
+
+
+def _search_providers(credentials: ResolvedCredentials) -> tuple[str, ...]:
+    """这个用户可用的搜索 provider，**按尝试顺序**排好。
+
+    Tavily 优先——它是**现有实现**，配了它的用户行为完全不变。
+
+    ## Tavily 的判据是「取得到 client」而不是「key 字段有值」
+
+    这是**沿用既有约定**：``available_tools`` 判断「要不要把
+    ``tavily_search`` 放进工具列表」时，用的也是「client 取得到取不到」
+    （``get_tavily_client`` 在 key 缺失时抛 ``LLMNotConfiguredError``）。
+
+    两处必须用**同一个判据**——否则会出现「工具在列表里但调不了」
+    或「工具不在列表里却配了 key」。直接看 ``credentials.tavily_api_key``
+    会与既有行为分叉（测试打桩换掉的是 ``get_tavily_client``，
+    那把假 key 在凭据里根本不存在）。
+
+    ⚠️ **这里必须用本模块的 ``get_tavily_client``**——它是既有的
+    打桩点（``monkeypatch.setattr(tools_module, "get_tavily_client", ...)``）。
+    """
+    providers: list[str] = []
+    try:
+        get_tavily_client(credentials)
+    except LLMNotConfiguredError:
+        pass
+    else:
+        providers.append("tavily")
+    providers.extend(configured_providers(credentials))
+    if _server_search_available(credentials):
+        # 「模型自带搜索」**放在最后**——它是兜底，前两个都不可用时才走。
+        #
+        # ⚠️ 它必须**出现在这个列表里**：``available_tools`` 用它决定要不要
+        # 把搜索工具放进模型的 tools 列表。漏了它，「只配了 ANTHROPIC_API_KEY」
+        # 的部署就看不到搜索工具，兜底成了死代码。
+        providers.append("server")
+    return tuple(providers)
+
+
+def _server_search_available(credentials: ResolvedCredentials) -> bool:
+    """「模型自带搜索」能不能用。
+
+    只需要 Anthropic key——那把 key 必然有（没它整个 agent 都跑不起来）。
+
+    **但不是所有模型都支持服务端搜索**：2026-11-29 实测（中转站
+    d.llmapi.pro），``claude-sonnet-5`` ✅ 8 条结果，
+    ``claude-haiku-5-5`` 与 ``claude-opus-5-5`` ❌ 0 条——而且**失败是静默的**
+    （HTTP 200、不抛异常、响应里没有结果块）。
+
+    所以这里按「Anthropic key 在不在」判，**不按模型名**——那个限制由
+    ``config.py`` 的 ``search_model`` 兜住（固定成实测可用的型号）。
+    """
+    return bool(credentials.anthropic_api_key)
+
+
+def _max_results_of(tool_input: dict[str, Any]) -> int:
+    """从入参取条数，夹在 1..``SEARCH_MAX_RESULTS``。
+
+    **类型错不报错**——模型传了字符串就退回默认 3。那是既有的宽容
+    设计（见 ``_validate_input`` 的说明：范围越界由工具自己夹，
+    可选参数类型错退回默认值）。
+    """
+    raw_max = tool_input.get("max_results", 3)
+    try:
+        return max(1, min(int(raw_max), SEARCH_MAX_RESULTS))
+    except (TypeError, ValueError):
+        return 3
+
+
+async def _try_providers(
+    providers: tuple[str, ...],
+    query: str,
+    max_results: int,
+    credentials: ResolvedCredentials,
+) -> ToolOutcome:
+    """依次尝试各 provider，返回第一个成功的结果。
+
+    **一个 provider 失败就退到下一个**，不直接报错——用户配了两个
+    key，其中一个过期了，另一个还能用。
+
+    但失败要记日志：静默换 provider 会让人以为「key 没问题」。
+
+    全部失败时给一条 actionable 的文案（按 provider 的异常类型分类，
+    让模型知道是「限流，等会儿再试」还是「key 无效，别再试了」）。
+
+    ## 「模型自带搜索」是最后一级兜底
+
+    它不需要 key，所以**任何时候都能试**。但它是**额外的模型调用**
+    （一次独立的请求），比前两个贵——所以只有前两个都不可用时才走它。
+
+    它排在最后还有一个原因：它的结果**只有标题与链接，没有正文**
+    （见 ``services/server_search.py``），落库后给 critic 校验的素材
+    比 Tavily 的摘要还薄。质量上它是最差的一档。
+    """
+    last_error: BaseException | None = None
+    # **最后一个错误**与**它的 provider 名**——成对记。
+    last_provider: str | None = None
+    # **第一个「不可重试」的错误**——那是要人动手的（换 key、改配置）。
+    # 优先报它，别被后面 provider 的可重试错误（网络抖动）盖掉。
+    #
+    # 早先只记 ``last_error``（最后一个），于是 Firecrawl 401（key 无效）
+    # 被后面的超时盖掉，报成「稍后重试」——模型于是反复重试烧光轮次。
+    unretryable_error: BaseException | None = None
+    # 上面那个错误对应的 provider 名。
+    unretryable_provider: str | None = None
+    if not query.strip():
+        # 空查询直接停——**不调任何 provider**（那是一次白烧的钱）。
+        #
+        # 这里返回「参数错」，而「provider 不可用」的优先级更高，
+        # 由调用方决定先报哪个（见 ``_run_web_search`` 的说明）。
+        #
+        # ⚠️ **要 strip**——全是空格的查询也是空查询。直接判
+        # ``not query`` 的话，``"   "`` 是真值，会真的发一次请求。
+        return ToolOutcome(ok=False, content="搜索关键词不能为空。", preview="参数错误")
+
+    for provider in providers:
+        try:
+            outcome = await _search_with(provider, query, max_results, credentials)
+        except _PROVIDER_FAILURES as exc:
+            # **只捕「provider 真的挂了」那几类**：
+            # 本项目的 provider 异常 + Tavily SDK 的传输异常。
+            #
+            # 别的异常（我们自己的 bug、TypeError、AttributeError）
+            # **不**在这里吞掉——它们该冒到 ``execute_tool`` 的兜底里，
+            # 那儿会记完整日志并按「内部错误」分类。吞掉的话，用户会
+            # 看到「工具 tavily_search 内部出错」这种指向错的说法，
+            # 而真 bug 埋在 warning 级日志里。
+            last_error = exc
+            last_provider = provider
+            if unretryable_error is None and not _is_retryable(exc):
+                unretryable_error = exc
+                unretryable_provider = provider
+            logger.warning(
+                "搜索 provider %s 失败，尝试下一个：%s",
+                provider,
+                type(exc).__name__,
+                exc_info=True,
+            )
+            continue
+        if outcome.ok:
+            return outcome
+        # provider 返回了 ok=False —— 记下它的名字，与错误一起。
+        last_error = SearchProviderError(outcome.content)
+        last_provider = provider
+
+    # 所有 provider 都失败——报**最有诊断价值**的那个。
+    #
+    # 不可重试的（鉴权失败、限流、端点过期）优先：那是要人动手的，
+    # 报成「稍后重试」会让模型反复重试、烧光轮次上限。
+    # 全都可重试时，报最后一个（离用户最近的那个 provider 的失败）。
+    #
+    # ⚠️ **provider 名字必须与被报出的错误配对**——两个错误各记各的
+    # provider。早期版本只记一个 ``failed_provider``，于是「先失败的是
+    # Firecrawl（可重试）、后失败的是 server」时报的是 server 的错、
+    # 却说「失败的是 firecrawl 这一路」——把模型指向错的 provider。
+    error: BaseException | None
+    failed: str | None
+    if unretryable_error is not None:
+        error = unretryable_error
+        failed = unretryable_provider
+    else:
+        error = last_error
+        failed = last_provider
+    if error is not None:
+        classified = classify_tool_error(error, TAVILY_SEARCH_SPEC.name)
+        # **文案里带上实际失败的 provider**。
+        #
+        # 工具名对模型是 ``tavily_search``（那是它的契约，改名会破坏
+        # prompt 缓存与工具调用），但**实际跑的可能不是 Tavily**——
+        # 配了 Firecrawl 时就是它。文案只说「工具 tavily_search 鉴权失败」
+        # 会让人以为 Tavily 坏了，而 Tavily 根本没配。
+        if failed and failed != TAVILY_SEARCH_SPEC.name:
+            content = f"{classified.message}（失败的是 {failed} 这一路）"
+        else:
+            content = classified.message
+        return ToolOutcome(
+            ok=False,
+            content=content,
+            preview=classified.preview,
+            error_code=classified.code,
+        )
+    return ToolOutcome(
+        ok=False,
+        content="联网搜索服务暂时不可用，请稍后重试。",
+        preview="搜索服务不可用",
+        error_code=TOOL_UNAVAILABLE,
+    )
+
+
+def _missing_search_key(credentials: ResolvedCredentials) -> str:
+    """报错时点名**真正缺的那个** key。
+
+    早先写的是「Tavily 没配就说 Tavily，否则说 Firecrawl」——但这条
+    分支只在「一个 provider 都没配」时才走到，所以 Firecrawl 那半
+    永远是死代码：用户明明配了 Firecrawl（只是那行解不开密钥），却
+    被告知去配 TAVILY_API_KEY——把人引到错的方向。
+
+    所以改成**看两个都缺不缺**：
+
+    - 只缺 Tavily → 说 Tavily
+    - 只缺 Firecrawl → 说 Firecrawl
+    - 两个都缺 → 说两个
+    """
+    missing = [
+        name
+        for name, present in (
+            ("TAVILY_API_KEY", bool(credentials.tavily_api_key)),
+            ("FIRECRAWL_API_KEY", bool(credentials.firecrawl_api_key)),
+        )
+        if not present
+    ]
+    return " / ".join(missing) if missing else "TAVILY_API_KEY / FIRECRAWL_API_KEY"
+
+
+def _is_retryable(exc: BaseException) -> bool:
+    """这个错误值不值得重试。
+
+    不可重试的 = 要人动手的（key 无效、限流、端点过期）——重试一万次
+    也是同样的错，报「请稍后重试」会让模型白烧轮次。
+    """
+    return classify_tool_error(exc, TAVILY_SEARCH_SPEC.name).retryable
+
+
+async def _run_web_search(
     tool_input: dict[str, Any],
     context: ToolContext | None = None,
 ) -> ToolOutcome:
-    """调 Tavily 搜索并压成模型能读的紧凑文本。
+    """联网搜索。**按配置的 provider 依次尝试**。
 
-    双重超时：SDK 的 ``TAVILY_TIMEOUT_SECONDS`` 只管 HTTP 连接，外层
-    ``asyncio.wait_for`` 兜住 DNS 解析慢、建连挂起这类边缘情况。
+    ## provider 的选择
+
+    Tavily → Firecrawl → （都没有时）模型自带搜索。
+
+    Tavily 优先是因为它是**现有实现**——配了它的用户行为完全不变
+    （角标编号、落库、引用全照旧）。Firecrawl 是新增能力。
+
+    「模型自带搜索」不在这里——它是 Anthropic 服务端工具，结果内联
+    在响应里，不走 tool_result 通道。兜底逻辑在 ``agent.py`` 里。
 
     ## 凭据从哪来
 
-    有 context 时用**这个用户**的凭据——Tavily key 是按用户配的。
+    有 context 时用**这个用户**的凭据——搜索 key 是按用户配的。
     没有 context 时用部署默认的（那时没有「这个用户」可言）。
-
-    ## 为什么 client 取得比参数校验早
-
-    「没配 key」比「参数错」更该先报——前者是用户要去设置页解决的事，
-    后者让模型自己改就能绕过。顺序反了的话，没配 key 的用户会看到
-    「参数错误」，改了参数重试十次还是同样的错。
     """
-    client = get_tavily_client(
-        context.credentials if context is not None else resolve_env_credentials()
-    )
+    credentials = context.credentials if context is not None else resolve_env_credentials()
 
     query = str(tool_input.get("query", "")).strip()
-    if not query:
-        return ToolOutcome(ok=False, content="搜索关键词不能为空。", preview="参数错误")
-
-    raw_max = tool_input.get("max_results", 3)
-    try:
-        max_results = max(1, min(int(raw_max), SEARCH_MAX_RESULTS))
-    except (TypeError, ValueError):
-        max_results = 3
-
-    raw = await asyncio.wait_for(
-        _search(client, query, max_results),
-        timeout=TAVILY_HARD_TIMEOUT_SECONDS,
-    )
-    outcome = _format_search_results(cast(dict[str, Any], raw), max_results)
+    providers = _search_providers(credentials)
+    outcome = await _try_providers(providers, query, _max_results_of(tool_input), credentials)
+    if not outcome.ok:
+        # **参数错优先于「未配置」**。
+        #
+        # 「关键词不能为空」是模型**自己能修**的（换个参数重试），
+        # 「未配置 X_API_KEY」是**人要动手**的（去设置页配 key）。
+        # 模型看到「未配置」会以为问题在 key 上，改参数重试十次还是
+        # 同样的错——真正能修的那条反而被埋掉了。
+        #
+        # 所以先报参数错。
+        if not query.strip():
+            return ToolOutcome(ok=False, content="搜索关键词不能为空。", preview="参数错误")
+        # 一个 provider 都没配 → 报「未配置」，让用户知道该去配哪个 key。
+        #
+        # **抛出去让分类器处理**，不要自己拼文案——「未配置」这一档的
+        # code 与文案在 ``errors.py`` 里是统一口径，自己写一遍会与它
+        # 漂移（而且要写清缺哪个 key）。
+        #
+        # ⚠️ 这个判断放在**兜底之后**：模型自带搜索不需要任何 key，
+        # 它正是「一个外部 provider 都没配」时的那条路。先抛异常的话，
+        # 兜底永远走不到——而那正是它存在的理由。
+        if not providers:
+            raise LLMNotConfiguredError(f"{_missing_search_key(credentials)} 未配置，无法调用该能力")
+        return outcome
 
     if context is None or not outcome.evidence:
         return outcome
 
-    # 落成可引用来源。失败不阻断——搜索结果本身仍是有效证据。
+    return await _register_and_render(outcome, context)
+
+
+async def _register_and_render(outcome: ToolOutcome, context: ToolContext) -> ToolOutcome:
+    """把搜索结果落成可引用来源，再重新渲染成带角标的证据块。
+
+    ## 落成可引用来源
+
+    失败不阻断——搜索结果本身仍是有效证据。
+
+    ## 重新渲染
+
+    原先 Tavily 的结果用它自己的 ``[1] [2]`` 序号，与角标编号是两套
+    编号——模型在正文里写 ``[3]`` 时可能指 Tavily 的第 3 条，而引用表
+    里的 3 号是用户资料的某个切片。角标指错，且没有任何报错。
+    **用实际登记成功的那些条目渲染**——编号直接取引用表里的值。
+
+    早先渲染的是全量 ``outcome.evidence``、编号从 ``references[0].n``
+    起算：登记时跳过的条目（去重命中、摘要空白、表满）造成整体错位，
+    模型写 ``[3]`` 而引用表里 3 号是另一条——角标指错。
+    """
     try:
         entries = await register_web_sources(
             context.db,
@@ -576,16 +977,6 @@ async def _run_tavily_search(
     if not references:
         return outcome
 
-    # **重新渲染成带角标号的证据块**。
-    #
-    # 原先 Tavily 的结果用它自己的 ``[1] [2]`` 序号，与角标编号是两套
-    # 编号——模型在正文里写 ``[3]`` 时可能指 Tavily 的第 3 条，而引用表
-    # 里的 3 号是用户资料的某个切片。角标指错，且没有任何报错。
-    # **用实际登记成功的那些条目渲染**——编号直接取引用表里的值。
-    #
-    # 早先渲染的是全量 ``outcome.evidence``、编号从 ``references[0].n``
-    # 起算：登记时跳过的条目（去重命中、摘要空白、表满）造成整体错位，
-    # 模型写 ``[3]`` 而引用表里 3 号是另一条——角标指错。
     blocks = render_web_evidence(entries)
     rules = web_citation_rules(entries[0][0], entries[-1][0])
     # **表满了要告诉模型**。

@@ -171,6 +171,7 @@ def _provider_statuses(credentials: ResolvedCredentials) -> list[ProviderStatusV
     """
     anthropic_ok = bool(credentials.anthropic_api_key)
     tavily_ok = bool(credentials.tavily_api_key)
+    firecrawl_ok = bool(credentials.firecrawl_api_key)
     embedding_ok = bool(credentials.embedding_api_key)
 
     anthropic_detail = "已配置"
@@ -178,6 +179,33 @@ def _provider_statuses(credentials: ResolvedCredentials) -> list[ProviderStatusV
         anthropic_detail = "未配置 ANTHROPIC_API_KEY"
     elif credentials.anthropic_base_url:
         anthropic_detail = f"已配置（经中转站 {credentials.anthropic_base_url}）"
+
+    # **两个搜索 provider 合成一项**。
+    #
+    # Tavily 与 Firecrawl 是**同一项能力的两条路**（谁配了用谁），
+    # 不是两项独立的能力。而前端的「外部能力 N/M 已就绪」按
+    # ``providers.length`` 算分母——分成两项的话，配了 Tavily 没配
+    # Firecrawl 的用户会看到「2/4 已就绪」，而他只配过 3 项能力。
+    #
+    # 合成一项后：配了任一个就是「已配置」，detail 里说明用的是哪个。
+    #
+    # ⚠️ **还要算上「模型自带搜索」**——它只要有 Anthropic key 就能用
+    # （`tools._server_search_available` 是同一个判据）。不算的话，
+    # 只配了 ANTHROPIC_API_KEY 的部署会看到「未配置 TAVILY_API_KEY /
+    # FIRECRAWL_API_KEY」，而它其实**能联网搜索**——警告与实际行为矛盾。
+    server_ok = bool(credentials.anthropic_api_key)
+    search_ok = tavily_ok or firecrawl_ok or server_ok
+    if tavily_ok and firecrawl_ok:
+        search_detail = "已配置（Tavily、Firecrawl）"
+    elif tavily_ok:
+        search_detail = "已配置（Tavily）"
+    elif firecrawl_ok:
+        search_detail = "已配置（Firecrawl）"
+    elif server_ok:
+        # 只有 Anthropic key 时走「模型自带搜索」（服务端 web_search 工具）。
+        search_detail = "已配置（模型自带搜索）"
+    else:
+        search_detail = "未配置 TAVILY_API_KEY / FIRECRAWL_API_KEY"
 
     return [
         ProviderStatusV(
@@ -187,10 +215,10 @@ def _provider_statuses(credentials: ResolvedCredentials) -> list[ProviderStatusV
             detail=anthropic_detail,
         ),
         ProviderStatusV(
-            id="tavily",
-            name="联网搜索 (Tavily)",
-            configured=tavily_ok,
-            detail="已配置" if tavily_ok else "未配置 TAVILY_API_KEY",
+            id="search",
+            name="联网搜索",
+            configured=search_ok,
+            detail=search_detail,
         ),
         ProviderStatusV(
             id="embedding",

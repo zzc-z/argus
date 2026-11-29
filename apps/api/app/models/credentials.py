@@ -128,6 +128,18 @@ class ProviderCredentials(Base):
     tavily_api_key: Mapped[str | None] = mapped_column(Text)
     """Tavily API key。**密文**。"""
 
+    # ── Firecrawl（联网搜索）───────────────────────────────
+    firecrawl_api_key: Mapped[str | None] = mapped_column(Text)
+    """Firecrawl API key。**密文**。
+
+    与 Tavily **同级**：两个都是联网搜索 provider，谁配了用谁
+    （见 ``services/search.py``）。留空 = 落到共享默认行 / 环境变量。
+
+    ⚠️ **设置页暂时没有这一格**（前端未改）——所以用户配不了它，
+    只有部署层能用 ``FIRECRAWL_API_KEY`` 或
+    ``scripts/set_default_credentials.py`` 写共享默认行。
+    """
+
     # ── Embedding（向量嵌入）──────────────────────────────
     embedding_api_key: Mapped[str | None] = mapped_column(Text)
     """嵌入服务 API key。**密文**。"""

@@ -14,6 +14,7 @@ from __future__ import annotations
 import pytest
 
 from app.services.credentials import (
+    CredentialLayer,
     InvalidBaseUrlError,
     ResolvedCredentials,
     _build,
@@ -35,14 +36,12 @@ def _creds(
     派生字段不会被重算。
     """
     return _build(
-        user_anthropic_key=anthropic_key,
-        user_anthropic_base_url=anthropic_base_url,
-        user_complex_model=None,
-        user_default_model=None,
-        user_critic_model=None,
-        user_tavily_key=None,
-        user_embedding_key=embedding_key,
-        user_embedding_base_url=embedding_base_url,
+        user=CredentialLayer(
+            anthropic_key=anthropic_key,
+            anthropic_base_url=anthropic_base_url,
+            embedding_key=embedding_key,
+            embedding_base_url=embedding_base_url,
+        )
     )
 
 

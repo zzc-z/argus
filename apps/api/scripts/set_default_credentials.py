@@ -16,6 +16,7 @@
         --anthropic-key sk-ant-... \
         --anthropic-base-url https://llmapi.pro \
         --tavily-key tvly-... \
+        --firecrawl-key fc-... \
         --embedding-key sk-... \
         --embedding-base-url https://dashscope.aliyuncs.com/compatible-mode/v1
 
@@ -62,9 +63,6 @@ from app.models.credentials import SCOPE_DEFAULT, ProviderCredentials  # noqa: E
 from app.services.credentials import InvalidBaseUrlError, validate_base_url  # noqa: E402
 from app.services.secret_store import encrypt_secret  # noqa: E402
 
-# key 字段 → 加密后写入。其余字段（base_url / 模型名）明文存。
-SECRET_FIELDS = ("anthropic_api_key", "tavily_api_key", "embedding_api_key")
-
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -73,6 +71,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--anthropic-key", help="Anthropic API key")
     parser.add_argument("--anthropic-base-url", help="Anthropic 中转站地址")
     parser.add_argument("--tavily-key", help="Tavily API key")
+    parser.add_argument("--firecrawl-key", help="Firecrawl API key（第二个联网搜索 provider）")
     parser.add_argument("--embedding-key", help="嵌入服务 API key")
     parser.add_argument("--embedding-base-url", help="嵌入服务 OpenAI 兼容端点")
     parser.add_argument(
@@ -81,7 +80,7 @@ def parse_args() -> argparse.Namespace:
         default=[],
         metavar="FIELD",
         help="清空某个字段（可重复）。FIELD: anthropic_key / anthropic_base_url / "
-        "tavily_key / embedding_key / embedding_base_url",
+        "tavily_key / firecrawl_key / embedding_key / embedding_base_url",
     )
     return parser.parse_args()
 
@@ -91,6 +90,7 @@ _FIELD_MAP = {
     "anthropic_key": ("anthropic_api_key", True),
     "anthropic_base_url": ("anthropic_base_url", False),
     "tavily_key": ("tavily_api_key", True),
+    "firecrawl_key": ("firecrawl_api_key", True),
     "embedding_key": ("embedding_api_key", True),
     "embedding_base_url": ("embedding_base_url", False),
 }
