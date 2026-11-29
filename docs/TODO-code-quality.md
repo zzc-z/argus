@@ -79,6 +79,48 @@ ruff 扩展规则：`S608`（字符串拼 SQL）13 处，在 `bm25.py` / `ingest
 
 数组索引做 key 25 处；返回 Promise 的函数传给期望 void 的属性 8 处；`explore/page.tsx` 957 行。
 
+### F5–F9. 2026-11-29 `/code-review high` 未修的 5 条
+
+那一轮报了 8 条，前 3 条（单行三反引号吞掉后文、资料库轮询不停、轮询与刷新竞态）
+已修；下面 5 条按用户要求先记下，**这里写了修法**（与本文其余条目不同）。
+
+#### F5. 表格里的引用角标，来源卡仍被截（既有问题）
+
+- **现象**：`ReportBody` 的表格外包 `overflow-x-auto`，它会让纵向也变成裁剪 / 滚动；
+  角标在表格最后几行时，悬停来源卡被截掉下半截或给表格撑出滚动条。
+  `CitationBadge` 的 `useKeepInside` 只修了横向。
+- **修法**：来源卡用 `createPortal` 挂到 `document.body`，打开时按角标的
+  `getBoundingClientRect()` 算视口坐标定位（左右夹在视口内、下方放不下就翻到上方）；
+  滚动或尺寸变化时关闭或重算。`useKeepInside` 届时可删。
+
+#### F6. 代码块结束行带语言名时提前结束
+
+- **现象**：`lib/markdown/parse.ts` 判断结束只看 `startsWith(fence.mark)`，代码块里一行
+  `` ```json `` 会被当成结束。
+- **修法**：结束行必须**整行只有围栏字符**且长度 ≥ 开头围栏：
+  `/^(`{3,}|~{3,})\s*$/` 匹配、字符与开头同类、`length >= fence.mark.length`。
+
+#### F7. 新写的解析代码用了 mutation
+
+- **现象**：`parseBlocks` 里 `blocks.push` / `text.push` / `fence.body.push`，违反全局
+  `~/.claude/CLAUDE.md` §1 第 5 条「不可变：禁止 mutation，用 spread / filter / map 返回新引用」。
+- **修法**：先把行切成段 `{ kind: 'text' | 'code', lines }[]`（用 `reduce` 返回新数组），
+  再 `flatMap` 成块；旧的 `parseTextBlocks` 风格一致地留到整体重写时再改。
+
+#### F8. `globals.css` 的注释夸大了与官方指南的一致性
+
+- **现象**：注释说「官方升级指南给的就是这条」，实际指南是
+  `button:not(:disabled), [role="button"]:not(:disabled)`，这里改成了
+  `:not([aria-disabled='true'])` 并加了文件上传 label。根 `CLAUDE.md` §4：注释里的断言要与事实一致。
+- **修法**：注释改成「官方升级指南的规则，另加 aria-disabled 与文件上传 label 两处」。
+
+#### F9. 来源清单的外链没校验协议
+
+- **现象**：`SourceList` 的「打开原文 ↗」直接 `href={citation.url}`；旧的 `SourcePopover` 同样。
+  全局 `gen-typescript.md`：外部 URL 校验 scheme。
+- **修法**：加一个 `safeHttpUrl(url)`（`new URL(url)` 后只放行 `http:` / `https:`，否则返回 null），
+  两处都用它，返回 null 就不渲染链接。顺带核对后端 `canonicalize_url` 是否已经只产出 http(s)。
+
 ## 工程
 
 ### E1. 格式门禁缺口
