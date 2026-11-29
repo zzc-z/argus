@@ -161,7 +161,7 @@ argus 大量用 `box-shadow` 做层次（`box-shadow: 0 1px 2px rgba(0,0,0,0.04)
 
 **这正是根 `CLAUDE.md` §4 点名的类型**——注释里的技术断言与现状不符。
 
-### 3.4 FilterDrawer 是 inline `<aside>`，非 dialog 语义
+### 3.4 FilterDrawer 是 inline `<aside>`，非 dialog 语义（**已不存在**：2026-11-29 `/reports` 重做成研究记录页，该组件已删）
 
 **实测**：`app/(dashboard)/reports/components/FilterDrawer/index.tsx`
 渲染 `<aside className={styles.root}>`，无 `aria-modal`、无焦点管理、无 Esc。
@@ -236,7 +236,7 @@ argus 大量用 `box-shadow` 做层次（`box-shadow: 0 1px 2px rgba(0,0,0,0.04)
 - [ ] **T10** UserMenu 方向键导航（§3.2）
 - [ ] **T11** 弹层 focus trap / 焦点归还（§2.6）
 - [ ] **T12** 首屏 FOUC（§1.2）—— 需决策走哪条路
-- [ ] **T13** FilterDrawer 是否该改 dialog 语义（§3.4）—— 需先确认产品意图
+- [x] ~~**T13** FilterDrawer 是否该改 dialog 语义（§3.4）~~ —— 组件已随旧报告列表页删除
 - [ ] **T14** 是否跟随系统主题偏好（§1.3）—— 产品决策
 - [ ] **T15** token 单一真源改造（§5）—— 架构级，另立项
 

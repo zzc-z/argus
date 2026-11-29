@@ -32,8 +32,8 @@ paths:
 
 | 范围 | 写法 |
 |---|---|
-| **改版页**：`explore/` `report/[id]/` `library/` `settings/`、`components/shell/` `components/argus/` | **只用 Tailwind 工具类 + 设计 token，不建任何 CSS 文件** |
-| **旧页**：`dashboard/` `reports/` `notifications/`、`(auth)/login/` | 保留现有 `.module.css`；在旧页里新增样式继续用 `.module.css` |
+| **改版页**：`explore/` `report/[id]/` `reports/` `library/` `settings/`、`components/shell/` `components/argus/` | **只用 Tailwind 工具类 + 设计 token，不建任何 CSS 文件** |
+| **旧页**：`dashboard/` `notifications/`、`(auth)/login/` | 保留现有 `.module.css`；在旧页里新增样式继续用 `.module.css` |
 
 **违反判据**：
 - 改版页里新增 `.module.css` / `.css` 文件，或用内联 `style` 写主题色
@@ -157,7 +157,6 @@ paths:
 | SlashCommandPopover 缺 `aria-activedescendant` | `explore/components/SlashCommandPopover/index.tsx:31` |
 | UserMenu 声明 `role="menu"` 但无方向键导航 | `(dashboard)/components/UserMenu/index.tsx` |
 | UserMenu 注释里的 `matchMedia` 未实现 | `(dashboard)/components/UserMenu/index.tsx`（行号以现状为准） |
-| FilterDrawer 是 inline `<aside>`，非 dialog 语义 | `reports/components/FilterDrawer/index.tsx` |
 
 **审查判据**：改到对应文件时，**如果改动正好落在缺口上**（比如给 popover 加
 方向键、给弹层加焦点管理），那是对的，不要报。

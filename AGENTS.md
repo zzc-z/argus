@@ -250,7 +250,7 @@ CR 用独立上下文重读 diff，能发现「删一行会不会报错」这类
 | | 旧 Material token | 改版设计 token |
 |---|---|---|
 | 变量 | `@theme` 的 `--color-primary*` `--color-surface-container-*` 等 + `.module.css` 桥接 `var(--token-xxx, #fallback)` | 源变量 `--bg-*` `--text-*` `--green*` `--amber-*` `--shadow-stack-*`，经 `@theme inline` 映射成 `bg-panel` `text-title` 等 |
-| 用在哪 | 旧页面（`dashboard/` `reports/` `notifications/` `login/`） | 改版页面（研究 / 报告详情 / 资料库 / 设置）+ `components/shell/` + `components/argus/` |
+| 用在哪 | 旧页面（`dashboard/` `notifications/` `login/`） | 改版页面（研究 / 报告详情 / 研究记录 / 资料库 / 设置）+ `components/shell/` + `components/argus/` |
 | 亮暗 | 跟旧机制 | 手动切 `html[data-theme]='dark'` |
 
 **改版 token 速记**（类名 = 变量名去掉 `--color-` 前缀）：
@@ -358,7 +358,7 @@ CR 用独立上下文重读 diff，能发现「删一行会不会报错」这类
 | 范围 | 图标来源 |
 |---|---|
 | **改版页**（`explore/` `library/` `settings/` `components/shell/` `components/argus/`） | **混合策略**，见下 |
-| **旧页**（`dashboard/` `reports/` `notifications/` `login/`） | Google `Material Symbols Outlined`，**本地 woff2**（`apps/web/public/fonts/material-symbols-outlined.woff2`，在 `globals.css` 里 `@font-face` 声明为 `Material Symbols Outlined Local`）——0 新依赖，无 CDN 请求 |
+| **旧页**（`dashboard/` `notifications/` `login/`） | Google `Material Symbols Outlined`，**本地 woff2**（`apps/web/public/fonts/material-symbols-outlined.woff2`，在 `globals.css` 里 `@font-face` 声明为 `Material Symbols Outlined Local`）——0 新依赖，无 CDN 请求 |
 
 ### 改版页的混合策略
 
@@ -482,7 +482,7 @@ dashboard / 设置页等任意页面）。
 - 阴影、圆角同理：`shadow-card` `rounded-composer`。
 - token 真源是 `globals.css` 的 `@theme inline`（见 §8）——改一处即改全局。
 
-**旧页**（`dashboard/` `reports/` `notifications/` `login/`）：
+**旧页**（`dashboard/` `notifications/` `login/`）：
 
 - 保留现有 `.module.css`，**本次不改**。在旧页面里新增样式继续用 `.module.css`。
 - **用 `.module.css` 而非 `.module.less`**（Next.js 15 改用方案，2026-09-22 落地）：

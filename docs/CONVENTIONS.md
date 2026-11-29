@@ -44,7 +44,7 @@
 
 ## 5. 图标（两套，按页面范围选）
 
-### 旧页（`dashboard/` `reports/` `notifications/` `login/`）
+### 旧页（`dashboard/` `notifications/` `login/`）
 
 - 字体：Google `Material Symbols Outlined`，**本地 woff2**
   （`apps/web/public/fonts/material-symbols-outlined.woff2`，在 `globals.css` 里
