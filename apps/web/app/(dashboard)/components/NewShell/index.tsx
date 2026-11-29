@@ -1,5 +1,6 @@
 'use client'
 
+import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 
 import { AppShell } from '@/components/shell'
@@ -24,6 +25,8 @@ import { fetchReports } from '@/lib/api/reports'
  */
 export function NewShell({ children }: { children: React.ReactNode }) {
   const [recent, setRecent] = useState<RecentResearch[]>([])
+  // 换页时重拉：刚跑完的研究落盘后，回到列表要能看到它。
+  const pathname = usePathname()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -31,7 +34,7 @@ export function NewShell({ children }: { children: React.ReactNode }) {
     async function load() {
       try {
         const [reports, latestRun] = await Promise.all([
-          fetchReports({ limit: 3 }, controller.signal),
+          fetchReports({ limit: RECENT_LIMIT }, controller.signal),
           // **必须走 API_BASE**：前端在 3000 端口，后端在 8000，
           // 相对 URL 会打到 Next 服务器（没有 proxy）→ 404，
           // 「正在跑的研究」就永远不显示。与 useRunSession 用同一个地址。
@@ -62,7 +65,7 @@ export function NewShell({ children }: { children: React.ReactNode }) {
         if (latestRun?.running && latestRun.question) {
           items.push({
             href: '/explore',
-            title: latestRun.question,
+            ...titleOf(latestRun.question),
             running: true,
           })
         }
@@ -70,10 +73,10 @@ export function NewShell({ children }: { children: React.ReactNode }) {
         for (const r of reports.items) {
           // 正在跑的那条已经在上面了，别重复显示。
           if (latestRun?.running && r.question === latestRun.question) continue
-          items.push({ href: `/report/${r.id}`, title: r.question })
+          items.push({ href: `/report/${r.id}`, ...titleOf(r.question) })
         }
 
-        setRecent(items.slice(0, 4))
+        setRecent(items.slice(0, RECENT_LIMIT))
       } catch {
         // 侧边栏的最近研究取不到不影响主流程——空列表即可。
         // 刻意不报错：这是装饰性信息，报错会打扰用户。
@@ -82,7 +85,30 @@ export function NewShell({ children }: { children: React.ReactNode }) {
 
     void load()
     return () => controller.abort()
-  }, [])
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- pathname 是有意的重拉触发器：换页后，刚落盘的研究要出现在列表里
+  }, [pathname])
 
   return <AppShell recentResearch={recent}>{children}</AppShell>
+}
+
+/** 最近研究取多少条。列表区域自己滚动（参考 Kimi 的「对话」区），不必卡在 3、4 条。 */
+const RECENT_LIMIT = 20
+
+/** 报告页「继续追问」拼出来的问题：`原问题\n\n追问：…`（可能追问多轮）。 */
+const FOLLOW_UP_MARK = '\n\n追问：'
+
+/**
+ * 侧边栏显示的标题。
+ *
+ * 追问轮的 question 以原问题开头，截断后几条看起来一模一样——显示最后一轮
+ * 追问的内容并标上「追问」，完整文本留给读屏与悬停。
+ */
+function titleOf(question: string): Pick<RecentResearch, 'title' | 'fullTitle' | 'followUp'> {
+  const at = question.lastIndexOf(FOLLOW_UP_MARK)
+  if (at === -1) return { title: question }
+  return {
+    title: question.slice(at + FOLLOW_UP_MARK.length).trim() || question,
+    fullTitle: question.replaceAll(FOLLOW_UP_MARK, '，追问：'),
+    followUp: true,
+  }
 }

@@ -51,16 +51,6 @@ const NAV_ITEMS: ReadonlyArray<{ href: Route; icon: ReactNode; label: string }> 
       </>
     ),
   },
-  {
-    href: '/topics',
-    label: '主题订阅',
-    icon: (
-      <>
-        <path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16" />
-        <circle cx="5" cy="19" r="1" />
-      </>
-    ),
-  },
 ]
 
 /** 齿轮（画板原样 path）。 */
@@ -68,7 +58,8 @@ const GEAR_PATH =
   'M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'
 
 /** 导航项与最近研究行共用的底样式（画板 `off`）。 */
-const ROW = 'flex items-center rounded-[9px] px-[11px] py-[7px] text-[13.5px] no-underline'
+const ROW =
+  'flex items-center rounded-[9px] px-[11px] py-[7px] text-[13.5px] no-underline transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--text-title)_5%,transparent)]'
 
 /** 选中态（画板 `on`）：半透明白底 + 顶部高光 + 发丝外圈 + 字重 500。 */
 const ROW_ACTIVE =
@@ -140,27 +131,34 @@ export function Sidebar({ recentResearch = EMPTY_RECENT }: SidebarProps) {
         ))}
       </nav>
 
-      {/* 最近研究 */}
-      {recentResearch.length > 0 ? (
-        <>
-          <div className="px-[11px] pt-[18px] pb-1.5 text-[12px] font-semibold text-body-secondary">最近研究</div>
-          <div className="flex flex-col">
-            {recentResearch.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href as Route}
-                aria-current={isActive(pathname, item.href) ? 'page' : undefined}
-                className={`${ROW} gap-2 text-sidebar-recent ${ROW_ACTIVE}`}
-              >
-                {item.running ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-evidence" /> : null}
-                <span className="truncate">{item.title}</span>
-              </Link>
-            ))}
-          </div>
-        </>
-      ) : null}
-
-      <div className="flex-1" />
+      {/* 最近研究：占满导航与底栏之间的空间，条目多了在这一块里自己滚
+          （参考 Kimi 的「对话」区——平铺列表，不折叠）。 */}
+      <div className="flex min-h-0 flex-1 flex-col">
+        {recentResearch.length > 0 ? (
+          <>
+            <div className="px-[11px] pt-[18px] pb-1.5 text-[12px] font-semibold text-body-secondary">最近研究</div>
+            <div className="flex min-h-0 flex-col overflow-y-auto [scrollbar-width:thin]">
+              {recentResearch.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href as Route}
+                  aria-label={item.fullTitle}
+                  aria-current={isActive(pathname, item.href) ? 'page' : undefined}
+                  className={`${ROW} shrink-0 gap-2 text-sidebar-recent ${ROW_ACTIVE}`}
+                >
+                  {item.running ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-evidence" /> : null}
+                  {item.followUp ? (
+                    <span className="shrink-0 rounded-[5px] bg-sidebar-kbd px-1 text-[12px] leading-[18px] text-body-secondary">
+                      追问
+                    </span>
+                  ) : null}
+                  <span className="truncate">{item.title}</span>
+                </Link>
+              ))}
+            </div>
+          </>
+        ) : null}
+      </div>
 
       {/* 底栏：头像 + 名字（点开是用户菜单，含通知中心与登出）、设置、主题 */}
       <div className="flex items-center gap-2.5 px-2.5 py-2">

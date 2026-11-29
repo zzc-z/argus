@@ -13,4 +13,8 @@ export interface RecentResearch {
   title: string
   /** 正在跑的那条——前面带绿点。 */
   running?: boolean
+  /** 这是一轮追问：`title` 只是追问内容，前面标「追问」。 */
+  followUp?: boolean
+  /** 完整标题（含原问题），给读屏用。没有就用 `title`。 */
+  fullTitle?: string
 }
