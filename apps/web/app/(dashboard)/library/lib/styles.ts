@@ -31,10 +31,10 @@ export const CHIP_RING_SHADOW =
   'shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_12%,transparent)]'
 
 /** 白色大列表 / 步骤卡的外圈：`--ring` + 1px 浮起。 */
-export const LIST_SHADOW = 'shadow-[0_0_0_0.5px_var(--ring),0_1px_3px_rgb(20_22_26/0.04)]'
+export const LIST_SHADOW = 'shadow-[0_0_0_0.5px_var(--ring)] shadow-list'
 
 /** 步骤卡 / 队列列表：与 LIST_SHADOW 同形，浮起稍重（.05）。 */
-export const CARD_SHADOW = 'shadow-[0_0_0_0.5px_var(--ring),0_1px_3px_rgb(20_22_26/0.05)]'
+export const CARD_SHADOW = 'shadow-[0_0_0_0.5px_var(--ring)] shadow-card-float'
 
 /** 添加资料弹窗的阴影：发丝线 .18 + 双层大投影。 */
 export const DIALOG_SHADOW =

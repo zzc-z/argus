@@ -92,7 +92,8 @@ class ThinkingEvent:
 
     来源是上游的 ``thinking_delta``。请求里显式要了 ``display="summarized"``
     （原因与依据见 ``agent_turn._build_turn_request``）。拿到的是**摘要**，
-    不是原始思维链。前端尚未接入（``explore/page.tsx`` 走 default 忽略）。
+    不是原始思维链。**前端已接入**（``explore/page.tsx`` 的 ``case 'thinking'``，
+    画在进度卡右栏的「正在想」那一行）。
 
     单独一个事件类型而不是复用 ``DeltaEvent``：思考不是正文，不进
     ``report_body``，也不参与 ``reset_keep_chars`` 的已落盘长度计算——
@@ -103,6 +104,17 @@ class ThinkingEvent:
 
     ``reset=True`` 只在流被掐断后整轮重发时出现：该轮已收到的思考作废，
     前端清掉 ``thinking[turn]`` 再重收（与 ``DeltaEvent.reset`` 同理）。
+
+    ## 本机实测：中转站不返回 thinking 事件
+
+    2026-11-28 用当前配置（``claude-sonnet-5`` + 中转站）直接打上游，
+    带 ``thinking: {type: enabled, budget_tokens: 2048, display: summarized}``，
+    **收到 0 个 thinking 事件**。所以本机跑研究时「正在想」那一行不会出现——
+    这不是前端没接，是上游没给。
+
+    代码路径本身是通的（请求带了参数、``_thinking_pieces`` 会切片、
+    ``agent.py`` 会 yield、``stream.py`` 会编码），换成一个实现了
+    ``display="summarized"`` 的上游就会出来。
     """
 
     turn: int

@@ -223,6 +223,7 @@ export function AddSourceDialog({ open, onClose }: AddSourceDialogProps) {
         >
           <m.dialog
             open
+            aria-modal="true"
             aria-labelledby="add-source-title"
             variants={SHEET_VARIANTS}
             initial="hidden"

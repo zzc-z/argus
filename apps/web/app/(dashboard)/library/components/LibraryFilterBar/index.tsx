@@ -10,9 +10,9 @@ import {
   TYPE_FILTERS,
   type SortKey,
   type StatusFilter,
+  type TypeFilterKey,
 } from '../../lib/libraryTypes'
 import { CONTROL_SHADOW, FOCUS_RING, SEGMENT_ACTIVE_SHADOW } from '../../lib/styles'
-import type { SourceTypeV } from '@/lib/api/sources'
 
 /**
  * 资料库的筛选行。
@@ -26,10 +26,10 @@ import type { SourceTypeV } from '@/lib/api/sources'
  */
 export interface LibraryFilterBarProps {
   status: StatusFilter
-  type: 'all' | SourceTypeV
+  type: TypeFilterKey
   sort: SortKey
   onStatusChange: (value: StatusFilter) => void
-  onTypeChange: (value: 'all' | SourceTypeV) => void
+  onTypeChange: (value: TypeFilterKey) => void
   onSortChange: (value: SortKey) => void
 }
 

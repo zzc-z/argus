@@ -7,6 +7,8 @@ import { FolderOpen, Plus } from 'lucide-react'
 import { enterVariants, staggerContainer } from '@/lib/motion'
 
 import { SendIcon, type GlyphIcon } from '../../icons'
+import type { SlashCommand } from '../../constants'
+import { SlashCommandPopover } from '../SlashCommandPopover'
 
 /**
  * 研究页空状态（还没提问）。
@@ -45,6 +47,10 @@ export interface ResearchEmptyProps {
   onSubmit: (question: string) => void
   /** 打开模板菜单。 */
   onOpenTemplates: () => void
+  /** 模板菜单的选项（斜杠指令表）。 */
+  slashCommands: SlashCommand[]
+  /** 选中一个模板。 */
+  onSlashSelect: (cmd: SlashCommand) => void
 }
 
 /** 一张模板卡。 */
@@ -67,6 +73,8 @@ export function ResearchEmpty({
   onChange,
   onSubmit,
   onOpenTemplates,
+  slashCommands,
+  onSlashSelect,
 }: ResearchEmptyProps) {
   const submit = () => {
     const trimmed = value.trim()
@@ -105,6 +113,20 @@ export function ResearchEmpty({
         }}
         className="relative mt-7 w-full rounded-composer bg-glass p-[18px] pb-3 pl-[22px] pr-3.5 shadow-glass"
       >
+        {/*
+          模板菜单（画板 ResearchEmpty.dc.html 的「选择模板」浮层，画在大输入框
+          **上方**）。
+
+          「/ 选择模板」按钮把输入框填成 `/`，页面据此把 `slashVisible` 置真
+          ——所以这里判的就是同一个状态。**之前这个按钮点了什么也不弹**：
+          浮层只挂在底部的 PromptInput 上，而空状态不渲染那个组件。
+        */}
+        <SlashCommandPopover
+          visible={value === '/'}
+          commands={slashCommands}
+          activeIndex={-1}
+          onSelect={onSlashSelect}
+        />
         <label htmlFor="new-ask" className="sr-only">
           研究问题
         </label>
@@ -133,7 +155,7 @@ export function ResearchEmpty({
             画板上它画成下拉是因为设计稿画的是完整形态；这里不能给它挂一个
             「点了什么也不发生」的按钮，那比不做更糟。
           */}
-          <span className="flex h-[30px] items-center gap-[7px] rounded-pill bg-transparent px-[11px] text-[13px] text-body shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.16)]">
+          <span className="flex h-[30px] items-center gap-[7px] rounded-pill bg-transparent px-[11px] text-[13px] text-body shadow-[inset_0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_16%,transparent)]">
             <FolderOpen aria-hidden="true" size={14} strokeWidth={1.9} className="text-body-secondary" />
             你的资料和公开网络
           </span>
@@ -196,12 +218,12 @@ function TemplateCard({ template, onPick }: { template: ResearchTemplate; onPick
     <button
       type="button"
       onClick={onPick}
-      className="rounded-card bg-subtle p-3.5 text-left shadow-[0_0_0_0.5px_rgb(0_0_0/0.06)] transition-shadow hover:bg-surface hover:shadow-[0_0_0_0.5px_rgb(0_0_0/0.14),0_4px_14px_rgb(20_22_26/0.08)]"
+      className="rounded-card bg-subtle p-3.5 text-left shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_6%,transparent)] transition-shadow hover:bg-surface hover:shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_14%,transparent)] hover:shadow-card-hover"
     >
       <span className="flex items-center gap-2">
         <span
           aria-hidden="true"
-          className="flex h-[26px] w-[26px] items-center justify-center rounded-[8px] bg-surface text-body shadow-[0_0_0_0.5px_rgb(0_0_0/0.08)]"
+          className="flex h-[26px] w-[26px] items-center justify-center rounded-[8px] bg-surface text-body shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_8%,transparent)]"
         >
           <template.icon size={14} strokeWidth={1.9} />
         </span>

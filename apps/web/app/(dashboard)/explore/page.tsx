@@ -60,6 +60,7 @@ import type {
   NodeEventV,
   ReferenceEventV,
   RunEventV,
+  ThinkingEventV,
   ToolCallEventV,
 } from '@/lib/api/sse'
 import {
@@ -173,6 +174,17 @@ type FaithfulnessState =
   | { kind: 'done'; report: FaithfulnessEventV }
   | { kind: 'abort' }
 
+/**
+ * 模型的思考摘要（按轮分组）。
+ *
+ * 后端 `app/services/stream.py` 的 `ThinkingEvent` 按 `turn` 分组累积——
+ * 一次研究有多轮模型请求，每轮各有一段思考，要能显示「第 2 轮在想什么」，
+ * 而不是把几轮拼成一段。
+ *
+ * **是摘要不是原始思维链**——上游请求里要了 `display="summarized"`。
+ */
+export type ThinkingState = Map<number, string>
+
 /** 一轮研究的状态写入器。由 `applyEvent` / `resetForRun` / `settleFaithfulness` 调用。 */
 type RunHandlers = {
   setNodes: Dispatch<SetStateAction<AgentNode[]>>
@@ -185,6 +197,8 @@ type RunHandlers = {
   setCitations: Dispatch<SetStateAction<Citation[]>>
   setQuestion: Dispatch<SetStateAction<string>>
   setInspectorPayload: Dispatch<SetStateAction<InspectorPayload>>
+  /** 模型的思考摘要（按轮分组）。画板 CardV3 的「正在想」那一行。 */
+  setThinking: Dispatch<SetStateAction<ThinkingState>>
   /** 作废在飞的原文请求并清空原文区。每轮开跑时调用。 */
   invalidateSourceText: () => void
   /**
@@ -364,6 +378,18 @@ function applyEventInner(event: SseEvent, h: RunHandlers): void {
     case 'tool_call':
       h.setToolCalls((prev) => mergeToolCall(prev, parseEvent<ToolCallEventV>(event)))
       break
+    case 'thinking': {
+      const thinking = parseEvent<ThinkingEventV>(event)
+      // reset：该轮已收到的思考作废，从这里重新收（与 delta 的 reset 同理——
+      // 流被掐断后整轮重发，不清的话用户会看到同一段思考出现两遍）。
+      h.setThinking((prev) => {
+        const next = new Map(prev)
+        if (thinking.reset) next.set(thinking.turn, thinking.text)
+        else next.set(thinking.turn, (next.get(thinking.turn) ?? '') + thinking.text)
+        return next
+      })
+      break
+    }
     case 'reference': {
       // 整体替换而非 append：后端 ReferenceTable.all 每次下发的是
       // 已编号的全表，append 会让编号重复。
@@ -445,6 +471,8 @@ function resetForRun(h: RunHandlers, question: string): void {
   // 的编号会跟这一轮的正文对不上。
   h.setCitations([])
   h.setToolCalls([])
+  // 思考摘要也是单次运行的产物——上一轮的思考留着会跟这一轮的正文对不上。
+  h.setThinking(new Map())
   // 检查器载荷也是单次运行的产物：上一轮点开的节点/引用带着旧 latency 与
   // 旧 chunk_id，留着会让用户对着上一轮的数据看这一轮的正文。
   h.setInspectorPayload(emptyInspectorPayload())
@@ -497,6 +525,8 @@ export default function ExplorePage() {
   const [toolCalls, setToolCalls] = useState<ToolCall[]>([])
   // 引用表：后端 reference 事件下发。未提问时为空，正文里也就没有角标。
   const [citations, setCitations] = useState<Citation[]>([])
+  // 模型的思考摘要（按轮分组）。画板 CardV3 的「正在想」那一行。
+  const [thinking, setThinking] = useState<ThinkingState>(() => new Map())
   // 角标悬停时弹出的来源卡要显示**原文**。角标自带 120 字的 excerpt
   // （后端截断），够不着「这句话到底有没有出处」这个结论，所以按
   // chunk_id 真拉一次原文。拉到的按 chunk_id 缓存——同一份资料的多个
@@ -561,6 +591,7 @@ export default function ExplorePage() {
       setFaithfulness,
       setToolCalls,
       setCitations,
+      setThinking,
       setInspectorPayload,
       setQuestion,
       invalidateSourceText: () => {
@@ -998,6 +1029,7 @@ export default function ExplorePage() {
         toolCalls={toolCalls}
         citations={citations}
         errorInfo={errorInfo}
+        thinking={thinking}
         faithfulness={faithfulness}
         doubtful={doubtfulNumbers}
         doubtfulSentences={doubtfulSentences}

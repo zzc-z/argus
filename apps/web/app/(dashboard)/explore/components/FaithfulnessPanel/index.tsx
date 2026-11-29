@@ -101,7 +101,7 @@ function PanelShell({ icon: Icon, iconClass, tag, tagClass, children }: PanelShe
   return (
     // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- <output> 只能装行内内容，面板里有段落与列表
     <section role="status"
-      className="mt-4 rounded-card bg-subtle px-3.5 py-3 shadow-[0_0_0_0.5px_rgb(0_0_0/0.08)]"
+      className="mt-4 rounded-card bg-subtle px-3.5 py-3 shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_8%,transparent)]"
       aria-label="引用校验"
     >
       <div className="flex items-center gap-2 text-[13px] font-semibold text-title">

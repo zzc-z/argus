@@ -27,6 +27,7 @@ export function ResearchDetail({
   citations,
   runState,
   errorInfo,
+  thinking,
 }: {
   nodes: AgentNode[]
   toolCalls: ToolCall[]
@@ -34,15 +35,20 @@ export function ResearchDetail({
   runState: RunState
   /** 本轮的错误信息。有值 = 这一轮失败了。 */
   errorInfo: { code: string; message: string; retryable: boolean } | null
+  /** 模型的思考摘要（按轮分组）。画板 CardV3 的「正在想」那一行。 */
+  thinking: Map<number, string>
 }) {
   const active = nodes.find((n) => n.lifecycle === 'active')
   const doneTools = toolCalls.filter((t) => t.ok === true)
   const failedTools = toolCalls.filter((t) => t.ok === false)
   // 失败的节点。后端 `agent_nodes.py:164` 会发 lifecycle='failed'。
   const failed = nodes.find((n) => n.lifecycle === 'failed')
+  // 最新一轮的思考摘要。取最大 turn——一次研究有多轮模型请求，
+  // 画板只显示当前这一轮在想什么。
+  const latestThinking = latestThinkingOf(thinking)
 
   return (
-    <div className="rounded-[10px] bg-surface p-3.5 pb-3 shadow-[0_0_0_0.5px_rgb(0_0_0/0.1),0_1px_3px_rgb(20_22_26/0.06)]">
+    <div className="rounded-[10px] bg-surface p-3.5 pb-3 shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_10%,transparent),0_1px_3px_rgb(20_22_26/0.06)]">
       <div className="flex items-center gap-2">
         <span
           aria-hidden="true"
@@ -87,8 +93,34 @@ export function ResearchDetail({
           {failedTools.length > 0 ? ` · ${failedTools.length} 次失败` : ''}
         </p>
       ) : null}
+
+      {/* 「正在想」：模型的思考摘要。画板 CardV3.dc.html 的最后一行
+          （绿字前缀 + 摘要，分隔线上方）。后端 `stream.py` 的
+          `ThinkingEvent` 已经在发这个数据——拿到的是**摘要**不是原始思维链。 */}
+      {latestThinking ? (
+        <p className="mt-1 mb-0 border-t border-hairline pt-2 text-[12.5px] leading-5 text-body-secondary">
+          <span className="mr-1.5 font-semibold text-evidence-text">正在想</span>
+          {latestThinking}
+        </p>
+      ) : null}
     </div>
   )
+}
+
+/**
+ * 最新一轮的思考摘要。
+ *
+ * 一次研究有多轮模型请求（`turn` 0、1、2…），每轮各有一段思考。
+ * 画板只显示当前这一轮在想什么——所以取**最大的 turn**，不是把所有轮
+ * 拼起来。
+ */
+function latestThinkingOf(thinking: Map<number, string>): string {
+  let latestTurn = -1
+  for (const turn of thinking.keys()) {
+    if (turn > latestTurn) latestTurn = turn
+  }
+  if (latestTurn === -1) return ''
+  return thinking.get(latestTurn) ?? ''
 }
 
 /**

@@ -29,6 +29,7 @@ import {
   type SortKey,
   type SourceGroup,
   type StatusFilter,
+  type TypeFilterKey,
 } from './lib/libraryTypes'
 
 /**
@@ -59,7 +60,7 @@ export default function LibraryPage() {
   // **字符串**：勾选集合存的是分组 key（`g<group_id>` / `s<id>`）。
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set())
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
-  const [typeFilter, setTypeFilter] = useState<'all' | SourceV['source_type']>('all')
+  const [typeFilter, setTypeFilter] = useState<TypeFilterKey>('all')
   const [sortKey, setSortKey] = useState<SortKey>('recent')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -335,10 +336,10 @@ function LibraryBody({
   errorText: string | null
   selectedKeys: Set<string>
   statusFilter: StatusFilter
-  typeFilter: 'all' | SourceV['source_type']
+  typeFilter: TypeFilterKey
   sortKey: SortKey
   onStatusChange: (value: StatusFilter) => void
-  onTypeChange: (value: 'all' | SourceV['source_type']) => void
+  onTypeChange: (value: TypeFilterKey) => void
   onSortChange: (value: SortKey) => void
   onToggleCheck: (groupKey: string) => void
   onSelectAll: () => void
@@ -580,6 +581,7 @@ function VersionChoiceDialog({
   return (
     <dialog
       open
+      aria-modal="true"
       aria-labelledby="version-choice-title"
       className="fixed top-1/2 left-1/2 m-0 w-[360px] -translate-x-1/2 -translate-y-1/2 rounded-[16px] border-0 bg-panel/95 px-5 py-4 shadow-popover backdrop-blur-[40px]"
     >

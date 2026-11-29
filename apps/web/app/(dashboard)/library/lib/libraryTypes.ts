@@ -40,13 +40,29 @@ export const STATUS_FILTERS: readonly { key: StatusFilter; label: string }[] = [
   { key: 'failed', label: '需要处理' },
 ]
 
-/** 类型选择器的选项。后端 `SourceType` 就是这四个值。 */
-export const TYPE_FILTERS: readonly { key: 'all' | SourceTypeV; label: string }[] = [
+/**
+ * 类型筛选的 key。
+ *
+ * **不只有后端的 `SourceTypeV`**——设计稿给了 6 种文件类型（PDF / DOCX /
+ * MD / TXT / 网页存档 / 网址导入），而后端只有 4 种（`pdf` / `docx` /
+ * `html` / `text`）。差的两项前端自己能算：
+ *
+ * - `md`：后端把 `.md` 与 `.txt` 都记成 `source_type='text'`，但**标题里
+ *   的扩展名能区分**（上传时后端把文件名存进 `title`）。
+ * - `url`：网址导入的资料带 `url`，上传的 `.html` 文件不带（`SourceCreate`
+ *   只在收 url 时才填它）。
+ */
+export type TypeFilterKey = 'all' | SourceTypeV | 'md' | 'url'
+
+/** 类型选择器的选项。 */
+export const TYPE_FILTERS: readonly { key: TypeFilterKey; label: string }[] = [
   { key: 'all', label: '全部' },
   { key: 'pdf', label: 'PDF' },
   { key: 'docx', label: 'DOCX' },
-  { key: 'html', label: '网页' },
+  { key: 'md', label: 'MD' },
   { key: 'text', label: '纯文本' },
+  { key: 'html', label: '网页存档' },
+  { key: 'url', label: '网址导入' },
 ]
 
 /** 排序选择器的选项。 */
@@ -184,8 +200,26 @@ function pickPrimary(versions: readonly SourceV[]): SourceV {
 /** 筛选条件。 */
 export interface LibraryFilterState {
   status: StatusFilter
-  type: 'all' | SourceTypeV
+  type: TypeFilterKey
   search: string
+}
+
+/**
+ * 一份资料是否命中某个类型筛选。
+ *
+ * `md` 与 `url` 是前端算的（后端的 `source_type` 分不出这两项）：
+ * `.md` 看**标题的扩展名**，网址导入看**有没有 url**。
+ */
+function matchesType(group: SourceGroup, type: TypeFilterKey): boolean {
+  if (type === 'all') return true
+  const { primary } = group
+  if (type === 'md') {
+    return /\.md(own)?$/i.test(primary.title.trim())
+  }
+  if (type === 'url') {
+    return primary.url != null && primary.url !== ''
+  }
+  return primary.source_type === type
 }
 
 /**
@@ -201,7 +235,7 @@ export function filterGroups(
   const query = filters.search.trim().toLowerCase()
   return groups.filter((group) => {
     if (filters.status !== 'all' && groupStatus(group) !== filters.status) return false
-    if (filters.type !== 'all' && group.primary.source_type !== filters.type) return false
+    if (!matchesType(group, filters.type)) return false
     if (query && !group.versions.some((v) => v.title.toLowerCase().includes(query))) return false
     return true
   })

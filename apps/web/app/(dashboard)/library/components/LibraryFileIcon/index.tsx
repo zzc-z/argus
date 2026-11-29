@@ -89,7 +89,7 @@ export function UrlGlobe({
   return (
     <span
       {...a11y}
-      className="flex shrink-0 items-center justify-center rounded-full bg-file-url text-body-secondary shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.12)]"
+      className="flex shrink-0 items-center justify-center rounded-full bg-file-url text-body-secondary shadow-[inset_0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_12%,transparent)]"
       style={{ width: size, height: size }}
     >
       <GlobeIcon size={iconSize} />

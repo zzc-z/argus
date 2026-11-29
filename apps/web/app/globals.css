@@ -193,6 +193,37 @@ body {
   overflow-x: clip;
 }
 
+/* ── prefers-reduced-motion ──
+   设计规范 §动效与文案：「系统开了『减少动态效果』时直接切换」。
+
+   Motion 的 `reducedMotion="user"`（components/shell/MotionProvider）只管
+   **JS 动画**——它跳过位移 / 缩放，保留 opacity。**CSS 过渡不受它管**，
+   所以改版页面里那一批纯 CSS 过渡（角标光晕、荧光笔、折叠、抽屉位移…）
+   仍然会播。
+
+   画板的每个 `.dc.html` 都带对应的 reduced-motion 段（例如
+   `screens/library/LibList.dc.html`：`transition:none`）。这里用一条
+   通用规则覆盖改版页的过渡——设计规范的原话是「直接切换」，不是
+   「缩短到某个时长」。
+
+   `transition-duration: 0.01ms` 而不是 `none`：`none` 会让依赖
+   `transitionend` 事件的逻辑收不到事件（个别组件用它判断动画结束）。
+   0.01ms 等价于「立即完成」，但事件照发。
+
+   **不用 `!important`**：Tailwind v4 把工具类放在 `@layer utilities`，
+   而**未分层的声明在层叠里优先级更高**（CSS Cascade Layers 规范），
+   所以这条未分层的规则直接压过工具类里的 `transition-duration`。 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms;
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+    scroll-behavior: auto;
+  }
+}
+
 /* ── Material Symbols Outlined base (font-family + ligature) ──
    Local woff2 (apps/web/public/fonts/material-symbols-outlined.woff2) —
    self-hosted so the icon font is reachable without the Google CDN. */
@@ -338,6 +369,9 @@ body {
   --shadow-panel: var(--shadow-stack-panel);
   --shadow-glass: var(--shadow-stack-glass);
   --shadow-popover: var(--shadow-stack-popover);
+  --shadow-list: var(--shadow-stack-list);
+  --shadow-card-float: var(--shadow-stack-card);
+  --shadow-card-hover: var(--shadow-stack-hover);
   --shadow-sidebar-active: var(--sidebar-active-shadow);
   --shadow-sidebar-new: var(--sidebar-new-shadow);
   --shadow-window-dot: inset 0 0 0 0.5px var(--window-dot-ring);
@@ -497,6 +531,14 @@ body {
   --shadow-stack-popover:
     0 0 0 0.5px rgb(0 0 0 / 16%), inset 0 1px 0 #fff,
     0 16px 40px rgb(20 22 26 / 14%);
+  /* 白底卡片的浮起投影。**亮暗不同值**——亮色下投影是浅灰（20 22 26），
+     暗色下必须是纯黑才浮得起来（画板 LibListDark：rgba(0,0,0,.12)）。
+     写死一个值会让另一半主题的卡片「贴」在背景上。 */
+  --shadow-stack-list: 0 1px 3px rgb(20 22 26 / 4%);
+  --shadow-stack-card: 0 1px 3px rgb(20 22 26 / 5%);
+  /* 卡片悬停：亮色是浅灰投影（画板 ResearchEmpty 的 rgba(20,22,26,.08)），
+     暗色必须是纯黑（画板 ResearchEmptyDark 的 rgba(0,0,0,.24)）。 */
+  --shadow-stack-hover: 0 4px 14px rgb(20 22 26 / 8%);
 
   /* Radius */
   --radius-panel: 16px;
@@ -779,6 +821,11 @@ html[data-theme='dark'] {
   --shadow-stack-popover:
     0 0 0 0.5px rgb(255 255 255 / 19%), inset 0 1px 0 rgb(255 255 255 / 6%),
     0 16px 40px rgb(0 0 0 / 42%);
+  /* 暗色：投影改纯黑（画板 LibListDark 的 rgba(0,0,0,.12) / LibAddDark 的
+     rgba(0,0,0,.15)），否则深色背景上卡片是「贴」着而不是浮着。 */
+  --shadow-stack-list: 0 1px 3px rgb(0 0 0 / 12%);
+  --shadow-stack-card: 0 1px 3px rgb(0 0 0 / 15%);
+  --shadow-stack-hover: 0 4px 14px rgb(0 0 0 / 24%);
 
   /* surfaces — dark backgrounds, scale from darkest (lowest) to lightest (bright) */
   --token-surface: #111418;

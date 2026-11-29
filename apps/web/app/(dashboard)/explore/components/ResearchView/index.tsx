@@ -78,6 +78,8 @@ export interface ResearchViewProps {
   citations: Citation[]
   /** 错误横幅。 */
   errorInfo: { code: string; message: string; retryable: boolean } | null
+  /** 模型的思考摘要（按轮分组）。画板 CardV3 的「正在想」那一行。 */
+  thinking: Map<number, string>
   /** 引用核对结论。 */
   faithfulness: FaithfulnessKind
   /** 存疑角标编号 → 理由与条数。 */
@@ -149,6 +151,7 @@ export function ResearchView(props: ResearchViewProps) {
     toolCalls,
     citations,
     errorInfo,
+    thinking,
     faithfulness,
     doubtful,
     doubtfulSentences,
@@ -223,6 +226,8 @@ export function ResearchView(props: ResearchViewProps) {
           onChange={setPromptValue}
           onSubmit={handlePromptSubmit}
           onOpenTemplates={() => setPromptValue('/')}
+          slashCommands={slashCommands}
+          onSlashSelect={onSlashSelect}
         />
       ) : (
         <>
@@ -252,6 +257,7 @@ export function ResearchView(props: ResearchViewProps) {
                       citations={citations}
                       runState={runState}
                       errorInfo={errorInfo}
+                      thinking={thinking}
                     />
                   }
                 />

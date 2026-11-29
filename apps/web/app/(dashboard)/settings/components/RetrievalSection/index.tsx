@@ -91,7 +91,7 @@ function IndexStatus({ health, keyMissing }: { health: IndexHealth; keyMissing: 
         </div>
         <Link
           href="/library"
-          className="bg-surface text-title focus-visible:ring-evidence flex h-7 shrink-0 items-center rounded-[8px] px-[11px] text-[12.5px] font-medium shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_15%,transparent),0_1px_2px_rgb(0_0_0/0.05)] focus-visible:ring-2"
+          className="bg-surface text-title focus-visible:ring-evidence flex h-7 shrink-0 items-center rounded-[8px] px-[11px] text-[12.5px] font-medium shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_15%,transparent),0_1px_2px_rgb(0_0_0/0.06)] focus-visible:ring-2"
         >
           去资料库处理
         </Link>
