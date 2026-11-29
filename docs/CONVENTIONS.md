@@ -42,19 +42,36 @@
 它们——没有依赖，import 会直接构建失败。真需要全局状态时用 `Context API`
 （当前无先例，属新增模式，需先说明理由）。
 
-## 5. Material Symbols 图标
+## 5. 图标（两套，按页面范围选）
+
+### 旧页（`dashboard/` `reports/` `topics/` `notifications/` `report/` `login/`）
 
 - 字体：Google `Material Symbols Outlined`，**本地 woff2**
   （`apps/web/public/fonts/material-symbols-outlined.woff2`，在 `globals.css` 里
   `@font-face` 声明为 `Material Symbols Outlined Local`）
 - **唯一封装组件**：`<IconSpan name="..." size={16} />`
   （`apps/web/components/common/IconSpan/`）
-- **强制 inline `style={{ fontSize }}`**——Tailwind v3 的 `text-[Npx]` arbitrary
-  value 在 route group 路径下不可靠，会落回 24px。`IconSpan` 已封装这一点
+- **强制 inline `style={{ fontSize }}`**——`text-[Npx]` arbitrary value 在
+  route group 路径下不可靠，会落回 24px。`IconSpan` 已封装这一点
 - size 档位：`13 / 14 / 15 / 16 / 18 / 20 / 22 / 24` 像素
-- **禁止**：自己画 SVG / 用 emoji / 用 lucide 替代 design 里已存在的同义 icon。
-  `lucide-react` **未安装**——import 会构建失败
 - name 优先从 design 稿里找（design 稿源文件不在仓内）
+
+### 改版页（`explore/` `library/` `settings/` `components/shell/` `components/argus/`）
+
+**混合策略**：
+
+- **通用 UI 图标用 `lucide-react`**（1.81.0，`sideEffects: false`）——
+  `ChevronDown` `ChevronLeft` `ChevronRight` `ChevronUp` `X` `Plus`
+  `ChevronsUpDown` `ArrowUp` 等
+- **与画板形状不一致的用自绘 SVG 模块**，path **逐字取自设计稿**的
+  `.dc.html` 内联 SVG（viewBox 24，描边 `currentColor`）：
+  - `app/(dashboard)/explore/icons.tsx`
+  - `app/(dashboard)/library/components/LibraryIcons/`
+  - `app/(dashboard)/settings/components/SettingsIcons/`
+- 自绘模块的 props：`size`（必填 px）+ `strokeWidth`（必填）+ `className?`；
+  `aria-hidden` 由模块内部固定
+- **禁止**：字符 emoji；自绘 SVG 里写死颜色（必须 `currentColor`）；
+  用与画板不一致的图标替代
 
 ## 6. 字体
 
@@ -64,7 +81,8 @@
   exactly one entry`）
 - CSS 变量：`--font-geist` / `--font-inter` / `--font-jetbrains-mono`，
   页面里用 `var(--font-inter)` 引用，**不要在自己页面里再 import 一次**
-- tailwind.config.ts fontFamily 11 个 token 基于 Geist / JetBrains Mono 定义
+- 旧页 fontFamily 11 个 token 基于 Geist / JetBrains Mono 定义（`globals.css` 的
+  `@theme` 段；Tailwind v4 没有 `tailwind.config.ts`）
 
 ## 7. shadcn/ui 组件使用规范
 
@@ -102,7 +120,12 @@ button / card / input / label / badge / sheet / dialog / select / switch / tabs 
 
 ## 8. 颜色 token
 
-`tailwind.config.ts` `theme.extend.colors` 共 **50 个**：
+**token 真源：`apps/web/app/globals.css`**（Tailwind v4 把配置搬进了 CSS，
+`tailwind.config.ts` 已删）。**两套并存，命名互不重名**——按页面范围选。
+
+### 旧页（Material token，50 个）
+
+`@theme` 段（旧 Material 集）：
 
 - 主色：`primary` / `primary-container` / `on-primary` / `on-primary-container` / `primary-fixed` / `on-primary-fixed` / `on-primary-fixed-variant` / `primary-fixed-dim`
 - 第二色：`secondary` / `secondary-container` / `on-secondary` / `on-secondary-container` / `secondary-fixed` / `on-secondary-fixed` / `on-secondary-fixed-variant` / `secondary-fixed-dim`
@@ -114,31 +137,76 @@ button / card / input / label / badge / sheet / dialog / select / switch / tabs 
 - 反色：`inverse-surface` / `inverse-primary` / `inverse-on-surface`
 - 项目自加：`brand`（含 `brand-hover` / `brand-ring` / `brand-subtle` 子键）
 
-**禁止**用 `bg-[#XXXXXX]` hardcode 颜色——全部用 token。
+### 改版页（设计 token）
+
+`@theme inline` 段映射成 Tailwind 类名：
+
+- 背景：`bg-panel` `bg-surface` `bg-subtle` `bg-muted` `bg-selected` `bg-glass` `bg-card` `bg-chip`
+- 文字：`text-title` `text-body` `text-body-secondary` `text-body-tertiary` `text-control` `text-quiet`
+- 语义色：`text-evidence` `text-evidence-text` `bg-evidence-tint` `text-evidence-highlight`
+  `text-caution` `bg-caution-bg`（绿 = 可用 / 已核对 / 可引用；琥珀 = 需要处理）
+- 主按钮：`bg-btn-primary` `text-btn-primary-text`
+- 线：`border-hairline` `border-divider` `border-strong`
+- 侧边栏：`bg-sidebar-active` `bg-sidebar-new` `text-sidebar-recent` `bg-sidebar-avatar`
+
+**两套都禁止**用 `bg-[#XXXXXX]` / `bg-oklch(...)` hardcode 颜色——全部用 token。
 
 ## 9. 字号 token
 
-`tailwind.config.ts` `fontSize` 共 **11 个**：
+**旧页**（Material 集，11 个）：`text-headline-sm` / `text-headline-md` /
+`text-headline-lg` / `text-headline-xl` / `text-headline-xl-mobile` /
+`text-body-sm` / `text-body-md` / `text-body-lg` / `text-label-sm` /
+`text-label-md` / `text-code`
 
-- 标题（headline）：`text-headline-sm` / `text-headline-md` / `text-headline-lg` / `text-headline-xl` / `text-headline-xl-mobile`
-- 正文（body）：`text-body-sm` / `text-body-md` / `text-body-lg`
-- 标签（label）：`text-label-sm` / `text-label-md`
-- 代码：`text-code`
+**改版页**（设计集，5 个）：`text-fs-title`(26/36) / `text-fs-h2`(19/28) /
+`text-fs-body`(16/29) / `text-fs-ui`(13.5) / `text-fs-caption`(12)
+
+改版页里也有大量**直接写 arbitrary 值**的地方（`text-[13.5px]` `text-[12.5px]`
+等）——那些是画板的精确值（`text-[13px]` 与 `text-[13.5px]` 在画板里是不同值），
+**照抄画板**即可，不是硬编码错误。
 
 ## 10. 字体家族 token
 
-`tailwind.config.ts` `fontFamily` 共 **11 个**：
+**旧页**（Material 集，11 个）：`font-headline-xl-mobile` / `font-headline-xl` /
+`font-headline-lg` / `font-headline-md` / `font-headline-sm` / `font-body-lg` /
+`font-body-md` / `font-body-sm` / `font-label-md` / `font-label-sm` / `font-code`
 
-- `font-headline-xl-mobile` / `font-headline-xl` / `font-headline-lg` / `font-headline-md` / `font-headline-sm`
-- `font-body-lg` / `font-body-md` / `font-body-sm`
-- `font-label-md` / `font-label-sm`
-- `font-code`
+**改版页**：`font-ui`（Instrument Sans）——改版设计稿的拉丁字母与数字字体。
+其余语言（中文）回落到系统字体栈。
 
 ## 11. 间距 / 圆角 / 阴影
 
-- 间距：`gap-1` / `gap-2` / `gap-3` / `gap-4` / `px-3 py-2` 等 tailwind 标准
-- 圆角：`rounded-md`（按钮） / `rounded-lg`（卡片） / `rounded-full`（徽章、按钮 icon）
-- 阴影：`shadow-sm`（卡片） / `shadow-md`（弹窗） / `shadow-lg`（模态）
+**间距**：Tailwind 标准档位（`gap-1` / `gap-2` / `px-3 py-2` …）。
+改版页里也有大量 arbitrary 值（`mt-[18px]` `px-[11px]` 等）——**那些是画板的
+精确值，照抄画板**，不是硬编码错误。
+
+**圆角**：
+
+- 旧页：`rounded-md`（按钮） / `rounded-lg`（卡片） / `rounded-full`（徽章、按钮 icon）
+- 改版页（设计集）：`rounded-panel`(16px) / `rounded-card`(14px) /
+  `rounded-composer`(22px) / `rounded-row`(10px) / `rounded-cite`(5px) /
+  `rounded-pill`(999px)
+
+**阴影**：
+
+- 旧页：`shadow-sm`（卡片） / `shadow-md`（弹窗） / `shadow-lg`（模态）
+- 改版页（设计集）：`shadow-panel` / `shadow-glass` / `shadow-popover` /
+  `shadow-card` / `shadow-chip` / `shadow-savebar` / `shadow-btn-primary` /
+  `shadow-input` / `shadow-select` / `shadow-avatar` / `shadow-badge` /
+  `shadow-sidebar-active` / `shadow-sidebar-new` / `shadow-window-dot`
+
+## 11.5 动效预设
+
+**全部走 `apps/web/lib/motion.ts`**——组件里不写散落的时长数字。
+
+- 时长：`DURATION.enter`(0.42s) / `DURATION.fold`(0.24s) / `DURATION.hover`(0.16s)
+- 缓动：`EASE`（`[0.2, 0.7, 0.2, 1]`，对应 CSS 的 `--ease-out`）
+- 变体：`enterVariants`（上移 6px + 淡入）/ `staggerContainer`（错开 50ms）/
+  `collapseVariants`（高度 0 ↔ auto）/ `popoverVariants`（缩放淡入）
+- 设计规范只允许两类动效：**入场**与**操作反馈**。逐字动画、闪烁光标、
+  悬停上浮、脉冲 / 抖动**都不做**
+- 全局 `MotionConfig reducedMotion="user"`（`components/shell/MotionProvider`）——
+  系统开了「减少动态效果」时自动跳过位移 / 缩放
 
 ## 12. a11y 基线
 

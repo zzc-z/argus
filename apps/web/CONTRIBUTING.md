@@ -22,13 +22,19 @@ cd apps/web && pnpm install
 apps/web/
 ├── app/                              # Next.js App Router（无 app/api/ 路由，只调后端）
 │   ├── layout.tsx                    # 根 layout，含 metadata + next/font + body className
-│   ├── globals.css                   # 全局 token + 字体声明（Material Symbols @font-face）
+│   ├── globals.css                   # **token 真源**（@theme inline + 主题变量 + Material Symbols @font-face）
 │   ├── icon.svg                      # favicon
 │   ├── (auth)/login/                 # 登录页（12 个子组件）
-│   ├── (dashboard)/                  # 主应用（layout = 侧边栏 + 顶栏 + AuthGuard）
+│   ├── (dashboard)/                  # 主应用（layout = NewShell + AuthGuard）
+│   │   ├── explore/                  # 研究页（改版页：Tailwind + 设计 token）
+│   │   ├── library/                  # 资料库（改版页）
+│   │   ├── settings/                 # 设置页（改版页）
+│   │   ├── dashboard/ reports/ report/ topics/ notifications/ error-404/
+│   │   │                             # 旧页（保留 .module.css，本次未改）
+│   │   └── components/               # AuthGuard / NewShell / UserMenu / QuickKeys
 │   └── (error)/error-500/            # 500 错误页
 ├── public/                           # 静态资源
-│   └── fonts/material-symbols-outlined.woff2   # Material Symbols 本地字体
+│   └── fonts/material-symbols-outlined.woff2   # Material Symbols 本地字体（旧页用）
 ├── eslint.config.mjs                 # ESLint flat config
 ├── commitlint.config.mjs             # commitlint 规则
 ├── .prettierignore                   # Prettier 忽略（**没有 prettier 配置文件，用默认值**）
@@ -38,9 +44,9 @@ apps/web/
 ├── package.json                      # deps + devDeps + scripts
 ├── tsconfig.json                     # TypeScript 配置
 ├── next.config.js                    # Next.js 配置
-├── tailwind.config.ts                # Tailwind v3.4.19 配置（50 color + 11 font + 11 size token）
-├── postcss.config.js                 # PostCSS + tailwindcss + autoprefixer
+├── postcss.config.js                 # PostCSS + @tailwindcss/postcss（**无 autoprefixer**）
 ├── components.json                   # shadcn CLI 配置（new-york + baseColor:custom + cssVariables:true）
+│                                     # **tailwind.config 置空**——Tailwind v4 配置在 globals.css 里
 ├── lib/                              # 共享层
 │   ├── api/                          # client.ts（fetch 封装）+ sse.ts + 各域类型与调用
 │   ├── auth/                         # UserContext.tsx（登录态，含 AuthStatus 四态）
@@ -48,12 +54,18 @@ apps/web/
 │   ├── theme/                        # ThemeContext.tsx
 │   ├── hooks/                        # useStickToBottom.ts
 │   ├── markdown/                     # parse.ts
+│   ├── motion.ts                     # 全站动效预设（时长/缓动/入场/错开/折叠）
 │   └── utils.ts                      # cn = twMerge(clsx(...))
 └── components/                       # 业务组件
     ├── ui/                           # shadcn CLI 装的组件（Button/Card/Input/Label/Badge/Separator）
     │                                 # 绝对禁止手改，统一走 pnpm dlx shadcn@latest add
+    ├── shell/                        # 新外壳（改版页共用）：AppShell/Sidebar/Toolbar/MotionProvider
+    ├── argus/                        # 领域组件（改版页共用）：ProgressCard/CitationBadge/SaveBar/SourceIcon
     └── common/                       # 自建公共组件，12 个（一个组件一个文件夹）
 ```
+
+**没有 `tailwind.config.ts`**——Tailwind v4（4.3.5）把配置搬进了
+`app/globals.css` 的 `@theme inline`。
 
 ## 4. 开发命令
 
@@ -107,25 +119,72 @@ CLI 自动做的事：
 
 ## 7. 设计 token 使用规范
 
-- 颜色：`bg-primary` / `text-on-surface` / `border-outline-variant` 等 47 个 token（见 `tailwind.config.ts` `theme.extend.colors`）
-- 字号：`text-body-sm` / `text-headline-md` / `text-label-sm` 等 11 个（见 `tailwind.config.ts` `fontSize`）
-- 字体家族：`font-body-sm` / `font-headline-md` / `font-label-sm` 等 11 个（见 `tailwind.config.ts` `fontFamily`）
+**token 真源：`app/globals.css`**（Tailwind v4 把配置搬进了 CSS，
+**没有 `tailwind.config.ts`**）。两套并存，命名互不重名。
 
-禁止直接用 `bg-[#XXXXXX]` hardcode 颜色——全部用 token。
+### 旧页（Material token）
 
-## 8. Material Symbols 图标
+- 颜色：`bg-primary` / `text-on-surface` / `border-outline-variant` 等 47 个
+  （`@theme` 段的 `theme.extend.colors` 那一份）
+- 字号：`text-body-sm` / `text-headline-md` / `text-label-sm` 等 11 个
+- 字体家族：`font-body-sm` / `font-headline-md` / `font-label-sm` 等 11 个
 
-所有图标统一使用 Google 字体 `Material Symbols Outlined`（已在 `app/layout.tsx` 引入）。
-图标的 name **优先在 design 12 个页面里找**（design/code.html）；**design 没有的**可用 `lucide-react`（shadcn 默认依赖）。
-禁止：自己画 SVG icon / 用 emoji / 用 lucide 替代 design 里已存在的同义 icon。
+### 改版页（设计 token，`@theme inline` 映射）
+
+- **背景**：`bg-panel` `bg-surface` `bg-subtle` `bg-muted` `bg-selected` `bg-glass` `bg-card` `bg-chip`
+- **文字**：`text-title` `text-body` `text-body-secondary` `text-body-tertiary` `text-control` `text-quiet`
+- **语义色**：`text-evidence` `text-evidence-text` `bg-evidence-tint` `text-evidence-highlight` `text-caution` `bg-caution-bg`
+  （绿 = 可用 / 已核对 / 可引用；琥珀 = 需要处理）
+- **主按钮**：`bg-btn-primary` `text-btn-primary-text`
+- **线**：`border-hairline` `border-divider` `border-strong`
+- **侧边栏**：`bg-sidebar-active` `bg-sidebar-new` `text-sidebar-recent` `bg-sidebar-avatar` `bg-sidebar-kbd`
+- **字号**：`text-fs-title`(26/36) `text-fs-h2`(19/28) `text-fs-body`(16/29) `text-fs-ui`(13.5) `text-fs-caption`(12)
+- **圆角**：`rounded-panel`(16) `rounded-card`(14) `rounded-composer`(22) `rounded-row`(10) `rounded-cite`(5) `rounded-pill`(999)
+- **阴影**：`shadow-panel` `shadow-glass` `shadow-popover` `shadow-card` `shadow-chip` `shadow-savebar` `shadow-input` `shadow-select` `shadow-avatar` `shadow-btn-primary` `shadow-badge` `shadow-sidebar-active` `shadow-sidebar-new`
+- **字体**：`font-ui`（Instrument Sans）
+
+**禁止**直接用 `bg-[#XXXXXX]` / `bg-oklch(...)` hardcode 颜色——全部用 token。
+
+**改版页里有大量 arbitrary 值**（`text-[13.5px]` `mt-[18px]` `px-[11px]` 等）——
+那些是设计稿的**精确值**（`13px` 与 `13.5px` 在画板里是不同的值），
+**照抄画板**即可，不是硬编码错误。
+
+## 8. 图标（两套，按页面范围选）
+
+### 旧页（`dashboard/` `reports/` `topics/` `notifications/` `report/` `login/`）
+
+- 统一用 Google 字体 `Material Symbols Outlined`（已在 `app/layout.tsx` 引入，
+  本地 woff2）。
+- 图标的 name **优先在 design 12 个页面里找**（design/code.html）。
+- 唯一封装组件：`<IconSpan name="..." size={16} />`
+  （**强制 inline `style={{ fontSize }}`**——`text-[Npx]` 在 route group 路径下
+  会落回 24px）。
+- size 档位：`13 / 14 / 15 / 16 / 18 / 20 / 22 / 24`。
+
+### 改版页（`explore/` `library/` `settings/` `components/shell/` `components/argus/`）
+
+**混合策略**：
+
+- **通用 UI 图标用 `lucide-react`**（1.81.0）——`ChevronDown` `X` `Plus`
+  `ChevronsUpDown` `ArrowUp` `ChevronLeft` `ChevronRight` 等。
+- **与画板形状不一致的用自绘 SVG 模块**——path **逐字取自设计稿**的
+  `.dc.html` 内联 SVG（viewBox 24，描边 `currentColor`）：
+  - `app/(dashboard)/explore/icons.tsx`
+  - `app/(dashboard)/library/components/LibraryIcons/`
+  - `app/(dashboard)/settings/components/SettingsIcons/`
+- 自绘模块的 props：`size`（必填 px）+ `strokeWidth`（必填）+ `className?`；
+  `aria-hidden` 由模块内部固定。
+
+**两页都禁止**：字符 emoji；自绘 SVG 里写死颜色（必须 `currentColor`）。
 
 ## 9. 字体
 
-阿里巴巴普惠体（Alibaba PuHuiTi）通过阿里妈妈 Smart Font 远程加载：
-
-- 本地路径：`apps/web/public/fonts/`（已清空，远程方案不需要 .woff2）
-- 远程加载：app/layout.tsx `<head>` 里的 `<link href="https://at.alicdn.com/t/c/font_你的ID.css">`
-- 字体声明：`globals.css` `@layer base` `html, body { font-family: 'AlibabaPuHuiTi', system-ui, ... }`
+- **旧页**：阿里巴巴普惠体（Alibaba PuHuiTi）通过阿里妈妈 Smart Font 远程加载
+  - 远程加载：`app/layout.tsx` `<head>` 里的 `<link href="https://at.alicdn.com/t/c/font_你的ID.css">`
+  - 字体声明：`globals.css` `@layer base` `html, body { font-family: 'AlibabaPuHuiTi', system-ui, ... }`
+- **改版页**：**Instrument Sans**（`next/font/google`，拉丁字母与数字），
+  走 `font-ui` 类；中文回落系统字体栈。另有 Geist / Inter / JetBrains Mono
+  按需在 `app/layout.tsx` 里引入。
 
 ## 10. 命名边界
 
@@ -192,8 +251,10 @@ CLI 自动做的事：
 | `commitlint.config.mjs` | commitlint 规则：Conventional Commits；`scope-enum` 已关闭（scope 可选），header 上限 100 字符                  | 改 commit 规范时     |
 | `.husky/pre-commit`    | husky git hook：前端 `pnpm run lint` + `pnpm exec tsc --noEmit`；后端仅在 staged 含 `apps/api/*` 时跑 ruff + mypy | 改 pre-commit 行为时 |
 | `.husky/commit-msg`    | husky git hook：跑 `pnpm exec commitlint --edit "$1"`                                                             | 改 commit msg 行为时 |
-| `components.json`      | shadcn/ui 配置：new-york 风格 / RSC / TSX / `baseColor: custom` / `cssVariables: true` / aliases              | 改 shadcn 风格时     |
+| `components.json`      | shadcn/ui 配置：new-york 风格 / RSC / TSX / `baseColor: custom` / `cssVariables: true` / aliases / **`tailwind.config` 置空**（Tailwind v4） | 改 shadcn 风格时     |
 | `lib/utils.ts`         | `cn = twMerge(clsx(...))` helper（由 shadcn CLI 自动生成）                                                        | 改 cn helper 时      |
+| `app/globals.css`      | **token 真源**：`@theme inline`（Tailwind v4 的配置）+ 亮/暗主题变量 + Material Symbols `@font-face`。**没有 `tailwind.config.ts`** | 改设计 token 时 |
+| `lib/motion.ts`        | 全站动效预设：时长（enter/fold/hover）/ 缓动 / 入场 / 错开 / 折叠。组件里不写散落的数字                     | 改动效节奏时         |
 
 **Prettier 没有配置文件**——只有 `.prettierignore`，其余走 Prettier 默认值。
 

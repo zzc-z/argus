@@ -8,16 +8,23 @@
 ## 1. 项目快速画像
 
 - **项目**：Argus — 多智能体深度研报平台
-- **前端**：pnpm + Turborepo（monorepo）+ Next.js 16.3.7 + React 19.3 + Tailwind v3.4.19 + shadcn/ui（new-york 风格）+ Geist / GeistSans 字体
+- **前端**：pnpm + Turborepo（monorepo）+ Next.js 16.3.8 + React 19.3 + **Tailwind v4.3.5** + shadcn/ui（new-york 风格）+ Instrument Sans（改版页）/ Geist / Inter / JetBrains Mono 字体
 - **后端**：Python ≥3.12 且 <3.15（实际 **3.14**，由 `apps/api/.python-version` 固定）
   + uv + FastAPI + SQLite（`sqlite+aiosqlite`）+ sqlite-vec
   - **为什么卡 <3.15**：`ormsgpack`（`langgraph-checkpoint` 的传递依赖）只发到
     cp314 的 wheel，3.15 上回退源码编译会被 maturin/PyO3 拒——`uv sync` 直接失败。
   - **不是** Supabase / pgvector——dev 环境没有 Postgres，向量层用 sqlite-vec 扩展。
     换 pgvector 只改 `app/services/vectorstore.py`，调用方不动。
-- **设计 token**：50 个 color + 11 个 fontFamily + 11 个 fontSize（precision_technical_light 集）
-- **图标字体**：Google Material Symbols Outlined，**本地 woff2**
-  （`apps/web/public/fonts/material-symbols-outlined.woff2`，在 `globals.css` 里 `@font-face`）
+- **设计 token**：**真源是 `apps/web/app/globals.css` 的 `@theme inline`**
+  （Tailwind v4 把配置搬进 CSS，`tailwind.config.ts` 已删）。两套并存：
+  - 旧 Material token（`--bg-*` / `--text-*` / `--green*` / `--amber-*`）——旧页面用
+  - 改版设计 token（`--color-surface-*` / `--token-*`）——改版三页用，亮/暗手动切 `html[data-theme]`
+- **图标**：**混合策略**——通用 UI 图标用 `lucide-react`；与画板形状不一致的用
+  自绘 SVG 模块（`explore/icons.tsx`、`library/components/LibraryIcons/`、
+  `settings/components/SettingsIcons/`），path 逐字取自设计稿的 `.dc.html`。
+  旧页面的 Google Material Symbols Outlined（本地 woff2）保留不动。
+- **动效**：`motion`（14.14.0），全站预设走 `apps/web/lib/motion.ts`；
+  全局 `MotionConfig reducedMotion="user"`（`components/shell/MotionProvider`）
 - **代码图谱**：CodeGraph（项目级 MCP server，索引 ~273 文件）。agent 优先用
   `mcp__codegraph__codegraph_explore` 而不是 grep/find
 
@@ -30,10 +37,13 @@ argus/
 │   │   ├── app/           # App Router（无 app/api/ 路由，只调后端）
 │   │   ├── components/
 │   │   │   ├── ui/        # shadcn CLI 装包自动生成（`pnpm dlx shadcn@latest add ...`）
+│   │   │   ├── shell/     # 新外壳：AppShell / Sidebar / Toolbar / MotionProvider
+│   │   │   ├── argus/     # 领域组件：ProgressCard / CitationBadge / SaveBar / SourceIcon
 │   │   │   └── common/    # 自建公共组件，一个组件一个文件夹（12 个）
 │   │   ├── lib/
 │   │   │   ├── api/       # fetch 封装 + SSE + 各域类型
 │   │   │   ├── auth/ notifications/ theme/ hooks/ markdown/
+│   │   │   ├── motion.ts  # 全站动效预设（时长 / 缓动 / 入场 / 折叠）
 │   │   │   └── utils.ts   # shadcn CLI init 自动生成（cn = twMerge(clsx(...))）
 │   │   └── ...
 │   └── api/               # FastAPI 后端
@@ -230,15 +240,32 @@ CR 用独立上下文重读 diff，能发现「删一行会不会报错」这类
 
 ## 8. 设计 token 使用
 
-完整 token 速查表见 [apps/web/CONTRIBUTING.md §7 设计 token](./apps/web/CONTRIBUTING.md)。
+**token 真源：`apps/web/app/globals.css`**（Tailwind v4 把配置搬进了 CSS，
+`tailwind.config.ts` 已删）。两套并存，**命名互不重名**：
 
-**关键速记**：
+| | 旧 Material token | 改版设计 token |
+|---|---|---|
+| 变量前缀 | `--bg-*` `--text-*` `--green*` `--amber-*` | `--color-surface-*` `--token-*` `--shadow-*` |
+| 用在哪 | 旧页面（`dashboard/` `reports/` `topics/` `notifications/` `report/` `login/`） | 改版三页 + `components/shell/` + `components/argus/` |
+| 亮暗 | 跟旧机制 | 手动切 `html[data-theme]='dark'` |
 
-- 颜色：`bg-surface-container / bg-primary / text-on-surface / text-primary / bg-error-container`
-- 字体：`font-headline-xl / font-body-md / font-code`
-- 字号：`text-headline-xl / text-body-sm / text-code`
-- 圆角：`rounded-lg`（默认）/ `rounded-full`（圆形按钮）
-- 阴影：`shadow-sm`（卡片默认）
+**改版 token 速记**（类名 = 变量名去掉 `--color-` 前缀）：
+
+- 背景：`bg-panel` `bg-surface` `bg-subtle` `bg-muted` `bg-selected` `bg-glass` `bg-card` `bg-chip`
+- 文字：`text-title` `text-body` `text-body-secondary` `text-body-tertiary` `text-control` `text-quiet`
+- 语义色：`text-evidence` `text-evidence-text` `bg-evidence-tint` `text-caution` `bg-caution-bg`
+  （绿 = 可用 / 已核对 / 可引用；琥珀 = 需要处理）
+- 主按钮：`bg-btn-primary` `text-btn-primary-text`
+- 线：`border-hairline` `border-divider` `border-strong`
+- 圆角：`rounded-panel`(16px) `rounded-card`(14px) `rounded-composer`(22px) `rounded-row`(10px) `rounded-cite`(5px) `rounded-pill`(999px)
+- 阴影：`shadow-panel` `shadow-glass` `shadow-popover` `shadow-card` `shadow-chip` `shadow-savebar` `shadow-input` `shadow-select`
+- 字体：`font-ui`（Instrument Sans，改版页）
+
+**旧 token 速记**：`bg-surface-container` / `bg-primary` / `text-on-surface` /
+`text-primary` / `bg-error-container`；`font-headline-xl` / `font-body-md` /
+`font-code`；`rounded-lg` / `rounded-full`；`shadow-sm`。
+
+完整速查表见 [apps/web/CONTRIBUTING.md §7 设计 token](./apps/web/CONTRIBUTING.md)。
 
 ## 10. 协作约定
 
@@ -292,11 +319,16 @@ CR 用独立上下文重读 diff，能发现「删一行会不会报错」这类
 3. **新增 / 修改 / 删除 shadcn/ui 组件** → 更新 `AGENTS.md §10` + `apps/web/CONTRIBUTING.md § shadcn/ui 用法`
 4. **新增 / 修改 / 删除后端配置**（ruff / mypy / pre-commit）→ 更新 `apps/api/CONTRIBUTING.md`
 5. **修改 git hooks / husky 配置** → 更新 `AGENTS.md §6 硬配置`
-6. **修改设计 token（Tailwind config）** → 更新 `apps/web/CONTRIBUTING.md § 设计 token` + `AGENTS.md §8`
+6. **修改设计 token** → 更新 `apps/web/CONTRIBUTING.md § 设计 token` + `AGENTS.md §8`
+   （**token 真源是 `apps/web/app/globals.css` 的 `@theme inline`**，Tailwind v4
+   没有 `tailwind.config.ts`）
 7. **修改 commit message 规范** → 更新 `AGENTS.md §6 Conventional Commits`
 8. **新增 `docs/` 下的文档** → 更新 `docs/STRUCTURE.md § docs/ 文档清单` + `AGENTS.md §2 docs/ 文档清单`
 9. **新增 / 移除 agent 侧工具（Claude Code 插件、skill、MCP server）** → 更新
    `AGENTS.md §10 协作约定`（写清**在本项目里能用哪几块、不能用哪几块**）+ `CLAUDE.md`（若涉及审查规则）
+10. **新增 / 改动改版页的组件或图标模块** → 更新 `AGENTS.md §13 图标`（自绘 SVG 模块清单）
+    + `docs/STRUCTURE.md § 图标来源`
+11. **改动动效预设**（`apps/web/lib/motion.ts`） → 更新 `AGENTS.md §16.5 动效`
 
 **检查清单**（提交前自检）：
 
@@ -317,22 +349,41 @@ CR 用独立上下文重读 diff，能发现「删一行会不会报错」这类
 
 ## 13. 图标来源规则（design 一致性）
 
-1. **图标源**：Google `Material Symbols Outlined`，**本地 woff2**
-   （`apps/web/public/fonts/material-symbols-outlined.woff2`，在 `globals.css` 里
-   `@font-face` 声明为 `Material Symbols Outlined Local`）——0 新依赖，无 CDN 请求。
+**两套并存，按页面范围选**（2026-11-28 UI 改版后）：
+
+| 范围 | 图标来源 |
+|---|---|
+| **改版页**（`explore/` `library/` `settings/` `components/shell/` `components/argus/`） | **混合策略**，见下 |
+| **旧页**（`dashboard/` `reports/` `topics/` `notifications/` `report/` `login/`） | Google `Material Symbols Outlined`，**本地 woff2**（`apps/web/public/fonts/material-symbols-outlined.woff2`，在 `globals.css` 里 `@font-face` 声明为 `Material Symbols Outlined Local`）——0 新依赖，无 CDN 请求 |
+
+### 改版页的混合策略
+
+1. **通用 UI 图标用 `lucide-react`**——`ChevronDown` `ChevronLeft` `ChevronRight`
+   `ChevronUp` `X` `Plus` `ChevronsUpDown` `ArrowUp` 等（lucide-react 1.81.0，
+   `sideEffects: false`，按需 import 正常 tree-shake）。
+2. **与画板形状不一致的用自绘 SVG 模块**——path **逐字取自设计稿**的
+   `.dc.html` 内联 SVG（viewBox 24，描边 `currentColor`，颜色由调用方的
+   token 类决定）。lucide 的同名图标（Check / TriangleAlert / Globe / Eye /
+   Database）外形或圆角与画板不同，而画板要求形状一致。
+   - `app/(dashboard)/explore/icons.tsx`
+   - `app/(dashboard)/library/components/LibraryIcons/`
+   - `app/(dashboard)/settings/components/SettingsIcons/`
+3. **自绘模块的 props 约定**：`size`（必填 px）+ `strokeWidth`（必填，画板各处
+   不同）+ `className?`；`aria-hidden` 由模块内部固定，不外部传。
+4. **禁止**：字符 emoji；改用与画板不一致的图标；自绘 SVG 里写死颜色
+   （必须 `currentColor`）。
+
+### 旧页的规则（不变）
+
+1. **图标源**：Google `Material Symbols Outlined`，本地 woff2。
 2. **优先用 design/code.html 里的**——每个 icon name 必须能在
-   `argus设计稿/argus_*/code.html` 找到，不允许自己写 SVG / 字符 emoji /
-   lucide-react / react-icons 替代。
+   `argus设计稿/argus_*/code.html` 找到。
 3. **唯一封装组件**：`components/common/IconSpan`
    ```tsx
    <IconSpan name="icon_name" size={16} />
    ```
-   **强制 inline `style={{ fontSize }}`** —— Tailwind v3 的 `text-[Npx]` arbitrary
-   value 在 route group 路径下不可靠，会落回 24px。
 4. **size 档位**：`13 / 14 / 15 / 16 / 18 / 20 / 22 / 24` 像素
    （`IconSpan` 的 `IconSize` 类型已约束）
-5. **禁止**：自定义 SVG icon / emoji / lucide-react / react-icons（与
-   precision_technical_light token 不兼容）。
 
 ## 14. 设计稿还原工作流（html → React）
 
@@ -383,7 +434,7 @@ dashboard / 设置页等任意页面）。
 | design 用                                   | Next.js 改用                                    | 原因                                         |
 | ------------------------------------------- | ----------------------------------------------- | -------------------------------------------- |
 | `bg-[#16191f]`                              | `bg-[#16191f]` 或 `bg-on-surface`               | inline 颜色允许；或用 token                  |
-| `font-family: Geist` (CDN)                  | `font-headline-md` 等                           | tailwind.config.ts 已映射                    |
+| `font-family: Geist` (CDN)                  | `font-headline-md` 等                           | `globals.css` 的 `@theme` 已映射               |
 | `font-mono`                                 | `font-code`                                     | 设计 token 的 fontFamily 命名                  |
 | `<details open>` 折叠                       | React `useState` + `cn(..., !open && "hidden")` | 设计稿用 vanilla JS，React 用 state          |
 | vanilla `keydown` 监听器                    | `useEffect` + `window.addEventListener`         | 同上                                         |
@@ -399,28 +450,42 @@ dashboard / 设置页等任意页面）。
 - `index.tsx`（组件实现）
 - `index.module.css`（CSS Modules，样式代码**不嵌套**——见 §16.2）
 
-按用途分三类落位：
+**例外（改版页）**：改版页**不建 CSS 文件**——样式只用 Tailwind 工具类 +
+设计 token（见 §16.2）。改版页的组件文件夹里只有 `index.tsx`。
+
+按用途分四类落位：
 
 | 类型                   | 路径                                                       | 示例                                 |
 | ---------------------- | ---------------------------------------------------------- | ------------------------------------ |
 | 公共组件（跨页复用）   | `apps/web/components/common/<Name>/`                       | `common/ArgusMark/`                  |
+| 外壳 / 领域组件（改版页共用） | `apps/web/components/shell/` `apps/web/components/argus/` | `shell/Sidebar/` `argus/ProgressCard/` |
 | 页面组件（仅本页面用） | `apps/web/app/(auth)/<page>/components/<Name>/`            | `(auth)/login/components/LoginForm/` |
 | shadcn UI              | `apps/web/components/ui/<Name>.tsx`（**单文件，无 css**） | `ui/Button.tsx`                      |
 
-### 16.2 CSS Modules 样式策略
+### 16.2 样式策略（改版页 vs 旧页）
 
-- **项目用 `.module.css` 而非 `.module.less`**（Next.js 15 改用方案，2026-09-22 落地）
-- 原因：Next.js 15 不内置 `.module.less`（Vercel 官方支持矩阵：Less 标
+**改版页**（`explore/` `library/` `settings/` `components/shell/`
+`components/argus/`）：
+
+- **只用 Tailwind 工具类 + 设计 token**，**不建 CSS 文件**。
+- 颜色只用 token 类名（`bg-surface` `text-title` `text-caution` …），**禁止**
+  `bg-[#XXX]` / `bg-oklch(...)` 硬编码。
+- 阴影、圆角同理：`shadow-card` `rounded-composer`。
+- token 真源是 `globals.css` 的 `@theme inline`（见 §8）——改一处即改全局。
+
+**旧页**（`dashboard/` `reports/` `topics/` `notifications/` `report/` `login/`）：
+
+- 保留现有 `.module.css`，**本次不改**。在旧页面里新增样式继续用 `.module.css`。
+- **用 `.module.css` 而非 `.module.less`**（Next.js 15 改用方案，2026-09-22 落地）：
+  Next.js 15 不内置 `.module.less`（Vercel 官方支持矩阵：Less 标
   "Planned via plugins / Not yet supported by default"），手动配 `less-loader` +
-  `css-loader` + fix-loader 仍存在 css 文本丢失、className 注入等问题；改用
-  `.module.css` 是 next 内置方案，零配置
+  `css-loader` + fix-loader 仍存在 css 文本丢失、className 注入等问题。
 - 文件命名：`index.module.css`（与原 `.module.less` 同位置，命名仅改扩展名）
 - 写法：纯 CSS 标准语法（**不支持** Less 的 `&` 父选择器嵌套；嵌套规则必须展开为
   完整 css selector）
-- 颜色统一用 CSS 变量 `var(--token-xxx, #fallback)`，fallback 取
-  `tailwind.config.ts` 的 token 原色
-- `globals.css` 只放全局 token（@font-face / Material Symbols base /
-  `.tech-grid-pattern` / `.tech-dot-pattern`），**不放任何组件样式**
+- 颜色统一用 CSS 变量 `var(--token-xxx, #fallback)`，fallback 取 token 原色
+- `globals.css` 只放全局 token（@font-face / Material Symbols base / `@theme
+  inline` 映射 / 主题变量），**不放任何组件样式**
 - 全局类型声明见 `apps/web/globals.d.ts`：`declare module "*.module.css"` 用
   `export default classes`
 - 组件 import：`import styles from "./X.module.css"`（默认导入，next 内置 css-loader
@@ -436,26 +501,42 @@ dashboard / 设置页等任意页面）。
 
 ### 16.4 图标规则（§13 固化）
 
-- 唯一来源：Google `Material Symbols Outlined`（本地 woff2，见 §13）
-- 唯一封装组件：`components/common/IconSpan`
-- **强制 inline `style={{ fontSize }}`** —— Tailwind v3 的 `text-[Npx]` arbitrary
-  value 在 route group 路径下不可靠，会落回 24px
-- size 档位：`13 / 14 / 15 / 16 / 18 / 20 / 22 / 24` 像素
-- 禁止：自定义 SVG / emoji / lucide-react / react-icons
+- **旧页**：唯一来源 Google `Material Symbols Outlined`（本地 woff2），
+  唯一封装组件 `components/common/IconSpan`，size 档位
+  `13 / 14 / 15 / 16 / 18 / 20 / 22 / 24`
+- **改版页**：通用 UI 图标用 `lucide-react`；与画板形状不一致的用自绘 SVG
+  模块（`explore/icons.tsx` / `LibraryIcons/` / `SettingsIcons/`），path 逐字
+  取自设计稿的 `.dc.html`，颜色一律 `currentColor`
+- 两边都禁止：字符 emoji
+
+### 16.5 动效（2026-11-28 UI 改版新增）
+
+- **时长 / 缓动 / 入场 / 错开 / 折叠的预设全在 `apps/web/lib/motion.ts`**——
+  组件里**不写散落的数字**。
+- 设计规范只允许两类动效：**入场**（上移 6px + 淡入，条目错开约 50ms）与
+  **操作反馈**（展开 / 收起 0.24 秒）。
+- **不做**：逐字动画、闪烁光标、悬停上浮、成功时脉冲 / 抖动。
+- 全局 `MotionConfig reducedMotion="user"`（`components/shell/MotionProvider`）
+  ——系统开了「减少动态效果」时 Motion 自动跳到位移 / 缩放，组件里不自己判断。
 
 ### 16.6 主题色（dual theme）
 
 - 项目支持亮色 + 深色两主题
-- `argus_2` 是深色（`<html class="dark">`），`argus_1` / `argus_3` /
+- **旧页**：`argus_2` 是深色（`<html class="dark">`），`argus_1` / `argus_3` /
   `argus_dashboard` 等为亮色
+- **改版页**：手动切 `html[data-theme='dark']`（`globals.css` 的
+  `html[data-theme='dark']` 段），**不是** `.dark` 类——`dark:` Tailwind 变体
+  在本项目**是死的**（它指向 `.dark` 类）
 - 缺失的对应主题可在 design 模式二次设计补全
 - 当前登录页（`argus_3`）只实现亮色 Material 3 风
 
 ### 16.7 反模式
 
 - ❌ 复制 design 的 `<script src="cdn.tailwindcss.com">`
-- ❌ 复制 design 的 inline `tailwind.config = {...}`
-- ❌ 改用 `bg-oklch(...)` → 与项目设计 token 不兼容
+- ❌ 复制 design 的 inline `tailwind.config = {...}` → Tailwind v4 配置在
+  `globals.css` 的 `@theme inline` 里
+- ❌ 改用 `bg-oklch(...)` / `bg-[#XXX]` → 与项目设计 token 不兼容
+- ❌ 在改版页建 CSS 文件 → 改版页只用 Tailwind（见 §16.2）
 - ❌ `material-symbols-outlined` 只用 `text-[Npx]` className，没有 inline
   `style={{ fontSize }}` → 落回 24px（走 `IconSpan` 组件）
 - ❌ 改多处重复 className 时不先 grep 计数 → 用 `replace_all: true` 或更具体上下文
@@ -465,6 +546,8 @@ dashboard / 设置页等任意页面）。
   console error、看页面渲染异常、对照 network panel 排查请求失败
 - ❌ 把 shadcn 组件文件名改成小写（`button.tsx`）→ PascalCase 强制
 - ❌ 预防性地包 `useCallback` / `useMemo` → 见 §16.8「Hook 使用规则」
+- ❌ 在组件里写散落的动效时长数字 → 走 `lib/motion.ts` 的预设（见 §16.5）
+- ❌ 改版页用 `dark:` 变体 → 本项目用 `data-theme`，`dark:` 是死的
 
 ### 16.8 Hook 使用规则：useCallback / useMemo（2026-10-10 立）
 

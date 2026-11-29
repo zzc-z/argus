@@ -80,28 +80,33 @@ argus/
 | 路径 | 作用 |
 |---|---|
 | `app/(auth)/login/` | OAuth 登录页（12 个子组件） |
-| `app/(dashboard)/` | 主应用（`layout.tsx` = 侧边栏 + 顶栏 + `AuthGuard`） |
+| `app/(dashboard)/` | 主应用（`layout.tsx` = `NewShell` + `AuthGuard`） |
 | `app/(error)/error-500/` | 500 错误页 |
 
 ### (dashboard) 页面与数据来源
 
 | 路径 | 后端状态 |
 |---|---|
-| `add-sources/` | ✅ 已接真接口（上传 / URL 建源 / 摄取队列轮询） |
-| `sources/` | ✅ 已接真接口 |
-| `explore/` | ✅ 已接真接口（run / SSE 流 / 引用校验面板） |
-| `reports/` `report/[id]/` | ✅ 已接真接口（`fetchReports` / 报告详情） |
-| `dashboard/` | ✅ 已接真接口（`GET /api/v1/dashboard`）——`view.ts` 里的假数据已删，只剩静态文案与映射函数 |
-| `settings/` | ✅ 已接真接口 |
+| `explore/` | ✅ 已接真接口（run / SSE 流 / 引用校验面板）。**改版页**（Tailwind + 设计 token） |
+| `library/` | ✅ 已接真接口（资料分组 / 版本 / 引用数 / 摄取队列轮询）。**改版页** |
+| `settings/` | ✅ 已接真接口（凭据 / 模型 / 检索 / 联网搜索分组）。**改版页** |
+| `reports/` `report/[id]/` | ✅ 已接真接口（`fetchReports` / 报告详情）。旧样式，未改版 |
+| `dashboard/` | ✅ 已接真接口（`GET /api/v1/dashboard`）。**保留路由，不进新侧边栏**（设计稿没有这一项；404 页的「返回首页」仍指向它） |
 | `topics/` | 静态导航页（只列「下一步去哪」的三张卡片，无数据） |
 | `notifications/` | ⚠️ 后端无 notifications 表也无查询接口。页面只显示 `NotificationsContext` 推送的真实增量事件；`mock.ts` 里只剩**类型定义与筛选常量**（文件名保留，导入方不动） |
 | `error-404/` | 静态 404 页。`mock.ts` 是诊断快照（原设计的「集群故障」假数据已删——后端一个字段都没有） |
-| `components/` | `AuthGuard`（登录守卫）、`UserMenu`（顶栏用户菜单）、`ServiceStatusCard` / `ServiceStatusPill`、`SessionBadge`、`QuickKeys.tsx` |
+| `components/` | `AuthGuard`（登录守卫）、`NewShell`（新外壳的 client 包装层，取「最近研究」）、`UserMenu`（用户菜单）、`QuickKeys.tsx` |
+
+**路由去留（2026-11-28 UI 改版已定）**：`/sources` 与 `/add-sources` 都 308
+永久重定向到 `/library`（见 `next.config.js` 的 `redirects()`）——「添加资料」
+改成资料库里的弹窗（改版决策 2）。
 
 ### 共享层
 
 | 路径 | 作用 |
 |---|---|
+| `components/shell/` | **新外壳**（改版页共用）：`AppShell`（侧边栏 + 内容面板）、`Sidebar`（228px）、`Toolbar`（54px）、`MotionProvider`（`reducedMotion="user"`）、`types.ts` |
+| `components/argus/` | **领域组件**（改版页共用）：`ProgressCard`（五步骤进度卡）、`CitationBadge`（行内角标 + 悬停来源卡）、`SaveBar`（设置页保存条）、`SourceIcon`（来源图标） |
 | `components/common/` | 12 个公共组件：`ArgusMark` `DataTable` `EmptyState` `IconSpan` `KbdHint` `PageHeader` `PageLayout` `PlainTable` `SegmentedTab` `StatusDot` `TableCells` `ThemeToggle` |
 | `components/ui/` | shadcn 基础组件（`Button` `Card` `Input` `Label` `Badge` `Separator`） |
 | `lib/api/` | `client.ts`（fetch 封装）、`sse.ts`、`dashboard.ts`、`health.ts`、`reports.ts`、`settings.ts`、`sources.ts` |
@@ -110,6 +115,29 @@ argus/
 | `lib/theme/` | `ThemeContext.tsx` |
 | `lib/hooks/` | `useStickToBottom.ts` |
 | `lib/markdown/` | `parse.ts` |
+| `lib/motion.ts` | **全站动效预设**（时长 / 缓动 / 入场 / 错开 / 折叠）。组件里不写散落的数字 |
+
+### 样式约定（改版页 vs 旧页）
+
+| 范围 | 样式写法 |
+|---|---|
+| `explore/` `library/` `settings/` `components/shell/` `components/argus/` | **只用 Tailwind 工具类 + 设计 token**，不建 CSS 文件 |
+| `dashboard/` `reports/` `topics/` `notifications/` `report/` `login/` | 保留现有 `.module.css`，**本次不改** |
+
+token 真源是 `app/globals.css` 的 `@theme inline`（Tailwind v4，配置已并入 CSS，
+`tailwind.config.ts` 已删）。亮/暗两套，手动切 `html[data-theme]`。
+
+### 图标来源（改版页）
+
+**混合策略**，不是纯 lucide：
+
+| 类别 | 来源 | 例子 |
+|---|---|---|
+| 通用 UI 图标 | `lucide-react` | `ChevronDown` `X` `Plus` `ChevronsUpDown` `ArrowUp` |
+| 画板形状不一致的 | 自绘 SVG 模块 | `explore/icons.tsx`、`library/components/LibraryIcons/`、`settings/components/SettingsIcons/` |
+
+自绘模块的 path **逐字取自设计稿**的 `.dc.html` 内联 SVG（viewBox 24，
+描边 `currentColor`）——lucide 的同名图标形状与画板不同，画板要求形状一致。
 
 ## packages/shared/
 
