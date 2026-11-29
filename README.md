@@ -11,7 +11,7 @@ the evidence.
 [![Next.js](https://img.shields.io/badge/Next.js-16-black)](<>)
 [![React](https://img.shields.io/badge/React-19-61dafb)](<>)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178c6)](<>)
-[![Tailwind](https://img.shields.io/badge/Tailwind-3.4-38bdf8)](<>)
+[![Tailwind](https://img.shields.io/badge/Tailwind-4.3.5-38bdf8)](<>)
 [![Tests](https://img.shields.io/badge/tests-760%20passed-4c1)](<>)
 [![License](https://img.shields.io/badge/license-Proprietary-gray)](<>)
 
@@ -103,7 +103,7 @@ still driven by L2 and the return-value semantics are unchanged.
 | Embeddings | Alibaba Cloud Bailian `text-embedding-v4`, OpenAI-compatible endpoint, 1536-dim    |
 | Agent loop | Hand-written supervisor/agent orchestration — no LangGraph, no LangChain agent     |
 | Models     | Anthropic Claude (Sonnet for synthesis, Haiku for analysis), Tavily for web search |
-| Frontend   | Next.js 16 (App Router), React 19, TypeScript 5.6, Tailwind v3, shadcn/ui          |
+| Frontend   | Next.js 16 (App Router), React 19, TypeScript 5.6, Tailwind v4, shadcn/ui, motion  |
 | Shared     | A `@argus/shared` workspace package holding the API contract types                 |
 | Tooling    | uv, pnpm workspaces, ruff, mypy (strict), pytest + xdist, ESLint, tsc              |
 

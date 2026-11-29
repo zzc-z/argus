@@ -1,5 +1,7 @@
 # Argus · CHANGELOG
 
+> **历史文档（W0 设计阶段，2026-09-19）**：只记当时的方案，很多选型已被实现推翻（如向量存储实际是 sqlite-vec 而非 pgvector，编排是手写的而非 LangGraph，没有 Mem0 / Cohere）。**现状以根 `CLAUDE.md` §1、`AGENTS.md` 与代码为准**；后端代码注释里引用本目录的章节号，所以原地保留。
+
 > 项目变更日志。遵循 [Keep a Changelog](https://keepachangelog.com/) 格式。
 
 ## [Unreleased]

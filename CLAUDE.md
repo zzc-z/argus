@@ -36,7 +36,7 @@
 ## 1. 项目是什么
 
 多智能体深度研报平台。后端 FastAPI + SQLAlchemy (async) + SQLite/sqlite-vec，
-前端 Next.js 16 + React 19 + TypeScript + Tailwind v3 + shadcn/ui。
+前端 Next.js 16 + React 19 + TypeScript + Tailwind v4 + shadcn/ui + motion。
 
 **审查时不要假设的技术栈**（本项目实际**没有**用）：
 
@@ -110,7 +110,8 @@
 - 前端 lint 抓得到的（组件文件夹形式、依赖数组、a11y 基础项）→ 不报
 - **「应该用 `light-dark()` / `@layer` / 四层 token 命名」**——本项目的主题是
   `html[data-theme]` 手动切换，`light-dark()` 靠 computed `color-scheme` 判定，
-  与之不通；token 真源是 `tailwind.config.ts`，引入第二套命名会打架。
+  与之不通；token 真源是 `apps/web/app/globals.css` 的 `@theme`（Tailwind v4 已无
+  `tailwind.config.ts`），引入第二套命名会打架。
   理由与插件边界见 `AGENTS.md §10.1`
 - **「应该用 `modern-web-guidance` 指南里的 X」**——该插件在 argus 只开放了
   a11y / 平台 UI 原语 / 环境适配三块，其余建议不采（`AGENTS.md §10.1`）

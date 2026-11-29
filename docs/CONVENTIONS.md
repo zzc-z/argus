@@ -19,7 +19,7 @@
 - **shadcn 组件**：`kebab-case.tsx`（如 `button.tsx`，CLI 强制）
 - **环境变量**：`SCREAMING_SNAKE_CASE`
 - **数据库表**：`snake_case`（如 `users` / `research_reports`）
-- **LangGraph node 名**：`snake_case`（如 `plan_agent` / `search_agent` / `synthesize_node`）
+- **agent 节点 / 阶段名**：`snake_case`（如 `app/services/stages.py` 的阶段名；编排是手写的，没有 LangGraph）
 
 ## 3. 函数 / 文件 / 嵌套 守则（CLAUDE.md §1.2）
 
@@ -44,7 +44,7 @@
 
 ## 5. 图标（两套，按页面范围选）
 
-### 旧页（`dashboard/` `reports/` `topics/` `notifications/` `report/` `login/`）
+### 旧页（`dashboard/` `reports/` `notifications/` `login/`）
 
 - 字体：Google `Material Symbols Outlined`，**本地 woff2**
   （`apps/web/public/fonts/material-symbols-outlined.woff2`，在 `globals.css` 里

@@ -2,22 +2,11 @@
 
 **2026-10-23 立。** 新会话接手时先读这份 —— 下面几件事做错不会报错，只会「看起来正常但数据是旧的」。
 
-## 0. 只用 `~/Desktop/argus` 这一份
+## 0. 仓库位置
 
-**2026-11-01 定。** 机器上曾经有两份 argus 指向**同一个** GitHub 仓库：
-
-| 路径 | remote | 说明 |
-|---|---|---|
-| `~/Desktop/argus` | SSH over 443 | **用这份** |
-| `~/Projects/argus` | HTTPS | 旧副本，2026-11-01 时落后 131 个 commit |
-
-两份指向同一个仓库，但各自有独立的本地状态 —— 在 `Projects/argus` 里
-`git log` 看不到另一份的 commit，看起来像「推送没成功」。
-
-**VSCode 请打开 `~/Desktop/argus`。** `.vscode/settings.json` 的注释里
-也记着这个坑（2026-10-09 那次是解释器路径解析失败）。
-
-验证自己在哪份：
+当前唯一的工作副本是 **`~/argus`**（remote `https://github.com/zzc-z/argus.git`）。
+早先文档里的 `~/Desktop/argus`、`~/Projects/argus` 两份副本 2026-11-29 核对时都已不存在，
+不要照旧文档去找它们。验证自己在哪份：
 
 ```bash
 pwd && git remote -v && git log --oneline -1
@@ -36,6 +25,15 @@ pnpm --filter web dev
 
 前端默认打 `http://localhost:8000`（`apps/web/lib/api/client.ts` 的 `API_BASE`），
 可用 `NEXT_PUBLIC_API_BASE` 覆盖。
+
+**三个不报错、只会「全是 fetch 失败」的坑**（2026-11-28 实测）：
+
+- **前端端口必须是 3000**：后端 CORS 只放行 `http://localhost:3000`
+  （`apps/api/app/config.py`）。dev server 换到 3001 等端口，所有请求都失败。
+- **`localhost` 在这台机器解析到 `::1`**，而 uvicorn 默认只听 IPv4 → 前端连不上后端。
+  已建 `apps/web/.env.local`：`NEXT_PUBLIC_API_BASE=http://127.0.0.1:8000`。
+- **同一目录只能开一个 Next dev server**：Next 16 会拒绝第二个（报
+  「Another next dev server is already running」并给出占用的 PID）。要换端口先停旧的。
 
 ### 1.1 前端 dev 必须用 webpack（`--webpack`）
 
@@ -303,11 +301,11 @@ uv run python -m tests.mutation M1 M3   # 只跑指定几条
   后端 `stream.py` 的 `Typewriter` 因此做了两件事：切片（粒度，8 字/片）+
   控速（节奏，令牌桶按 **80 字/秒** 限速）。上游缓冲时靠控速拆开；
   上游真流式时跟随上游速度，不拖慢它。
-- **explore 页的滚动宿主是 `.center`，不是 `window`**。`page.module.css` 里
-  `.shell` 是 `overflow: hidden` + 固定高度，整页不滚；只有 `.center`
-  （`overflow-y: auto`）滚。要做「跟随底部」之类的效果，ref 要挂在
-  `.center` 上。主流项目的贴底滚动在 `lib/hooks/useStickToBottom.ts`：
-  内容增长自动跟底，用户上滚则暂停并给「回到底部」浮标。
+- **研究页 / 报告页的滚动宿主是页面自己的根 div，不是 `window`**（改版后
+  `ResearchView` 与报告页根元素都是 `overflow-y-auto`，外壳面板不滚）。要做
+  「跟随底部」之类的效果，ref 要挂在这个根 div 上（`scrollRef`）。贴底滚动在
+  `lib/hooks/useStickToBottom.ts`：内容增长自动跟底，用户上滚则暂停并给
+  「回到底部」浮标；追问框的收放观察的是报告末尾的哨兵元素（`CollapsibleComposer`）。
 - **断流重发会重复正文**。上游有随机性（同一 prompt 连发 4 次，
   字数 1653/1155/1737/2164 各不相同），裁剪前缀去重不可靠。改成真流式
   后正文在流途中就发出去了，重发必须先发 `reset` 让前端清零——

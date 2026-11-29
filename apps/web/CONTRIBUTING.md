@@ -9,7 +9,7 @@
 ## 2. 安装
 
 ```bash
-cd /Users/zjp/Desktop/argus
+cd <仓库根目录>
 pnpm install
 
 # 只装 web
@@ -29,7 +29,8 @@ apps/web/
 │   │   ├── explore/                  # 研究页（改版页：Tailwind + 设计 token）
 │   │   ├── library/                  # 资料库（改版页）
 │   │   ├── settings/                 # 设置页（改版页）
-│   │   ├── dashboard/ reports/ report/ topics/ notifications/ error-404/
+│   │   ├── report/[id]/              # 报告详情（改版页，复用研究页组件）
+│   │   ├── dashboard/ reports/ notifications/ error-404/
 │   │   │                             # 旧页（保留 .module.css，本次未改）
 │   │   └── components/               # AuthGuard / NewShell / UserMenu / QuickKeys
 │   └── (error)/error-500/            # 500 错误页
@@ -111,7 +112,7 @@ CLI 自动做的事：
 
 1. 下载组件源码到 `apps/web/components/ui/`
 2. 装 peer deps 到 `apps/web/package.json`
-3. 不改 `tailwind.config.ts` / `globals.css`（因为 `components.json` 设了 `cssVariables: false`）
+3. 不改 `globals.css`（因为 `components.json` 设了 `cssVariables: false`；Tailwind v4 已无 `tailwind.config.ts`）
 
 **禁止**手动改 `apps/web/components/ui/` 下的文件——shadcn CLI 是唯一 source of truth，下次 add 会覆盖。
 
@@ -151,7 +152,7 @@ CLI 自动做的事：
 
 ## 8. 图标（两套，按页面范围选）
 
-### 旧页（`dashboard/` `reports/` `topics/` `notifications/` `report/` `login/`）
+### 旧页（`dashboard/` `reports/` `notifications/` `login/`）
 
 - 统一用 Google 字体 `Material Symbols Outlined`（已在 `app/layout.tsx` 引入，
   本地 woff2）。
@@ -199,8 +200,9 @@ CLI 自动做的事：
 - **本地状态**：React useState（仅组件内部）
 - **跨组件**：Context API（轻量）
 - **跨路由**：URL params（Next.js searchParams）
-- **服务端状态**：SWR / React Query（**禁止**直接 fetch + useState）
-- **全局状态**：Zustand（**禁止** Redux / MobX——与本项目栈不兼容）
+- **服务端状态**：`lib/api/*` 的 fetch 封装 + `useState` / `useEffect`；Effect 里用
+  `AbortController` 或请求序号作废旧响应（全项目统一这么做）
+- **没装** SWR / React Query / Zustand / Redux / MobX——import 会构建失败（根 `CLAUDE.md` §1）
 
 ## 12. a11y 基线
 

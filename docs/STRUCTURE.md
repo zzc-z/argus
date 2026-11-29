@@ -91,9 +91,9 @@ argus/
 | `explore/` | ✅ 已接真接口（run / SSE 流 / 引用校验面板）。**改版页**（Tailwind + 设计 token） |
 | `library/` | ✅ 已接真接口（资料分组 / 版本 / 引用数 / 摄取队列轮询）。**改版页** |
 | `settings/` | ✅ 已接真接口（凭据 / 模型 / 检索 / 联网搜索分组）。**改版页** |
-| `reports/` `report/[id]/` | ✅ 已接真接口（`fetchReports` / 报告详情）。旧样式，未改版 |
+| `report/[id]/` | ✅ 已接真接口（报告详情）。**改版页**：按「研究完成」画板重写，复用研究页的正文 / 来源卡 / 来源清单 / 追问框 |
+| `reports/` | ✅ 已接真接口（`fetchReports`）。旧样式，未改版（设计稿没画；计划重做成「研究记录」页） |
 | `dashboard/` | ✅ 已接真接口（`GET /api/v1/dashboard`）。**保留路由，不进新侧边栏**（设计稿没有这一项；404 页的「返回首页」仍指向它） |
-| `topics/` | 静态导航页（只列「下一步去哪」的三张卡片，无数据） |
 | `notifications/` | ⚠️ 后端无 notifications 表也无查询接口。页面只显示 `NotificationsContext` 推送的真实增量事件；`mock.ts` 里只剩**类型定义与筛选常量**（文件名保留，导入方不动） |
 | `error-404/` | 静态 404 页。`mock.ts` 是诊断快照（原设计的「集群故障」假数据已删——后端一个字段都没有） |
 | `components/` | `AuthGuard`（登录守卫）、`NewShell`（新外壳的 client 包装层，取「最近研究」）、`UserMenu`（用户菜单）、`QuickKeys.tsx` |
@@ -122,11 +122,11 @@ argus/
 
 | 范围 | 样式写法 |
 |---|---|
-| `explore/` `library/` `settings/` `components/shell/` `components/argus/` | **只用 Tailwind 工具类 + 设计 token**，不建 CSS 文件 |
-| `dashboard/` `reports/` `topics/` `notifications/` `report/` `login/` | 保留现有 `.module.css`，**本次不改** |
+| `explore/` `report/[id]/` `library/` `settings/` `components/shell/` `components/argus/` | **只用 Tailwind 工具类 + 设计 token**，不建 CSS 文件 |
+| `dashboard/` `reports/` `notifications/` `login/` | 保留现有 `.module.css`，**本次不改** |
 
 token 真源是 `app/globals.css` 的 `@theme inline`（Tailwind v4，配置已并入 CSS，
-`tailwind.config.ts` 已删）。亮/暗两套，手动切 `html[data-theme]`。
+`tailwind.config.ts` 已删）。**主题订阅（`/topics`）2026-11-29 已删除**（功能暂不做）。亮/暗两套，手动切 `html[data-theme]`。
 
 ### 图标来源（改版页）
 

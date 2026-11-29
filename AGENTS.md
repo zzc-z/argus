@@ -17,8 +17,11 @@
     换 pgvector 只改 `app/services/vectorstore.py`，调用方不动。
 - **设计 token**：**真源是 `apps/web/app/globals.css` 的 `@theme inline`**
   （Tailwind v4 把配置搬进 CSS，`tailwind.config.ts` 已删）。两套并存：
-  - 旧 Material token（`--bg-*` / `--text-*` / `--green*` / `--amber-*`）——旧页面用
-  - 改版设计 token（`--color-surface-*` / `--token-*`）——改版三页用，亮/暗手动切 `html[data-theme]`
+  - 旧 Material token（`@theme` 里的 `--color-primary*` / `--color-surface-container-*` 等，
+    加 `.module.css` 用的桥接变量 `var(--token-xxx, #fallback)`）——旧页面用
+  - 改版设计 token（源变量 `--bg-*` / `--text-*` / `--green*` / `--amber-*` / `--shadow-stack-*`，
+    经 `@theme inline` 映射成 `bg-panel` / `text-title` / `bg-evidence` 等工具类）——改版页面用，
+    亮/暗手动切 `html[data-theme]`
 - **图标**：**混合策略**——通用 UI 图标用 `lucide-react`；与画板形状不一致的用
   自绘 SVG 模块（`explore/icons.tsx`、`library/components/LibraryIcons/`、
   `settings/components/SettingsIcons/`），path 逐字取自设计稿的 `.dc.html`。
@@ -246,8 +249,8 @@ CR 用独立上下文重读 diff，能发现「删一行会不会报错」这类
 
 | | 旧 Material token | 改版设计 token |
 |---|---|---|
-| 变量前缀 | `--bg-*` `--text-*` `--green*` `--amber-*` | `--color-surface-*` `--token-*` `--shadow-*` |
-| 用在哪 | 旧页面（`dashboard/` `reports/` `topics/` `notifications/` `report/` `login/`） | 改版三页 + `components/shell/` + `components/argus/` |
+| 变量 | `@theme` 的 `--color-primary*` `--color-surface-container-*` 等 + `.module.css` 桥接 `var(--token-xxx, #fallback)` | 源变量 `--bg-*` `--text-*` `--green*` `--amber-*` `--shadow-stack-*`，经 `@theme inline` 映射成 `bg-panel` `text-title` 等 |
+| 用在哪 | 旧页面（`dashboard/` `reports/` `notifications/` `login/`） | 改版页面（研究 / 报告详情 / 资料库 / 设置）+ `components/shell/` + `components/argus/` |
 | 亮暗 | 跟旧机制 | 手动切 `html[data-theme]='dark'` |
 
 **改版 token 速记**（类名 = 变量名去掉 `--color-` 前缀）：
@@ -299,7 +302,7 @@ CR 用独立上下文重读 diff，能发现「删一行会不会报错」这类
 
 | 不用 | 原因 |
 |---|---|
-| CSS 架构（`@layer` / `:scope` / 四层 token 命名） | 会引入第二套 token 命名，跟 `tailwind.config.ts`（唯一真源）打架 |
+| CSS 架构（`@layer` / `:scope` / 四层 token 命名） | 会引入第二套 token 命名，跟 `globals.css` 的 `@theme`（唯一真源）打架 |
 | dark mode 主题机制（`light-dark()`） | `light-dark()` 靠 computed `color-scheme` 判定，跟本项目手动 `data-theme` 切换**不通**。本项目 `:root` 不声明 `color-scheme`、只由 `html[data-theme='dark']` 声明 `color-scheme: dark` |
 | token 体系整体重构 | `css.md` 的四层 token 与本项目的 `var(--token-xxx, #fallback)` 桥接层不同源 |
 
@@ -355,7 +358,7 @@ CR 用独立上下文重读 diff，能发现「删一行会不会报错」这类
 | 范围 | 图标来源 |
 |---|---|
 | **改版页**（`explore/` `library/` `settings/` `components/shell/` `components/argus/`） | **混合策略**，见下 |
-| **旧页**（`dashboard/` `reports/` `topics/` `notifications/` `report/` `login/`） | Google `Material Symbols Outlined`，**本地 woff2**（`apps/web/public/fonts/material-symbols-outlined.woff2`，在 `globals.css` 里 `@font-face` 声明为 `Material Symbols Outlined Local`）——0 新依赖，无 CDN 请求 |
+| **旧页**（`dashboard/` `reports/` `notifications/` `login/`） | Google `Material Symbols Outlined`，**本地 woff2**（`apps/web/public/fonts/material-symbols-outlined.woff2`，在 `globals.css` 里 `@font-face` 声明为 `Material Symbols Outlined Local`）——0 新依赖，无 CDN 请求 |
 
 ### 改版页的混合策略
 
@@ -407,7 +410,7 @@ dashboard / 设置页等任意页面）。
    context。不要用 python regex 抽——HTML 结构复杂，regex 容易挂；直接 Read +
    grep 关键 token 即可。
 3. **写 React 组件**：
-   - **token**：用 `tailwind.config.ts` 的 50 color + 11 fontFamily，不要复制 design
+   - **token**：用 `globals.css` `@theme` / `@theme inline` 里已有的 token，不要复制 design
      的 inline `tailwind.config` JS。
    - **shadcn 组件**：复用 `apps/web/components/ui/{button,card,input,label}`
      （已重写干净，0 oklch 残留）。
@@ -425,8 +428,8 @@ dashboard / 设置页等任意页面）。
 - 复制 design 的 `<script src="cdn.tailwindcss.com">` → Next.js 用 build-time
   tailwind，不支持 CDN 模式
 - 用 design 的 inline `tailwind.config = {...}` → 设计 token 已在
-  `tailwind.config.ts`，不要重复定义
-- 用 `bg-oklch(...)` 等任意值类名 → Tailwind v3 不解析，必须用设计 token
+  `globals.css` 的 `@theme`，不要重复定义
+- 用 `bg-oklch(...)` 等任意颜色值类名 → 绕过了 token，必须用设计 token
 - 跳过 placeholder / 文案 1:1 对齐 → user 会立刻发现"和设计稿不一样"
 - 改后自己起 playwright / curl / screenshot 验证 → 项目统一人工验证，agent 不要自动跑
 
@@ -474,7 +477,7 @@ dashboard / 设置页等任意页面）。
 - 阴影、圆角同理：`shadow-card` `rounded-composer`。
 - token 真源是 `globals.css` 的 `@theme inline`（见 §8）——改一处即改全局。
 
-**旧页**（`dashboard/` `reports/` `topics/` `notifications/` `report/` `login/`）：
+**旧页**（`dashboard/` `reports/` `notifications/` `login/`）：
 
 - 保留现有 `.module.css`，**本次不改**。在旧页面里新增样式继续用 `.module.css`。
 - **用 `.module.css` 而非 `.module.less`**（Next.js 15 改用方案，2026-09-22 落地）：

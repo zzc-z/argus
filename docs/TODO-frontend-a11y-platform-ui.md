@@ -5,6 +5,10 @@
 >
 > **本文只记「实测到的问题」，不含实现方案**——实现方案要单独立项。
 > 每条都标了 `file:line`，可以自己复核。
+>
+> ⚠️ **测于 2026-11-20，早于 UI 改版**。改版后研究页、资料库、设置、报告详情页
+> 已整体重写（不再有 `.module.css`），涉及这些页面的 `file:line` 可能已失效，
+> 修之前先按条复核现状；旧样式页（登录、`/reports`、`/dashboard`、`/notifications`）的条目基本仍有效。
 
 ## 背景：为什么评估这个插件
 
@@ -201,9 +205,9 @@ argus 大量用 `box-shadow` 做层次（`box-shadow: 0 1px 2px rgba(0,0,0,0.04)
 
 `css.md` 建议四层 token（literal → semantic → UI → component）+ cascade layers。
 
-**但**：argus 的真源是 `tailwind.config.ts`，`var(--token-xxx, #fallback)`
+**但**：argus 的 token 真源是 `globals.css` 的 `@theme`（当时还是 `tailwind.config.ts`，Tailwind v4 升级后已删），`var(--token-xxx, #fallback)`
 这套是「Tailwind config 值 → 手工同步到 CSS 变量」的桥。照搬指南的四层命名
-会**引入第二套 token 命名**，跟 `tailwind.config.ts` 打架。
+会**引入第二套 token 命名**，跟 `globals.css` 的 `@theme` 打架。
 
 **结论**：argus 这里确实脆，但指南的解法不对口。**要改得另立方案**，
 （例如让 Tailwind config 成为唯一真源、构建期生成 CSS 变量），不是照搬指南。

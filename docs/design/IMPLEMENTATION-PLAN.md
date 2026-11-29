@@ -1,7 +1,9 @@
 # UI 改版实施计划
 
 > 2026-11-27 与用户确认。设计依据：`docs/design/handoff/`（README、docs/design-spec.md、tokens/tokens.css）。
-> 状态：待开工。仓库已回到改版前（master 9d86a69，Tailwind 3.4.19）。
+> **状态：已完成（阶段 0–3，2026-11-28）**，本文保留为当时的计划与决策记录。
+> 当前进度与下一步看 `PROGRESS.md`；仍未落地的只剩「阶段 3 要改的规则」里的
+> `.claude/rules/web.md`（在 `.claude/` 下，需用户放行才能改）。
 
 ## 已定决策
 
