@@ -67,9 +67,9 @@ provider 改造（见本文末尾的「本轮破例记录」）。
 
 | 字段 | v1 | v2 |
 |---|---|---|
-| `sources` | `["web"]` | `[{"type": "web"}]`（**字符串形式也接受**，见下） |
+| `sources` | `["web"]` | `[{"type": "web"}]`（**对象形式**，见下） |
 | `scrapeOptions.formats` | `["markdown"]` | `[{"type": "markdown"}]` |
-| 结果位置 | `data` | `data.web`；**带 `scrapeOptions` 时 `data` 直接是数组** |
+| 结果位置 | `data` | `data.web`（官方 openapi：`data` 是对象，键为 `web` / `images` / `news`） |
 | **`success`** | 有 | **有，且必填**——失败时是 `false` |
 
 ⚠️ **`success` 必看**：Firecrawl 的错误是 **HTTP 200 + `success: false`**
@@ -85,9 +85,39 @@ provider 改造（见本文末尾的「本轮破例记录」）。
 请求体形状），另有 410 的专门处理——文案要说「端点已停用」而不是
 笼统的「服务不可用」。
 
-⚠️ **v2 的请求形状只对着官方文档核对过，没有对着真 API 实测**——
-本机没有 Firecrawl key。首次部署时若报 400，看这里是第一个要查的地方。
-（文档说 `sources` 的字符串形式 `["web"]` 也接受，代码用的是对象形式。）
+#### v2 请求形状：对着官方 openapi 核过（2026-11-29）
+
+上一版这里写的是「只对着官方文档核对过，没有对着真 API 实测」。现在
+**对着官方 openapi 逐字段核对过**（`firecrawl-docs` 的
+`v1/api-reference/v2-openapi.json`，`POST /search` 的 requestBody），
+结论：**我们代码里写的 payload 与官方 schema 完全一致，不需要改。**
+
+逐字段对照：
+
+| 字段 | 我们的写法 | 官方 openapi | 判定 |
+|---|---|---|---|
+| `query` | 字符串 | `{"type": "string"}`，**required** | ✅ |
+| `limit` | `max(1, min(max_results, 5))` | integer，min 1 / max 100 | ✅ |
+| `sources` | `[{"type": "web"}]` | array，items 是 `oneOf` 对象（`Web`/`Images`/`News`），**每项 required `type`** | ✅ 用的是对象形式 |
+| `scrapeOptions.formats` | `[{"type": "markdown"}]` | `$ref: Formats`，items 是 `oneOf` **对象**（`Markdown`/`HTML`/…），required `type` | ✅ |
+| `scrapeOptions.onlyMainContent` | `true` | boolean | ✅ |
+| `scrapeOptions.timeout` | `25000` | integer，「Timeout in milliseconds」 | ✅ 单位是毫秒 |
+| `timeout`（顶层） | `25000` | integer，「Timeout in milliseconds」，default 60000 | ✅ 顶层也有 |
+
+⚠️ **修正上一版的一处说法**：上一版写「`sources` 的字符串形式 `["web"]`
+也接受」。**官方 openapi 里 `sources.items` 只有对象变体，没有字符串
+变体**（`oneOf` 里三个分支全是 `type: object`）。字符串形式只出现在
+`docs.firecrawl.dev/features/search` 的示例里（那是 SDK 层的糖，
+SDK 帮你转成对象）。**直接打 HTTP 时应当用对象形式**——我们代码用的
+正是对象形式，所以没问题。
+
+⚠️ **仍未实测的部分**：本机没有 Firecrawl key，**真 API 没有成功跑过一次**
+（用假 key 打过去，四个 payload 变体——对象/字符串 `sources`、
+对象/字符串 `formats`、外加一个未知字段——**全部先返回 HTTP 401
+`{"success":false,"error":"Unauthorized: Invalid token"}`**）。
+即：**鉴权在 body 校验之前**，所以探针无法区分 body 形状对错，
+只证明了「错误形状也不会漏 400」。**首次部署时若报 400，第一处要查的
+就是这里的 payload**（对照上表）。
 
 ### 为什么第 3 级是「独立的一次模型请求」
 
@@ -116,14 +146,14 @@ provider 改造（见本文末尾的「本轮破例记录」）。
   ⚠️ 用户层的 Firecrawl key 打**官方**端点（`firecrawl_base_url` 只有
   部署层能配）——那正是「用户填的是官方 key」时的正确行为。
 
-### ⚠️ 开发库还没跑迁移
+### ✅ 开发库已跑迁移（2026-11-29）
 
-`apps/api/argus.db` 停在 `b2c3d4e5f6a7`，**没有** `firecrawl_api_key` 列。
-下次启动 API 前要跑：
+`apps/api/argus.db` 已从 `b2c3d4e5f6a7` 升到 `d5e9f2a30b81 (head)`，
+`firecrawl_api_key` 列已就位：
 
-```bash
-cd apps/api
-.venv/bin/python -m alembic upgrade head
+```
+$ .venv/bin/python -m alembic current
+d5e9f2a30b81 (head)
 ```
 
 **不跑会 500**——不是「Firecrawl 那格读不到」，而是**整个凭据解析路径
@@ -143,6 +173,9 @@ OperationalError: no such column: provider_credentials.firecrawl_api_key
 迁移本身已验证：`tests/test_migrations.py` 的
 `test_upgrade_head_produces_schema_matching_orm` 跑完所有迁移后
 schema 与 ORM 声明**完全一致**（含新列）。
+
+⚠️ **换个开发库/新机器时仍要跑一次**——`argus.db` 不入库，
+迁移记录在 `alembic/versions/`，库文件是各自本地的。
 
 ## 一、研究记录（会话）
 
@@ -388,3 +421,23 @@ Firecrawl 用 `_fallback_key` 而非 `_pair` 的推理成立（base_url 只有�
 
 **BE-1 ~ BE-7 这七条本轮没做**——它们是独立的后端接口工作，与搜索
 provider 无关。要接着做的话按 BE 编号顺序即可，每条都有契约。
+
+## 收尾记录（2026-11-29 续）
+
+- **开发库迁移已跑**：`argus.db` → `d5e9f2a30b81 (head)`，见上文
+  「✅ 开发库已跑迁移」。
+- **Firecrawl v2 请求形状已对着官方 openapi 逐字段核对**（结论：代码
+  不用改），见上文「v2 请求形状：对着官方 openapi 核过」。
+  ⚠️ **真 API 仍未成功跑过一次**（本机无 key），首次部署若报 400 看那里。
+- **⚠️ `stash@{0}` 是残留，可安全丢弃**（已核对过，不要直接 drop 就走）：
+  - 它的父提交是 `e4ae006`（本轮改动**之前**），内容是搜索 provider
+    改动的**中间态**。
+  - 与 `e9d67f5`（本轮提交）逐文件比对：12 个文件里 9 个 blob **完全
+    相同**；3 个不同（`gateway/dashboard.py`、`services/tools.py`、
+    `scripts/set_default_credentials.py`）——差异全部是**复审的修复**，
+    方向是「HEAD 比 stash 更新」。stash 里**没有** HEAD 缺的东西。
+  - 结论：stash 是 HEAD 的**严格子集**，drop 不丢内容。
+  - 沙箱拦了 `git stash drop`，需要用户在自己终端跑：
+    ```bash
+    cd /Users/zzc-z/argus && git stash drop
+    ```
