@@ -1,0 +1,261 @@
+'use client'
+
+import { MoreHorizontal, PenLine, Trash2 } from 'lucide-react'
+import { AnimatePresence, m } from 'motion/react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
+
+import { EASE, popoverVariants } from '@/lib/motion'
+
+/**
+ * 研究会话的「⋯」操作菜单（侧边栏与研究记录页共用）。
+ *
+ * - 重命名：后端还没有改名接口（`docs/TODO-backend.md` BE-1），如实标「即将支持」
+ * - 删除：走已有的 `DELETE /reports/{id}`，先二次确认——删除连带引用记录，不能恢复
+ *
+ * 浮层用 portal 挂到 `document.body`、按触发按钮的视口坐标定位：侧边栏的会话
+ * 列表是 `overflow-y-auto`，挂在原地会被裁掉。滚动 / 缩放窗口时直接关掉，
+ * 不追着按钮跑；Esc 关闭并把焦点还给触发按钮。
+ */
+
+const MENU_WIDTH = 208
+const GAP = 6
+const VIEWPORT_MARGIN = 8
+
+export interface SessionMenuProps {
+  /** 会话名，拼进按钮的读屏名。 */
+  name: string
+  /** 删除确认里说删的是什么：「这次研究」「这组 3 轮研究」。 */
+  deleteTarget: string
+  /** 去删。返回 true = 删成功（失败时菜单留在确认页并提示）。 */
+  onDelete: () => Promise<boolean>
+  /** 触发按钮额外的类：控制它什么时候露出来（如悬停整行才出现）。 */
+  triggerClassName?: string
+}
+
+type Step = 'menu' | 'confirm'
+
+export function SessionMenu({ name, deleteTarget, onDelete, triggerClassName = '' }: SessionMenuProps) {
+  const [open, setOpen] = useState(false)
+  const [step, setStep] = useState<Step>('menu')
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLDialogElement>(null)
+
+  const close = (restoreFocus: boolean) => {
+    setOpen(false)
+    setStep('menu')
+    setFailed(false)
+    if (restoreFocus) triggerRef.current?.focus()
+  }
+
+  useDismiss(open, triggerRef, panelRef, close)
+  usePlacement(open, triggerRef, panelRef)
+
+  // 打开 / 换页时把焦点放到第一个能点的按钮上（菜单页是「删除」，确认页是
+  // 「取消」——误按回车不会直接删掉），键盘用户不用再找。
+  useEffect(() => {
+    if (!open) return
+    const selector = step === 'menu' ? 'button:not(:disabled)' : 'button'
+    panelRef.current?.querySelector<HTMLButtonElement>(selector)?.focus()
+  }, [open, step])
+
+  const confirmDelete = async () => {
+    setBusy(true)
+    setFailed(false)
+    let ok = false
+    try {
+      ok = await onDelete()
+    } finally {
+      setBusy(false)
+    }
+    if (ok) close(false)
+    else setFailed(true)
+  }
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={`「${name}」的更多操作`}
+        aria-expanded={open}
+        onClick={() => (open ? close(false) : setOpen(true))}
+        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-body-secondary transition-colors hover:bg-[color-mix(in_srgb,var(--text-title)_8%,transparent)] hover:text-title focus-visible:outline-2 focus-visible:outline-evidence ${
+          open ? 'opacity-100' : triggerClassName
+        }`}
+      >
+        <MoreHorizontal size={15} strokeWidth={2} aria-hidden="true" />
+      </button>
+      <BodyPortal>
+            <AnimatePresence>
+              {open ? (
+                <m.dialog
+                  open
+                  ref={panelRef}
+                  aria-label={`「${name}」的操作`}
+                  variants={popoverVariants}
+                  initial="hidden"
+                  animate="visible"
+                  exit="hidden"
+                  transition={{ duration: 0.16, ease: EASE }}
+                  style={{ width: MENU_WIDTH }}
+                  // `<dialog open>` 的 UA 样式是 absolute + margin auto + 边框，这里全部覆盖掉。
+                  className="fixed inset-auto z-[60] m-0 origin-top-right rounded-[12px] border-0 bg-glass p-1.5 text-[13px] text-title shadow-popover backdrop-blur-[30px] backdrop-saturate-170"
+                >
+                  {step === 'menu' ? (
+                    <MenuPanel onDelete={() => setStep('confirm')} />
+                  ) : (
+                    <ConfirmPanel
+                      target={deleteTarget}
+                      busy={busy}
+                      failed={failed}
+                      onCancel={() => close(true)}
+                      onConfirm={() => {
+                        void confirmDelete()
+                      }}
+                    />
+                  )}
+                </m.dialog>
+              ) : null}
+            </AnimatePresence>
+      </BodyPortal>
+    </>
+  )
+}
+
+/** 挂到 `document.body`。服务端渲染时没有 document，什么都不渲染（菜单本来就是关着的）。 */
+function BodyPortal({ children }: { children: ReactNode }) {
+  return typeof document === 'undefined' ? null : createPortal(children, document.body)
+}
+
+const ITEM =
+  'flex h-8 w-full items-center gap-2 rounded-[8px] px-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-evidence'
+
+function MenuPanel({ onDelete }: { onDelete: () => void }) {
+  return (
+    <div className="flex flex-col">
+      <button type="button" disabled className={`${ITEM} text-disabled`}>
+        <PenLine size={14} strokeWidth={1.9} aria-hidden="true" />
+        重命名
+        <span className="ml-auto text-[12px] text-body-tertiary">即将支持</span>
+      </button>
+      <button type="button" onClick={onDelete} className={`${ITEM} text-caution hover:bg-caution-bg`}>
+        <Trash2 size={14} strokeWidth={1.9} aria-hidden="true" />
+        删除
+      </button>
+    </div>
+  )
+}
+
+function ConfirmPanel({
+  target,
+  busy,
+  failed,
+  onCancel,
+  onConfirm,
+}: {
+  target: string
+  busy: boolean
+  failed: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <div className="px-2 pt-1.5 pb-1">
+      <p className="m-0 text-[13px] font-semibold">删除{target}？</p>
+      <p className="mt-1 mb-0 text-[12.5px] leading-[19px] text-body-secondary">
+        报告与它的引用记录会一起删除，不能恢复。
+      </p>
+      {failed ? (
+        <p role="alert" className="mt-1.5 mb-0 text-[12.5px] text-caution">
+          没能删除，请再试一次
+        </p>
+      ) : null}
+      <div className="mt-2.5 flex justify-end gap-1.5">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="h-7 rounded-pill bg-muted px-3 text-[12.5px] text-control focus-visible:outline-2 focus-visible:outline-evidence"
+        >
+          取消
+        </button>
+        <button
+          type="button"
+          onClick={onConfirm}
+          disabled={busy}
+          className="h-7 rounded-pill bg-btn-primary px-3 text-[12.5px] font-medium text-btn-primary-text disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-evidence"
+        >
+          {busy ? '正在删除…' : '删除'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** 点外面、按 Esc、滚动或缩放窗口时关闭。 */
+function useDismiss(
+  open: boolean,
+  triggerRef: RefObject<HTMLButtonElement | null>,
+  panelRef: RefObject<HTMLDialogElement | null>,
+  close: (restoreFocus: boolean) => void,
+) {
+  const closeRef = useRef(close)
+  useEffect(() => {
+    closeRef.current = close
+  })
+
+  useEffect(() => {
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node
+      if (panelRef.current?.contains(target) || triggerRef.current?.contains(target)) return
+      closeRef.current(false)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeRef.current(true)
+    }
+    const onMove = () => closeRef.current(false)
+    if (open) {
+      document.addEventListener('pointerdown', onPointerDown)
+      document.addEventListener('keydown', onKeyDown)
+      // capture：侧边栏列表、研究记录页的面板各自滚动，冒泡不到 window。
+      // oxlint-disable-next-line github/prefer-observers -- 要的是「一滚就关」：IntersectionObserver 只在越过阈值时回调，感知不到小幅滚动
+      window.addEventListener('scroll', onMove, true)
+      // oxlint-disable-next-line github/prefer-observers -- 窗口缩放后按钮位置变了，菜单直接关掉；ResizeObserver 观察的是元素尺寸，不是视口
+      window.addEventListener('resize', onMove)
+    }
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('scroll', onMove, true)
+      window.removeEventListener('resize', onMove)
+    }
+  }, [open, triggerRef, panelRef])
+}
+
+/**
+ * 浮层贴着触发按钮的右下方；下方放不下就翻到上方，左右夹在视口内。
+ * 直接写 DOM 的 top/left：这是一次纯布局测量，放进 state 会先画在错位置再跳。
+ */
+function usePlacement(
+  open: boolean,
+  triggerRef: RefObject<HTMLButtonElement | null>,
+  panelRef: RefObject<HTMLDialogElement | null>,
+) {
+  useLayoutEffect(() => {
+    const trigger = triggerRef.current
+    const panel = panelRef.current
+    if (!open || !trigger || !panel) return
+    const rect = trigger.getBoundingClientRect()
+    const height = panel.offsetHeight
+    const below = rect.bottom + GAP
+    const top = below + height > window.innerHeight - VIEWPORT_MARGIN ? rect.top - GAP - height : below
+    const left = Math.min(
+      Math.max(rect.right - MENU_WIDTH, VIEWPORT_MARGIN),
+      window.innerWidth - MENU_WIDTH - VIEWPORT_MARGIN,
+    )
+    panel.style.top = `${Math.max(top, VIEWPORT_MARGIN)}px`
+    panel.style.left = `${left}px`
+  })
+}

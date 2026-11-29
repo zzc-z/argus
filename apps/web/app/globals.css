@@ -134,10 +134,6 @@
 
      不补的话这些类**根本不生成**——不报错，只是元素悄悄没了颜色。
      透明度变体（bg-red-500/10）需要基色存在才生成。 */
-  /* macOS 窗口按钮（侧边栏左上角）。亮暗不变——设计规范：窗口按钮保持原色。 */
-  --color-window-close: #ff5f57;
-  --color-window-minimize: #febc2e;
-  --color-window-zoom: #28c840;
   /* 文件纸张图标（来源图标、资料库文件图标）。亮暗不变——设计规范：文件图标保持原色。 */
   --color-paper: #fff;
   --color-paper-edge: #cdd2d9;
@@ -383,7 +379,6 @@ body {
   --shadow-card-hover: var(--shadow-stack-hover);
   --shadow-sidebar-active: var(--sidebar-active-shadow);
   --shadow-sidebar-new: var(--sidebar-new-shadow);
-  --shadow-window-dot: inset 0 0 0 0.5px var(--window-dot-ring);
   --shadow-toolbar-pill: var(--toolbar-pill-shadow);
   --shadow-btn-primary: var(--btn-primary-shadow);
   --shadow-card: var(--card-shadow);
@@ -460,7 +455,6 @@ body {
   --sidebar-recent-text: #30343c;
   --sidebar-avatar-bg: #2a2d34;
   --sidebar-logo-dot: #fff;
-  --window-dot-ring: rgb(0 0 0 / 18%);
   /* 工具栏专用（components/Toolbar.dc.html / dark/ToolbarDark.dc.html） */
   --toolbar-search-bg: rgb(0 0 0 / 5%);
   --toolbar-search-text: #6b717c;
@@ -768,7 +762,6 @@ html[data-theme='dark'] {
   --sidebar-recent-text: #c8cacf;
   --sidebar-avatar-bg: #4a4c53;
   --sidebar-logo-dot: #2c2d32;
-  --window-dot-ring: rgb(255 255 255 / 21%);
   --toolbar-search-bg: rgb(255 255 255 / 7%);
   --toolbar-search-text: #8e939b;
   --toolbar-pill-bg: rgb(44 45 50 / 70%);

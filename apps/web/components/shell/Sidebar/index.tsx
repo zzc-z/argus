@@ -7,15 +7,21 @@ import { useEffect, useState, type ReactNode } from 'react'
 
 import { UserMenu } from '@/app/(dashboard)/components/UserMenu'
 
-import type { RecentResearch } from '../types'
+import { RecentList } from '../RecentList'
+import type { DeleteReports, RecentThread } from '../types'
 
 /**
  * 新外壳的侧边栏。
  *
  * 逐项照设计稿 `docs/design/handoff/components/Sidebar.dc.html`（暗色对照
  * `dark/SidebarDark.dc.html`）：228px 宽、贴窗口边缘不浮动；从上到下是
- * 窗口按钮 + 收起、logo、「新研究 ⌘K」、三个导航项、最近研究、底栏
+ * logo + 收起、「新研究 ⌘K」、导航项、最近研究（`RecentList`）、底栏
  * （头像 + 名字、设置、主题切换）。
+ *
+ * 与画板不同的一处（用户 2026-11-29 定）：去掉了左上角 mac 式的红黄绿窗口按钮
+ * ——这是网页应用，那三个点不能点，logo 上移到那一行。
+ *
+ * 悬停动效：导航与底栏图标悬停时轻弹一下（回弹缓动，减少动态效果时不动）。
  *
  * 画板里不在 tokens.css 的几个取值（新研究按钮的 72% 底、最近研究的
  * 文字色、头像底色等）补在 globals.css 的「侧边栏专用」变量里，亮暗两套。
@@ -24,16 +30,23 @@ import type { RecentResearch } from '../types'
  * 报告的横线条数不同、齿轮形状不同），尺寸与线宽也照画板。
  */
 export interface SidebarProps {
-  /** 最近研究列表（由 AppShell 传入，页面负责取数）。 */
-  recentResearch?: RecentResearch[]
+  /** 最近研究会话（由 AppShell 传入，`NewShell` 负责取数）。 */
+  recentThreads?: RecentThread[]
+  /** 删除会话。 */
+  onDeleteReports?: DeleteReports
 }
 
-const EMPTY_RECENT: RecentResearch[] = []
+const EMPTY_RECENT: RecentThread[] = []
+
+/** 图标悬停轻弹：回弹缓动（与追问框、模板卡同一手感），减少动态效果时不动。 */
+const ICON_POP =
+  'transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] motion-reduce:transition-none'
 
 const NAV_ITEMS: ReadonlyArray<{ href: Route; icon: ReactNode; label: string }> = [
   {
     href: '/reports',
-    label: '报告',
+    // 画板写的是「报告」；这一页 2026-11-29 重做成统一管理会话的「研究记录」，标签跟着改。
+    label: '研究记录',
     icon: (
       <>
         <path d="M6 3h9l3 3v15H6z" />
@@ -65,7 +78,7 @@ const ROW =
 const ROW_ACTIVE =
   'aria-[current=page]:bg-sidebar-active aria-[current=page]:font-medium aria-[current=page]:text-title aria-[current=page]:shadow-sidebar-active'
 
-export function Sidebar({ recentResearch = EMPTY_RECENT }: SidebarProps) {
+export function Sidebar({ recentThreads = EMPTY_RECENT, onDeleteReports }: SidebarProps) {
   const pathname = usePathname()
 
   return (
@@ -73,11 +86,12 @@ export function Sidebar({ recentResearch = EMPTY_RECENT }: SidebarProps) {
       aria-label="主导航"
       className="flex h-full min-h-[600px] w-sidebar shrink-0 flex-col bg-window px-2.5 pt-4 pb-3 text-title"
     >
-      {/* 窗口按钮 + 收起侧边栏 */}
-      <div className="flex items-center gap-2 px-2 pt-0.5 pb-[18px]">
-        <WindowDot className="bg-window-close" />
-        <WindowDot className="bg-window-minimize" />
-        <WindowDot className="bg-window-zoom" />
+      {/* logo + 收起侧边栏（原画板这一行是 mac 窗口按钮，已去掉） */}
+      <div className="flex items-center gap-[9px] px-2 pt-0.5 pb-4">
+        <span className="flex h-[22px] w-[22px] items-center justify-center rounded-md bg-btn-primary">
+          <span className="h-1.5 w-1.5 rounded-full bg-sidebar-logo-dot" />
+        </span>
+        <span className="text-[15px] font-semibold tracking-[-0.01em]">Argus</span>
         <span className="flex-1" />
         <button
           type="button"
@@ -91,20 +105,12 @@ export function Sidebar({ recentResearch = EMPTY_RECENT }: SidebarProps) {
         </button>
       </div>
 
-      {/* logo */}
-      <div className="flex items-center gap-[9px] px-2 pb-3.5">
-        <span className="flex h-[22px] w-[22px] items-center justify-center rounded-md bg-btn-primary">
-          <span className="h-1.5 w-1.5 rounded-full bg-sidebar-logo-dot" />
-        </span>
-        <span className="text-[15px] font-semibold tracking-[-0.01em]">Argus</span>
-      </div>
-
       {/* 新研究 */}
       <Link
         href="/explore"
-        className="mb-3 flex items-center gap-[9px] rounded-[11px] bg-sidebar-new px-[11px] py-2 text-[13.5px] text-title no-underline shadow-sidebar-new"
+        className="group/new mb-3 flex items-center gap-[9px] rounded-[11px] bg-sidebar-new px-[11px] py-2 text-[13.5px] text-title no-underline shadow-sidebar-new"
       >
-        <Icon size={16} strokeWidth={2} className="text-body-secondary">
+        <Icon size={16} strokeWidth={2} className={`text-body-secondary ${ICON_POP} group-hover/new:rotate-90`}>
           <path d="M12 5v14M5 12h14" />
         </Icon>
         新研究
@@ -121,9 +127,13 @@ export function Sidebar({ recentResearch = EMPTY_RECENT }: SidebarProps) {
             key={item.href}
             href={item.href}
             aria-current={isActive(pathname, item.href) ? 'page' : undefined}
-            className={`${ROW} gap-2.5 text-title ${ROW_ACTIVE}`}
+            className={`group/nav ${ROW} gap-2.5 text-title ${ROW_ACTIVE}`}
           >
-            <Icon size={17} strokeWidth={1.7} className="text-body-secondary">
+            <Icon
+              size={17}
+              strokeWidth={1.7}
+              className={`text-body-secondary ${ICON_POP} group-hover/nav:-translate-y-px group-hover/nav:scale-110`}
+            >
               {item.icon}
             </Icon>
             {item.label}
@@ -131,33 +141,9 @@ export function Sidebar({ recentResearch = EMPTY_RECENT }: SidebarProps) {
         ))}
       </nav>
 
-      {/* 最近研究：占满导航与底栏之间的空间，条目多了在这一块里自己滚
-          （参考 Kimi 的「对话」区——平铺列表，不折叠）。 */}
+      {/* 最近研究：占满导航与底栏之间的空间，条目多了在这一块里自己滚 */}
       <div className="flex min-h-0 flex-1 flex-col">
-        {recentResearch.length > 0 ? (
-          <>
-            <div className="px-[11px] pt-[18px] pb-1.5 text-[12px] font-semibold text-body-secondary">最近研究</div>
-            <div className="flex min-h-0 flex-col overflow-y-auto [scrollbar-width:thin]">
-              {recentResearch.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href as Route}
-                  aria-label={item.fullTitle}
-                  aria-current={isActive(pathname, item.href) ? 'page' : undefined}
-                  className={`${ROW} shrink-0 gap-2 text-sidebar-recent ${ROW_ACTIVE}`}
-                >
-                  {item.running ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-evidence" /> : null}
-                  {item.followUp ? (
-                    <span className="shrink-0 rounded-[5px] bg-sidebar-kbd px-1 text-[12px] leading-[18px] text-body-secondary">
-                      追问
-                    </span>
-                  ) : null}
-                  <span className="truncate">{item.title}</span>
-                </Link>
-              ))}
-            </div>
-          </>
-        ) : null}
+        <RecentList threads={recentThreads} pathname={pathname} onDeleteReports={onDeleteReports} />
       </div>
 
       {/* 底栏：头像 + 名字（点开是用户菜单，含通知中心与登出）、设置、主题 */}
@@ -167,9 +153,9 @@ export function Sidebar({ recentResearch = EMPTY_RECENT }: SidebarProps) {
           href="/settings"
           aria-label="设置"
           aria-current={isActive(pathname, '/settings') ? 'page' : undefined}
-          className="ml-auto flex h-7 w-7 items-center justify-center rounded-lg text-body-secondary no-underline aria-[current=page]:bg-sidebar-active aria-[current=page]:text-title aria-[current=page]:shadow-sidebar-active"
+          className="group/gear ml-auto flex h-7 w-7 items-center justify-center rounded-lg text-body-secondary no-underline transition-colors hover:text-title aria-[current=page]:bg-sidebar-active aria-[current=page]:text-title aria-[current=page]:shadow-sidebar-active"
         >
-          <Icon size={16} strokeWidth={1.7}>
+          <Icon size={16} strokeWidth={1.7} className={`${ICON_POP} duration-500 group-hover/gear:rotate-90`}>
             <circle cx="12" cy="12" r="3" />
             <path d={GEAR_PATH} />
           </Icon>
@@ -208,10 +194,6 @@ function Icon({
       {children}
     </svg>
   )
-}
-
-function WindowDot({ className }: { className: string }) {
-  return <span aria-hidden="true" className={`h-3 w-3 rounded-full shadow-window-dot ${className}`} />
 }
 
 function Kbd({ children }: { children: ReactNode }) {
@@ -255,10 +237,10 @@ function ThemeButton() {
       type="button"
       onClick={toggle}
       aria-label={dark ? '切换为亮色主题' : '切换为暗色主题'}
-      className="flex h-7 w-7 items-center justify-center rounded-lg bg-transparent text-body-secondary"
+      className="group/theme flex h-7 w-7 items-center justify-center rounded-lg bg-transparent text-body-secondary transition-colors hover:text-title"
     >
       {/* 画板亮暗两版都是月亮（暗色版是按 token 换色生成的），照画板。 */}
-      <Icon size={16} strokeWidth={1.7}>
+      <Icon size={16} strokeWidth={1.7} className={`${ICON_POP} group-hover/theme:-rotate-[18deg]`}>
         <path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z" />
       </Icon>
     </button>

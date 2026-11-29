@@ -101,6 +101,17 @@ export function fetchReport(reportId: number, signal?: AbortSignal): Promise<Rep
   return apiFetch<ReportDetailV>(`/api/v1/reports/${reportId}`, { signal })
 }
 
+/**
+ * 删多份报告（一个会话的各轮）。返回删失败的份数——0 = 全部删掉。
+ *
+ * 用 `allSettled` 而不是 `all`：任一份失败时 `all` 整体 reject，已删掉的
+ * 那些无从得知；这里能准确说出「删了几份、失败几份」。
+ */
+export async function deleteReports(reportIds: readonly number[]): Promise<number> {
+  const results = await Promise.allSettled(reportIds.map((id) => deleteReport(id)))
+  return results.filter((r) => r.status === 'rejected').length
+}
+
 /** 删一份报告。返回 204。 */
 export function deleteReport(reportId: number): Promise<void> {
   return apiFetch<void>(`/api/v1/reports/${reportId}`, { method: 'DELETE' })

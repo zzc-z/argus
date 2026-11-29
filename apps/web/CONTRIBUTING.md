@@ -30,7 +30,8 @@ apps/web/
 │   │   ├── library/                  # 资料库（改版页）
 │   │   ├── settings/                 # 设置页（改版页）
 │   │   ├── report/[id]/              # 报告详情（改版页，复用研究页组件）
-│   │   ├── dashboard/ reports/ notifications/ error-404/
+│   │   ├── reports/                  # 研究记录（改版页，2026-11-29 重做）
+│   │   ├── dashboard/ notifications/ error-404/
 │   │   │                             # 旧页（保留 .module.css，本次未改）
 │   │   └── components/               # AuthGuard / NewShell / UserMenu / QuickKeys
 │   └── (error)/error-500/            # 500 错误页
@@ -152,7 +153,7 @@ CLI 自动做的事：
 
 ## 8. 图标（两套，按页面范围选）
 
-### 旧页（`dashboard/` `reports/` `notifications/` `login/`）
+### 旧页（`dashboard/` `notifications/` `login/`）
 
 - 统一用 Google 字体 `Material Symbols Outlined`（已在 `app/layout.tsx` 引入，
   本地 woff2）。
