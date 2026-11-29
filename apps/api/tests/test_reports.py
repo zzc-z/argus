@@ -813,6 +813,33 @@ async def test_read_report_returns_content_and_citations(
     assert body["citations"][0]["chunk_id"] == chunk.id
 
 
+async def test_read_report_citation_carries_source_url(
+    db_session: AsyncSession, client: TestClient
+) -> None:
+    """公开来源带 url、私有资料是空串——前端靠它区分「公开网络 / 你的资料」。
+
+    缺了这个字段，报告页会把联网搜到的来源标成「你的资料」，也给不出
+    「打开原文」的链接。
+    """
+    user = await _user(db_session, "url@report.test")
+    private = await _source(db_session, user.id, title="私有纪要")
+    public = await _source(db_session, user.id, title="pgvector README")
+    public.url = "https://github.com/pgvector/pgvector"
+    await db_session.commit()
+    private_chunk = await _chunk(db_session, private.id)
+    public_chunk = await _chunk(db_session, public.id)
+    report = Report(user_id=user.id, question="q", content="a[1] b[2]", session_id="s-url")
+    db_session.add(report)
+    await db_session.flush()
+    db_session.add(ReportSource(report_id=report.id, chunk_id=private_chunk.id, n=1, cite_count=1))
+    db_session.add(ReportSource(report_id=report.id, chunk_id=public_chunk.id, n=2, cite_count=1))
+    await db_session.commit()
+
+    _auth(client, user)
+    citations = client.get(f"/api/v1/reports/{report.id}").json()["citations"]
+    assert [c["url"] for c in citations] == ["", "https://github.com/pgvector/pgvector"]
+
+
 async def test_list_reports_total_is_not_page_length(
     db_session: AsyncSession, client: TestClient
 ) -> None:

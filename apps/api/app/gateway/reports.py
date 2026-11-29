@@ -136,6 +136,7 @@ async def _load_citations(db: AsyncSession, report_id: int) -> list[ReportCitati
                 DocumentChunk.content.label("content"),
                 DocumentChunk.source_id.label("source_id"),
                 Source.title.label("title"),
+                Source.url.label("url"),
                 Source.group_id.label("group_id"),
                 Source.version_no.label("version_no"),
             )
@@ -167,6 +168,7 @@ async def _load_citations(db: AsyncSession, report_id: int) -> list[ReportCitati
             title=row["title"],
             excerpt=_excerpt(row["content"]),
             cite_count=row["cite_count"],
+            url=row["url"] or "",
             version_label=version_label(row["group_id"], row["version_no"]),
         )
         for row in rows

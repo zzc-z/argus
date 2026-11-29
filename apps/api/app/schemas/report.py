@@ -28,6 +28,10 @@ class ReportCitationV(BaseModel):
     title: str
     excerpt: str
     cite_count: int = Field(description="该切片在这份报告里被引用了几次")
+    url: str = Field(
+        default="",
+        description="来源 URL。只有联网搜到的公开来源有；用户上传的资料是空串。",
+    )
     version_label: str = Field(
         default="",
         description="资料版本标记，如「第 2 版」。空串 = 无版本信息。",

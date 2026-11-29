@@ -106,13 +106,16 @@ async def ingest(
         # `_schedule_ingest` 用 `asyncio.create_task` 起，跑在 API 进程的事件
         # 循环里，一份大 PDF 能让**整个进程的所有 HTTP 请求停摆**到解析结束。
         # 实测 8000 段 docx 展开 0.7MB XML，秒级。
+        #
+        # 每一步**开始前**提交阶段名：前端轮询显示的是「正在做」的那步。
+        # 做完才提交的话，界面整体慢一拍（解析时还显示「排队」）。
+        await _set_status(db, source, SourceStatus.PARSING)
         blocks = await asyncio.to_thread(_parse, source, payload)
-        await _set_status(db, source, SourceStatus.PARSING, char_count=_total_chars(blocks))
 
+        await _set_status(db, source, SourceStatus.CHUNKING, char_count=_total_chars(blocks))
         chunks = await asyncio.to_thread(chunker.chunk_blocks, blocks)
-        await _set_status(db, source, SourceStatus.CHUNKING, chunk_count=len(chunks))
 
-        await _set_status(db, source, SourceStatus.EMBEDDING)
+        await _set_status(db, source, SourceStatus.EMBEDDING, chunk_count=len(chunks))
         vectors = await embed_or_none([c.text for c in chunks], credentials)
         await _store(db, vec_engine, source, chunks, vectors)
     except (ParseError, ChunkingError, IngestError) as exc:
@@ -210,8 +213,8 @@ async def mark_failed(db: AsyncSession, source: Source, message: str) -> None:
 
     ## 为什么必须把 chunk_count 归零
 
-    摄取分四步写状态：PARSING → CHUNKING（**这里写了 chunk_count=len(chunks)**）
-    → EMBEDDING → INDEXED。失败可能发生在 CHUNKING 之后——
+    摄取分四步写状态：PARSING → CHUNKING → EMBEDDING（**这里写了
+    chunk_count=len(chunks)**）→ INDEXED。失败可能发生在进入 EMBEDDING 之后——
     比如嵌入服务欠费，解析和切片都已完成、chunk_count 已经是 21，
     但切片**从未落库**（``_store`` 没被调用，它内部的 ``_clear_stored``
     补偿也就没跑）。
@@ -375,7 +378,7 @@ async def _clear_stored(db: AsyncSession, vec_engine: AsyncEngine, source_id: in
         )
         await purge_index_entries(vec_engine, stale)
         await db.execute(delete(DocumentChunk).where(DocumentChunk.source_id == source_id))
-        # chunk_count 必须一起归零：它在 ingest 流程里已随 CHUNKING 阶段提交，
+        # chunk_count 必须一起归零：它在 ingest 流程里已随进入 EMBEDDING 阶段提交，
         # 不复位就留下「status=failed 但 chunk_count=21、实际 0 行」的自相矛盾，
         # 而 SourceResponse.chunk_count 是直接下发给前端队列监视器的对外契约。
         await db.execute(update(Source).where(Source.id == source_id).values(chunk_count=0))

@@ -97,6 +97,52 @@ async def test_ingest_indexes_text_source(
     assert len(await DocumentChunk.list_for_source(db_session, source.id)) == source.chunk_count
 
 
+async def test_status_names_the_stage_in_progress(
+    shared_db: tuple[AsyncSession, AsyncEngine],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """每一步**开始前**就提交阶段名——前端轮询看到的是「正在做」的那步。
+
+    反过来写（做完才提交）时，界面整体慢一拍：解析时显示「排队」，切片时
+    显示「解析正文」，「拆成段落」一闪而过。用户看到的进度是假的。
+    """
+    db_session, vec_engine = shared_db
+    user = await _make_user(db_session)
+    source = await _make_source(db_session, user)
+    seen: dict[str, SourceStatus] = {}
+
+    import app.services.ingest as ingest_module
+
+    real_parse = ingest_module._parse
+
+    def _recording_parse(src: Source, payload: bytes) -> Any:
+        seen["parse"] = src.status
+        return real_parse(src, payload)
+
+    class _RecordingChunker(TextChunker):
+        def chunk_blocks(self, blocks: Any) -> Any:
+            seen["chunk"] = source.status
+            return super().chunk_blocks(blocks)
+
+    async def _recording_embed(texts: Any, _credentials: Any = None) -> Any:
+        seen["embed"] = source.status
+        return [[0.5] * 1536 for _ in texts]
+
+    monkeypatch.setattr(ingest_module, "_parse", _recording_parse)
+    monkeypatch.setattr(ingest_module, "embed_or_none", _recording_embed)
+
+    await ingest(db_session, vec_engine, source, SAMPLE_TEXT.encode(), _RecordingChunker())
+
+    assert seen == {
+        "parse": SourceStatus.PARSING,
+        "chunk": SourceStatus.CHUNKING,
+        "embed": SourceStatus.EMBEDDING,
+    }
+    assert source.status == SourceStatus.INDEXED
+    assert source.char_count > 0
+    assert source.chunk_count > 0
+
+
 async def test_ingest_writes_vectors(
     shared_db: tuple[AsyncSession, AsyncEngine],
     monkeypatch: pytest.MonkeyPatch,
@@ -235,7 +281,7 @@ async def test_embedding_failure_resets_chunk_count(
 
     ## 为什么这条重要
 
-    摄取四步里 ``CHUNKING`` 那步已经把 ``chunk_count = len(chunks)`` 提交了
+    摄取四步里进入 ``EMBEDDING`` 时已经把 ``chunk_count = len(chunks)`` 提交了
     （21），但嵌入失败发生在 ``_store`` **之前**——切片从未落库。
     不归零的话库里留下「失败 · 21 切片」，实际 ``document_chunks`` 0 行。
 
@@ -515,7 +561,7 @@ async def test_compensation_resets_chunk_count(
     shared_db: tuple[AsyncSession, AsyncEngine],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """补偿要归零 chunk_count——它在 CHUNKING 阶段就已提交，不复位就自相矛盾。
+    """补偿要归零 chunk_count——它在进入 EMBEDDING 时就已提交，不复位就自相矛盾。
 
     实测（CR 抓到）：重跑失败后 status=failed、chunk_count=21、实际 0 行。
     状态实际落在四个地方（正文行 / FTS / 向量 / sources.chunk_count），
