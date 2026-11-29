@@ -94,6 +94,8 @@ export function useRunSession({ onEvent, onError }: UseRunSessionOptions): RunSe
   const abortRef = React.useRef<AbortController | null>(null)
   // 本标签页正在跑的那一轮。重问时按它精确取消。
   const currentRunRef = React.useRef<string | null>(null)
+  // 「新建会话」之后不回退到「最近一轮」。见 connect 里的说明。
+  const skipFallbackRef = React.useRef(false)
 
   // 「最新回调」的 ref 模式。
   //
@@ -213,6 +215,17 @@ export function useRunSession({ onEvent, onError }: UseRunSessionOptions): RunSe
         openStream(wanted)
         return
       }
+      // **「新建会话」之后不回退。**
+      //
+      // 那个回退是为了「用户从别的页面直接点进 /explore 时接回上一轮」。
+      // 但「新建会话」的意思恰恰是「我要空白的一页」——再把上一轮接回来，
+      // 用户点了新建会话却还在看旧报告。
+      //
+      // 机制：`newSession` 清掉 URL 上的 run 参数 → `useSearchParams` 更新
+      // → `session` 身份变化 → 页面的 connect effect 重跑 → 无 id → 走
+      // 回退 → 后端返回最近一轮（已跑完的那轮**不算被取消**，后端要留着
+      // 它给用户刷新页面重放）→ URL 又被补上 run id。
+      if (skipFallbackRef.current) return
       void (async () => {
         const latest = await findLatest()
         if (!latest) return
@@ -228,6 +241,13 @@ export function useRunSession({ onEvent, onError }: UseRunSessionOptions): RunSe
 
       const controller = new AbortController()
       abortRef.current = controller
+
+      // 开始新的一轮 → 恢复「无 id 时回退到最近一轮」的能力。
+      //
+      // 「新建会话」把它关掉了，但用户接着提了新问题，那一轮就该像平常
+      // 一样被记住（刷新页面能接回来）。不恢复的话，用户提完问题刷新，
+      // 页面会一片空白——他以为白问了。
+      skipFallbackRef.current = false
 
       // 取消同一标签页上一轮。**按 id 精确**——用户可能开着两个标签页，
       // 按「用户最近一轮」会把另一个标签页的生成掐掉。
@@ -280,7 +300,24 @@ export function useRunSession({ onEvent, onError }: UseRunSessionOptions): RunSe
     abortRef.current = null
     currentRunRef.current = null
 
-    // 3) 清掉 URL 上的 run 参数。
+    // 3) 之后**不再回退**到「最近一轮」。
+    //
+    // 第 4 步清掉 URL 上的 run 参数 → `useSearchParams` 更新 → 页面那个
+    // connect effect 重跑 → 没有 id → 本来会走「问后端最近一轮」的回退
+    // → 把刚才那一轮又接回来。
+    //
+    // 后端救不了这个场：**已跑完的 run 不算「被取消」**（后端要留着它，
+    // 用户刷新页面时靠它重放报告）。所以「已跑完的那一轮」在
+    // `latest_for_user` 里照样会被返回。
+    //
+    // 用户点了「新建会话」就是要空白的一页——这一轮不管跑完没跑完，
+    // 都不该再被接回来。
+    //
+    // **必须在改 URL 之前写**：改 URL 会触发重渲染，effect 重跑时读到的
+    // 必须是已经为 true 的这个标志。
+    skipFallbackRef.current = true
+
+    // 4) 清掉 URL 上的 run 参数。
     //
     // `replaceState` 不加历史记录：用户按后退键期待的是离开这个页面，
     // 不是回到刚才那一轮。
@@ -289,7 +326,7 @@ export function useRunSession({ onEvent, onError }: UseRunSessionOptions): RunSe
     const query = params.toString()
     window.history.replaceState(null, '', query ? `${pathname}?${query}` : pathname)
 
-    // 4) 清掉 localStorage 里的线索。
+    // 5) 清掉 localStorage 里的线索。
     //
     // 不清的话，下次进 /explore 的回退逻辑会问后端「最近一轮是什么」，
     // 拿到刚才那个已被取消的 run，接回来一个空界面。
