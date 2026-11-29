@@ -93,18 +93,34 @@
 
 ## 阶段 3 要改的规则（文档统一更新时一起做）
 
-- `.claude/rules/web.md` **W6**：图标来源从「只用 Material Symbols」改为
-  「改版页面用 lucide-react，旧页面保留 Material Symbols」。
-  依据：设计稿的图标全是内联 SVG（35 个 .dc.html 约 150 处），lucide 的
-  线性图标比 Material Symbols 更接近；lucide-react `sideEffects: false`，
-  按需 import 正常 tree-shake。
-  **lucide-react 现在 0 处 import 是正常的**——阶段 1 的页面实现才用。
-- `.claude/rules/web.md` **W1/W2**：文件夹形式保留，但样式改为只用 Tailwind、
-  不建 CSS 文件（改版页面）。
-- `AGENTS.md` §2/§8/§10/§11/§13/§16：新增 `components/shell`、
+> **2026-11-28 更新**：下面 4 条里，前 3 条**已完成**（提交 `4d5c920`），
+> 第 4 条**未做**（见末尾）。
+
+- ✅ `AGENTS.md` §2/§8/§11/§13/§16：新增 `components/shell`、
   `components/argus` 目录；token 真源改为 `globals.css` 的 `@theme inline`；
-  新增 motion / lucide-react / tw-animate-css 依赖；图标规则同上。
-- `docs/CONVENTIONS.md`、`apps/web/CONTRIBUTING.md`：token 速查表与字号表。
+  补 motion / lucide-react / tw-animate-css 依赖；图标规则改为**混合策略**
+- ✅ `docs/CONVENTIONS.md`、`apps/web/CONTRIBUTING.md`：token 速查表与字号表，
+  两套 token 分开列
+- ✅ `docs/STRUCTURE.md`：补共享层目录、改版页 / 旧页的样式约定、图标来源
+- ❌ `.claude/rules/web.md` **W1/W2/W6**：**未改**——该文件在 `.claude/` 下，
+  hook 禁止自动写入，需要用户明确放行。
+
+  要改的内容（已想清楚，等放行）：
+
+  - **W6**：图标来源从「只用 Material Symbols」改为「**混合策略**」——
+    改版页的通用 UI 图标用 `lucide-react`，与画板形状不一致的用自绘 SVG
+    模块（`explore/icons.tsx` / `LibraryIcons/` / `SettingsIcons/`），
+    旧页面保留 Material Symbols。
+    **注意：实际实现不是「改版页全用 lucide」**（那是本节的原计划）——
+    画板要求形状一致，lucide 的 Check / TriangleAlert / Globe / Eye 等
+    与画板不同，所以抽了三个自绘模块。写规则时要按这个写。
+  - **W1**：文件夹形式保留，但加一条例外——三个图标模块是「一组画板 SVG」
+    的集合，不是组件，不属于 W1 的范畴。
+  - **W2**：从「样式用 `.module.css`」改为「**改版页只用 Tailwind、不建
+    CSS 文件；旧页保留 `.module.css`**」。
+
+  **不改的后果**：下次 `/code-review` 会按旧 W2 把改版页「不建 CSS 文件」
+  报成违规（假阳性），按旧 W6 把 lucide / 自绘 SVG 报成违规。
 
 ## 已定的路由去留
 
