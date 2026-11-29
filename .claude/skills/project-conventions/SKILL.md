@@ -33,11 +33,11 @@ description: argus 项目的编码规范、Hard Gate、设计 token 与约定。
 
 | | 改版页 | 旧页 |
 |---|---|---|
-| 范围 | `explore/` `report/[id]/` `library/` `settings/`、`components/shell/` `components/argus/` | `dashboard/` `reports/` `notifications/`、`(auth)/login/` |
+| 范围 | `explore/` `report/[id]/` `reports/` `library/` `settings/`、`components/shell/` `components/argus/` | `dashboard/` `notifications/`、`(auth)/login/` |
 | 样式 | **只用 Tailwind 工具类 + 设计 token，不建 CSS 文件** | 保留 `.module.css`（`var(--token-xxx, #fallback)`） |
 | 组件文件夹 | `PascalCase/index.tsx` | `PascalCase/index.tsx` + `index.module.css` |
 | 图标 | `lucide-react`；与画板形状不一致的用自绘 SVG 模块（`explore/icons.tsx` 等） | Material Symbols（`<IconSpan>`） |
-| 设计依据 | `docs/design/handoff/`（`*.dc.html` 画板 + `tokens/tokens.css`） | 无设计稿 |
+| 设计依据 | `docs/design/handoff/`（`*.dc.html` 画板 + `tokens/tokens.css`）；研究记录页 `reports/` 没有画板，按同一套设计语言做 | 无设计稿 |
 
 详细判据见 `.claude/rules/web.md` W1 / W2 / W6。
 
