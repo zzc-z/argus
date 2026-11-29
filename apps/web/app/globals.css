@@ -171,6 +171,15 @@
   ::file-selector-button {
     border-color: var(--color-gray-200, currentcolor);
   }
+
+  /* Tailwind v4 的 preflight 把按钮光标改成了 `default`（v3 是 pointer），
+     升级时没补回来，全站按钮悬停都不变手。官方升级指南给的就是这条。
+     文件上传按钮是包着 `<input type="file">` 的 label，一并算上。 */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  label:has(> input[type='file']) {
+    cursor: pointer;
+  }
 }
 
 /* ── Globals kept deliberately small. All component styling lives in

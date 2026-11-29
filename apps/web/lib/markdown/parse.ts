@@ -18,8 +18,11 @@
  *
  * ## 支持范围
  * `#`~`####` 标题、`-` / `*` 无序列表、`1.` 有序列表、GFM 管道表格、
- * `**粗体**`、`` `行内代码` ``、空行分段。其余语法（链接、代码块、引用块）
- * 按纯文本处理——模型极少产出这些，真出现了也不该让用户看到裸语法。
+ * 围栏代码块（```` ``` ````）、`**粗体**`、`` `行内代码` ``、空行分段。
+ * 其余语法（链接、引用块）按纯文本处理。
+ *
+ * 围栏代码块原先也按纯文本处理，实测（2026-11-29）讲 API 的报告会带
+ * ```` ```json ```` 示例载荷：反引号被行内代码的规则切碎，整段 JSON 糊进段落。
  *
  * ## 为什么表格算必需而非锦上添花
  *
@@ -34,6 +37,7 @@ export type Block =
   | { kind: 'ul'; items: string[] }
   | { kind: 'ol'; items: string[] }
   | { kind: 'table'; header: string[]; rows: string[][] }
+  | { kind: 'code'; lang: string; code: string }
 
 /** 行内 token。`text` 之外的类型由渲染层决定怎么画。 */
 export type InlineToken =
@@ -64,6 +68,8 @@ const TABLE_ROW_RE = /^\s*\|.*\|.*$/
  * `2024. 年度报告` 会被误判成列表项，少了空格就不算。
  */
 const OL_ITEM_RE = /^\s*(\d{1,9})[.)]\s+(.*)$/
+/** 围栏代码块的开头：三个以上反引号或波浪号，后跟可选的语言名。 */
+const FENCE_RE = /^(`{3,}|~{3,})\s*([\w+-]*)/
 
 /** 切一行管道表格。首尾的 `|` 与空白都去掉，`\|` 暂按普通字符处理。 */
 function splitRow(line: string): string[] {
@@ -78,12 +84,58 @@ function splitRow(line: string): string[] {
 /**
  * 把 Markdown 文本切成块。
  *
- * 列表项的续行（缩进但不是新列表项）会并入当前项——模型偶尔在列表项里
- * 换行，丢掉续行会让句子断在半截。
+ * 先按围栏把文本切成「代码段 / 普通段」：代码段里的 `#`、`-`、`|` 都是代码，
+ * 不能交给下面的块规则。没收尾的围栏（流式输出写到一半）吃到文末——半截
+ * 代码也该显示成代码，而不是先糊进段落、收尾到了再跳回来。
  */
 export function parseBlocks(markdown: string): Block[] {
   const blocks: Block[] = []
-  const lines = markdown.split('\n')
+  let text: string[] = []
+  let fence: { mark: string; lang: string; body: string[] } | null = null
+
+  for (const line of markdown.split('\n')) {
+    const opener: RegExpExecArray | null = fence ? null : fenceOpener(line.trim())
+    if (fence && line.trim().startsWith(fence.mark)) {
+      blocks.push({ kind: 'code', lang: fence.lang, code: fence.body.join('\n') })
+      fence = null
+    } else if (fence) {
+      fence.body.push(line)
+    } else if (opener) {
+      blocks.push(...parseTextBlocks(text))
+      text = []
+      fence = { mark: opener[1] ?? '```', lang: opener[2] ?? '', body: [] }
+    } else {
+      text.push(line)
+    }
+  }
+
+  blocks.push(...parseTextBlocks(text))
+  if (fence) blocks.push({ kind: 'code', lang: fence.lang, code: fence.body.join('\n') })
+  return blocks
+}
+
+/**
+ * 一行是不是围栏代码块的开头。
+ *
+ * 反引号围栏的语言名里不能再出现反引号（CommonMark 规定）：整行写成
+ * ```` ```npm install``` ```` 的是行内代码，不是围栏——当成围栏会把后面
+ * 整篇报告吞进代码块。
+ */
+function fenceOpener(trimmed: string): RegExpExecArray | null {
+  const match = FENCE_RE.exec(trimmed)
+  const mark = match?.[1] ?? ''
+  if (mark.startsWith('`') && trimmed.slice(mark.length).includes('`')) return null
+  return match
+}
+
+/**
+ * 普通段（不含代码块）切成块。
+ *
+ * 列表项的续行（缩进但不是新列表项）会并入当前项——模型偶尔在列表项里
+ * 换行，丢掉续行会让句子断在半截。
+ */
+function parseTextBlocks(lines: string[]): Block[] {
+  const blocks: Block[] = []
   let paragraph: string[] = []
   let list: { ordered: boolean; items: string[] } | null = null
 
@@ -118,6 +170,7 @@ export function parseBlocks(markdown: string): Block[] {
     const line = lines[idx]
     if (line === undefined) continue
     const trimmed = line.trim()
+
 
     if (trimmed === '') {
       flushParagraph()

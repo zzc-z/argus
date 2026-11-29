@@ -1,13 +1,13 @@
 'use client'
 
-import type { RefObject } from 'react'
+import { useRef, type RefObject } from 'react'
 
 import { ProgressCard, type ProgressStep } from '@/components/argus/ProgressCard'
 import { Toolbar } from '@/components/shell'
 
 import type { AgentNode, Citation, SlashCommand, ToolCall } from '../../constants'
 import { toProgressSources } from '../../sources'
-import { PromptInput } from '../PromptInput'
+import { CollapsibleComposer } from '../CollapsibleComposer'
 import type { DoubtInfo, ReportCitation } from '../ReportBody'
 import { ResearchActions } from '../ResearchActions'
 import { ResearchDetail } from '../ResearchDetail'
@@ -192,7 +192,19 @@ export function ResearchView(props: ResearchViewProps) {
   const isBlank = runState === 'idle' && streamedText === '' && !summary
   const handlePromptSubmit = onPromptSubmit
   const setPromptValue = onPromptChange
+  const bottomRef = useRef<HTMLDivElement>(null)
   const handleSelectCitation = onSelectCitation
+
+  // 「定位存疑句子」：存疑高亮只在打开时才渲染，先打开再滚。点击是离散
+  // 事件，React 在事件末尾同步提交，下一个宏任务里高亮已经在 DOM 上。
+  const locateDoubts = () => {
+    if (!showDoubtful) onToggleDoubtful()
+    setTimeout(() => {
+      scrollRef.current
+        ?.querySelector('[data-doubtful-sentence]')
+        ?.scrollIntoView({ block: 'center' })
+    }, 0)
+  }
 
   return (
     // **本页自己滚**（AppShell 的面板是外层容器，够不到它的 ref）。
@@ -258,6 +270,15 @@ export function ResearchView(props: ResearchViewProps) {
                       runState={runState}
                       errorInfo={errorInfo}
                       thinking={thinking}
+                      verification={
+                        faithfulness.kind === 'done' && faithfulnessSummary
+                          ? {
+                              supported: faithfulness.report.supported,
+                              doubtful: faithfulnessSummary.doubtfulCount,
+                            }
+                          : null
+                      }
+                      onLocateDoubts={locateDoubts}
                     />
                   }
                 />
@@ -296,28 +317,25 @@ export function ResearchView(props: ResearchViewProps) {
                 onToggleDoubtful={onToggleDoubtful}
                 onScrollToBottom={onScrollToBottom}
               />
+              {/* 报告末尾的哨兵：追问框据它判断用户是否读到底。 */}
+              <div ref={bottomRef} aria-hidden="true" className="h-px" />
             </div>
           </div>
 
-          {/* 浮动输入框（研究进行中时的唯一入口） */}
-          <div className="sticky bottom-0 mt-auto px-12 pt-4 pb-5">
-            <div className="mx-auto w-full max-w-[760px]">
-              <PromptInput
-                value={promptValue}
-                onChange={setPromptValue}
-                onSubmit={handlePromptSubmit}
-                slashVisible={slashVisible}
-                slashCommands={slashCommands}
-                disabled={runState === 'running'}
-                onSlashSelect={onSlashSelect}
-                inputRef={promptInputRef}
-                onStop={onStop}
-              />
-              <p className="mt-2 mb-0 text-center text-[12px] text-body-tertiary">
-                内容由 AI 生成，结论请以引用原文为准
-              </p>
-            </div>
-          </div>
+          {/* 浮动输入框：往上读时收成胶囊，研究进行中不收（要够得着停止键） */}
+          <CollapsibleComposer
+            value={promptValue}
+            onChange={setPromptValue}
+            onSubmit={handlePromptSubmit}
+            slashVisible={slashVisible}
+            slashCommands={slashCommands}
+            disabled={runState === 'running'}
+            onSlashSelect={onSlashSelect}
+            inputRef={promptInputRef}
+            onStop={onStop}
+            scrollRef={scrollRef}
+            bottomRef={bottomRef}
+          />
         </>
       )}
 

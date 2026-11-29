@@ -1,6 +1,10 @@
 'use client'
 
+import { SourceIcon } from '@/components/argus/SourceIcon'
+
 import type { AgentNode, Citation, ToolCall } from '../../constants'
+import { CheckIcon, WarnIcon } from '../../icons'
+import { toProgressSources } from '../../sources'
 
 /**
  * 运行态。
@@ -28,6 +32,8 @@ export function ResearchDetail({
   runState,
   errorInfo,
   thinking,
+  verification,
+  onLocateDoubts,
 }: {
   nodes: AgentNode[]
   toolCalls: ToolCall[]
@@ -37,12 +43,26 @@ export function ResearchDetail({
   errorInfo: { code: string; message: string; retryable: boolean } | null
   /** 模型的思考摘要（按轮分组）。画板 CardV3 的「正在想」那一行。 */
   thinking: Map<number, string>
+  /** 引用核对结论。null = 没核对完（被跳过 / 中断），完成态不能说「都核对过」。 */
+  verification: { supported: number; doubtful: number } | null
+  /** 「定位存疑句子」：打开存疑高亮并滚到第一处。 */
+  onLocateDoubts: () => void
 }) {
   const active = nodes.find((n) => n.lifecycle === 'active')
   const doneTools = toolCalls.filter((t) => t.ok === true)
   const failedTools = toolCalls.filter((t) => t.ok === false)
   // 失败的节点。后端 `agent_nodes.py:164` 会发 lifecycle='failed'。
   const failed = nodes.find((n) => n.lifecycle === 'failed')
+
+  if (runState === 'completed' && !errorInfo && !failed) {
+    return (
+      <DoneResult
+        citations={citations}
+        verification={verification}
+        onLocateDoubts={onLocateDoubts}
+      />
+    )
+  }
   // 最新一轮的思考摘要。取最大 turn——一次研究有多轮模型请求，
   // 画板只显示当前这一轮在想什么。
   const latestThinking = latestThinkingOf(thinking)
@@ -103,6 +123,88 @@ export function ResearchDetail({
           {latestThinking}
         </p>
       ) : null}
+    </div>
+  )
+}
+
+/** 右栏外框（画板：白底、10px 圆角、发丝线 + 1px 浮起）。 */
+const PANEL =
+  'rounded-[10px] bg-surface p-3.5 pb-3 shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_10%,transparent),0_1px_3px_rgb(20_22_26/0.06)]'
+
+/** 结果行（画板：36px 高、顶部发丝线、左侧 64px 标签列）。 */
+const RESULT_ROW = 'flex h-9 items-center gap-2.5 border-t-[0.5px] border-hairline'
+
+/**
+ * 已完成态的右栏：画板 `CardV3.dc.html` 的「研究结果」——
+ * 来源（叠放图标 + 数量 + 跳到来源清单）与引用核对（支持 / 存疑 + 定位存疑句）。
+ *
+ * 数量按「处引用」计，不说「个来源」——与进度卡、来源清单同一口径（2026-11-28 定）。
+ */
+function DoneResult({
+  citations,
+  verification,
+  onLocateDoubts,
+}: {
+  citations: Citation[]
+  verification: { supported: number; doubtful: number } | null
+  onLocateDoubts: () => void
+}) {
+  const icons = toProgressSources(citations).slice(0, 4)
+
+  return (
+    <div className={PANEL}>
+      <div className="flex items-center gap-2">
+        <span className="flex h-5 w-5 items-center justify-center rounded-[6px] bg-evidence-tint text-evidence">
+          <CheckIcon size={12} strokeWidth={2.4} />
+        </span>
+        <span className="text-[12px] text-body-secondary">研究结果</span>
+      </div>
+      <p className="mt-1.5 mb-0 text-[15px] leading-[22px] font-semibold text-title">
+        {verification ? '报告已写完，每处引用都核对过' : '报告已写完'}
+      </p>
+
+      <ul className="mt-2 mb-0 list-none p-0 text-[13px]">
+        {citations.length > 0 ? (
+          <li className={RESULT_ROW}>
+            <span className="w-16 flex-none text-body-secondary">来源</span>
+            <span aria-hidden="true" className="flex [&>*+*]:-ml-1">
+              {icons.map((icon) => (
+                <SourceIcon key={icon.key} kind={icon.kind} sourceType={icon.sourceType} size={18} ringed />
+              ))}
+            </span>
+            <span className="text-title">共 {citations.length} 处引用</span>
+            <span className="flex-1" />
+            <a href="#report-sources" className="text-[12.5px] text-title no-underline hover:underline">
+              来源清单 ↓
+            </a>
+          </li>
+        ) : null}
+        {verification ? (
+          <li className={`${RESULT_ROW} gap-2`}>
+            <span className="w-16 flex-none text-body-secondary">引用核对</span>
+            <span className="inline-flex items-center gap-1 rounded-pill bg-evidence-tint py-px pr-[9px] pl-1.5 text-[12px] font-medium text-evidence-text">
+              <CheckIcon size={11} strokeWidth={2.6} />
+              {verification.supported} 处有原文支持
+            </span>
+            {verification.doubtful > 0 ? (
+              <span className="inline-flex items-center gap-1 rounded-pill bg-caution-bg py-px pr-[9px] pl-1.5 text-[12px] font-medium text-caution">
+                <WarnIcon size={11} strokeWidth={2.4} />
+                {verification.doubtful} 处存疑
+              </span>
+            ) : null}
+            <span className="flex-1" />
+            {verification.doubtful > 0 ? (
+              <button
+                type="button"
+                onClick={onLocateDoubts}
+                className="cursor-pointer border-0 bg-transparent p-0 text-[12.5px] text-title hover:underline"
+              >
+                定位存疑句子
+              </button>
+            ) : null}
+          </li>
+        ) : null}
+      </ul>
     </div>
   )
 }

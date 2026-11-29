@@ -10,13 +10,14 @@ import {
   FaithfulnessPending,
 } from '../FaithfulnessPanel'
 import { ReportBody, type DoubtInfo, type ReportCitation } from '../ReportBody'
+import { SourceList } from '../SourceList'
 
 /**
  * 报告区：引用核对结论 + 正文 + 回到底部 + 收尾统计。
  *
  * 视觉规格来自设计稿 `docs/design/handoff/screens/research/ResearchDone.dc.html`：
  * 顶部一行是「研究报告」+ 绿色标签「N 处引用里 N 处找到原文支持」+
- * 「N 处存疑」按钮；正文单栏；末尾是收尾统计与「查看完整报告 ↗」。
+ * 「N 处存疑」按钮；正文单栏；末尾是来源清单、收尾统计与「查看完整报告 ↗」。
  */
 
 export interface ResearchReportProps {
@@ -158,6 +159,16 @@ export function ResearchReport({
             ↓
           </span>
         </button>
+      ) : null}
+
+      {/* 来源清单：画板只在「研究完成」态画；进行中引用表还在增长，不渲染。 */}
+      {runState === 'completed' ? (
+        <SourceList
+          text={streamedText}
+          citations={Array.from(citationMap.values(), (c) => c.reference)}
+          doubtful={doubtful}
+          onSelectCitation={onSelectCitation}
+        />
       ) : null}
 
       {/* 收尾统计 */}

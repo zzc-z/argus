@@ -1,7 +1,7 @@
 'use client'
 
 import { AnimatePresence, m } from 'motion/react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 
 import { EASE } from '@/lib/motion'
 
@@ -15,7 +15,9 @@ import { EASE } from '@/lib/motion'
  * - 平时浅绿底深绿字；悬停或聚焦时实心绿白字 + 3px 荧光色光晕（0.16 秒过渡）
  * - 存疑：1.5px 琥珀描边的空心方块
  * - 悬停卡在角标下方 27px、向左偏 278px，顶部一个小三角指着角标；
- *   卡片从下方 8px 升起淡入（0.18 秒）
+ *   卡片从下方 8px 升起淡入（0.18 秒）。角标靠近正文栏左边时，向左 278px
+ *   会伸出内容面板被裁掉——打开时量一次，超出就往回推，小三角反向移动
+ *   保持指着角标（见 `useKeepInside`）
  * - 鼠标离开 160ms 后才收起：从角标移进卡片要经过 10px 空隙，立即收会闪掉，
  *   卡片里的「打开原文」就点不到了
  *
@@ -57,6 +59,9 @@ export function CitationBadge({
 }: CitationBadgeProps) {
   const [open, setOpen] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cardRef = useRef<HTMLSpanElement>(null)
+  const caretRef = useRef<HTMLSpanElement>(null)
+  useKeepInside(open, cardRef, caretRef)
   // onOpenChange 每次渲染都可能是新函数；用 ref 读最新的，不让它进依赖。
   const onOpenChangeRef = useRef(onOpenChange)
   useEffect(() => {
@@ -119,9 +124,11 @@ export function CitationBadge({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
             transition={{ duration: 0.18, ease: EASE }}
+            ref={cardRef}
             className="absolute top-[27px] left-[-278px] z-30 block"
           >
             <span
+              ref={caretRef}
               aria-hidden="true"
               className="absolute top-[-6px] left-[280px] z-10 h-3 w-3 rotate-45 bg-surface shadow-[-0.5px_-0.5px_0_var(--caret-edge)]"
             />
@@ -131,6 +138,48 @@ export function CitationBadge({
       </AnimatePresence>
     </span>
   )
+}
+
+/** 卡片默认相对角标的左偏移与小三角位置（画板值，与上面的类名一致）。 */
+const CARD_LEFT = -278
+const CARET_LEFT = 280
+/** 卡片离裁剪边界至少留的空隙；小三角离卡片两端至少留的距离。 */
+const EDGE_GAP = 12
+const CARET_INSET = 16
+
+/**
+ * 卡片打开时把它推回最近的裁剪容器以内。
+ *
+ * 直接改 DOM 的 `left` 而不是存 state：这是一次纯布局测量，放进 state 会
+ * 多一轮渲染、先画在错位置再跳回来（闪一下）。`useLayoutEffect` 在浏览器
+ * 绘制前执行，用户看不到错位的那一帧。
+ */
+function useKeepInside(
+  open: boolean,
+  cardRef: RefObject<HTMLSpanElement | null>,
+  caretRef: RefObject<HTMLSpanElement | null>,
+) {
+  useLayoutEffect(() => {
+    const card = cardRef.current
+    const caret = caretRef.current
+    if (!open || !card || !caret) return
+    const rect = card.getBoundingClientRect()
+    const bounds = clipBoundsOf(card)
+    const overLeft = bounds.left + EDGE_GAP - rect.left
+    const overRight = rect.right - (bounds.right - EDGE_GAP)
+    const shift = overLeft > 0 ? overLeft : -Math.max(0, overRight)
+    const caretLeft = Math.min(Math.max(CARET_LEFT - shift, CARET_INSET), rect.width - CARET_INSET)
+    card.style.left = `${CARD_LEFT + shift}px`
+    caret.style.left = `${caretLeft}px`
+  }, [open, cardRef, caretRef])
+}
+
+/** 最近一个会裁剪内容的祖先（overflow 不是 visible）的边界；都没有就用视口。 */
+function clipBoundsOf(el: HTMLElement): DOMRect {
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    if (getComputedStyle(node).overflowX !== 'visible') return node.getBoundingClientRect()
+  }
+  return new DOMRect(0, 0, window.innerWidth, window.innerHeight)
 }
 
 function toneOf(doubtful: boolean, open: boolean): string {

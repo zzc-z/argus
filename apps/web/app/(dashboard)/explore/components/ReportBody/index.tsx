@@ -212,6 +212,14 @@ function BlockView({
           </table>
         </div>
       )
+    case 'code':
+      // 代码原样显示：不解析角标与粗体（代码里的 `[1]` 是数组下标，不是引用）。
+      return (
+        <pre className="my-3 overflow-x-auto rounded-row bg-subtle px-3.5 py-3 font-code text-[13px] leading-[21px] text-title shadow-[inset_0_0_0_0.5px_var(--ring)]">
+          <code>{block.code}</code>
+          {cursor ? <Cursor /> : null}
+        </pre>
+      )
     default:
       return null
   }
@@ -256,6 +264,8 @@ function blockTextOf(block: Block): string {
       return block.items.join('')
     case 'table':
       return block.rows.map((r) => r.join('')).join('')
+    case 'code':
+      return block.code
     default:
       return ''
   }

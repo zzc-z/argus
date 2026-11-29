@@ -9,6 +9,7 @@ import { enterVariants, staggerContainer } from '@/lib/motion'
 import { SendIcon, type GlyphIcon } from '../../icons'
 import type { SlashCommand } from '../../constants'
 import { SlashCommandPopover } from '../SlashCommandPopover'
+import { TemplateCard, type TemplatePreview } from '../TemplateCard'
 
 /**
  * 研究页空状态（还没提问）。
@@ -63,6 +64,8 @@ export interface ResearchTemplate {
   prompt: string
   /** 图标。画板的内联 SVG（见 `explore/icons.tsx`）。 */
   icon: GlyphIcon
+  /** 卡片上的缩略预览画哪种产出（报告 / 对照表 / 结论列表）。 */
+  preview: TemplatePreview
 }
 
 export function ResearchEmpty({
@@ -196,7 +199,7 @@ export function ResearchEmpty({
       {/* 模板卡 */}
       <m.div variants={enterVariants} className="mt-[34px] w-full">
         <div className="px-1 pb-2.5 text-[12.5px] text-body-tertiary">从模板开始</div>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-3 gap-4">
           {templates.map((tpl) => (
             <TemplateCard key={tpl.title} template={tpl} onPick={() => onChange(tpl.prompt)} />
           ))}
@@ -209,29 +212,5 @@ export function ResearchEmpty({
         内容由 AI 生成，结论请以引用原文为准
       </m.p>
     </m.div>
-  )
-}
-
-/** 一张模板卡。点它把模板填进输入框。 */
-function TemplateCard({ template, onPick }: { template: ResearchTemplate; onPick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onPick}
-      className="rounded-card bg-subtle p-3.5 text-left shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_6%,transparent)] transition-shadow hover:bg-surface hover:shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_14%,transparent)] hover:shadow-card-hover"
-    >
-      <span className="flex items-center gap-2">
-        <span
-          aria-hidden="true"
-          className="flex h-[26px] w-[26px] items-center justify-center rounded-[8px] bg-surface text-body shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_8%,transparent)]"
-        >
-          <template.icon size={14} strokeWidth={1.9} />
-        </span>
-        <span className="text-[14px] font-semibold text-title">{template.title}</span>
-      </span>
-      <span className="mt-2 block text-[12.5px] leading-[19px] text-body-secondary">
-        {template.description}
-      </span>
-    </button>
   )
 }
