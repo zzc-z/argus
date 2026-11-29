@@ -1,7 +1,7 @@
 # UI 改版进度记录
 
 > 2026-11-28。给接手的新会话读——**先读这份，再读 `IMPLEMENTATION-PLAN.md`**。
-> 最后更新：2026-11-28 21:40（阶段 2 的 CR 已跑完并修完；文档已按实际实现更新）
+> 最后更新：2026-11-28 22:50（阶段 2 全部完成：CR / 视觉审查 / 差距盘点 / 文档更新）
 
 ## 一句话状态
 
@@ -9,23 +9,25 @@
 master**：1A 研究页、1B 资料库（`bc92183`）、1C 设置（`cf883d6`）。三页不再有
 `.module.css` 与 Material 图标。
 
-**阶段 2 进行中**：
+**阶段 2 全部完成**：
 
 - ✅ **视觉还原批次**已提交（见下方「视觉还原批次」）
-- ✅ **`/code-review high`（`6d4889a..HEAD`）已跑完**：10 条发现，逐条独立核实后
-  **全部成立**，已修完并提交（`dd6b18b`）
+- ✅ **`/code-review high`（`6d4889a..HEAD`）**：10 条发现，逐条独立核实后
+  **全部成立**，已修完（`dd6b18b`）
 - ✅ **「新建会话」既有 bug**（点了回不到空白页）已修（`db9655f`）
-- ✅ **阶段 3 文档统一更新**已完成：`AGENTS.md` `apps/web/CONTRIBUTING.md`
+- ✅ **视觉 + 动效审查**（103 文件）：11 条成立，已修（`f3cc9d7`）——
+  暗色描边失效、reduced-motion 只覆盖了一半、thinking 事件未接入、
+  空状态模板浮层、类型筛选缺两项、弹窗缺 aria-modal
+- ✅ **设计稿差距盘点**：19 条记进 `docs/TODO-design-gaps.md`（`a615f19`）
+- ✅ **阶段 3 文档统一更新**：`AGENTS.md` `apps/web/CONTRIBUTING.md`
   `docs/CONVENTIONS.md` `docs/STRUCTURE.md`（`4d5c920`）——**按实际实现写的**，
   不是照抄 IMPLEMENTATION-PLAN.md（计划里的图标策略与实现不符）
-- 🔄 **视觉 + 动效审查**：agent 在跑
-- 🔄 **设计稿差距盘点**（「画了但做不到 / 没做」）：agent 在跑，结果进
-  `docs/TODO-design-gaps.md`
 
 **未做**：`.claude/rules/web.md` 的 W1/W2/W6 仍按旧规则（组件形式 / `.module.css` /
 Material Symbols 图标）——与改版后的实现不符。**该文件在 `.claude/` 下，
 hook 禁止自动写入，需要用户明确放行**。不改的后果：下次 `/code-review` 会按
 旧 W2 把改版页的 Tailwind 写法报成违规（假阳性）。
+要改的具体内容已写进 `IMPLEMENTATION-PLAN.md` 的「阶段 3 要改的规则」节。
 
 ## 视觉还原批次（已提交）
 
@@ -131,7 +133,9 @@ running 时出现（`disabled && onStop != null`）。但「取消失败静默�
 | 视觉还原 | `702e8ef` | 三页按画板逐项还原 + 修视觉打磨带进来的 6 个问题（表格 key 重复 / 来源卡溢出 / recall 漏档 / 模板图标类型 / doubtful 类型 / 空状态脚注） |
 | CR 修复 | `dd6b18b` | 阶段 2 的 `/code-review high` 10 条全修 |
 | 修复 | `db9655f` | 「新建会话」点了回不到空白页 |
+| 视觉修复 | `f3cc9d7` | 视觉审查：暗色描边 13 处 + reduced-motion + thinking 接入 + 空状态模板浮层 + 类型筛选 + aria-modal |
 | 文档 | `4d5c920` | 阶段 3：`AGENTS.md` `apps/web/CONTRIBUTING.md` `docs/CONVENTIONS.md` `docs/STRUCTURE.md` 按实际实现更新 |
+| 文档 | `a615f19` | `docs/TODO-design-gaps.md`：设计稿还原差距 19 条（A 后端缺数据 / B 已替代 / C 真待办） |
 
 ## 已完成的工作
 
