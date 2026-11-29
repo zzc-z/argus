@@ -30,11 +30,16 @@ export const CARD_RING_SHADOW =
 export const CHIP_RING_SHADOW =
   'shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_12%,transparent)]'
 
-/** 白色大列表 / 步骤卡的外圈：`--ring` + 1px 浮起。 */
-export const LIST_SHADOW = 'shadow-[0_0_0_0.5px_var(--ring)] shadow-list'
+/**
+ * 白色大列表的外圈：`--ring` 发丝线 + 1px 浮起。
+ *
+ * **两层必须写进同一个 shadow 值**：`shadow-[…]` 与 `shadow-list` 这类工具类
+ * 写的是同一个 `--tw-shadow` 变量，叠两个类只有一个生效（另一层静默丢失）。
+ */
+export const LIST_SHADOW = 'shadow-[0_0_0_0.5px_var(--ring),var(--shadow-stack-list)]'
 
 /** 步骤卡 / 队列列表：与 LIST_SHADOW 同形，浮起稍重（.05）。 */
-export const CARD_SHADOW = 'shadow-[0_0_0_0.5px_var(--ring)] shadow-card-float'
+export const CARD_SHADOW = 'shadow-[0_0_0_0.5px_var(--ring),var(--shadow-stack-card)]'
 
 /** 添加资料弹窗的阴影：发丝线 .18 + 双层大投影。 */
 export const DIALOG_SHADOW =

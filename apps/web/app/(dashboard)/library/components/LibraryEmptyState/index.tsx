@@ -61,6 +61,16 @@ const FAN_PAPERS = [
   },
 ] as const
 
+/**
+ * 步骤卡悬停：上浮 3px，弹簧过渡（停得干脆、不来回晃）。
+ * 过渡写在目标里，只作用于悬停，不改入场节奏；系统「减少动态效果」时
+ * `MotionConfig reducedMotion="user"` 会跳过位移。
+ */
+const CARD_HOVER = {
+  y: -3,
+  transition: { type: 'spring', stiffness: 420, damping: 28 },
+} as const
+
 /** 步骤 1 卡片底部那一排缩小的文件图标（只有纸张与色带，没有字）。 */
 const MINI_PAPERS = [
   'fill-file-pdf',
@@ -216,7 +226,8 @@ function StepCard({
   return (
     <m.li
       variants={enterVariants}
-      className={`flex flex-col rounded-card bg-surface px-4 pt-4 pb-3.5 ${CARD_SHADOW}`}
+      whileHover={CARD_HOVER}
+      className={`flex flex-col rounded-card bg-surface px-4 pt-4 pb-3.5 transition-shadow duration-200 hover:shadow-[0_0_0_0.5px_var(--ring),var(--shadow-stack-hover)] motion-reduce:transition-none ${CARD_SHADOW}`}
     >
       <div className="flex items-center gap-2">
         <span

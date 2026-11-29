@@ -16,8 +16,10 @@ import { BTN_PRIMARY_SHADOW, FOCUS_RING } from '../../lib/styles'
  * 删除前弹一个气泡确认：**「删除后，研究将不能再检索和引用它们」**——这是不可
  * 撤销的操作（连带删掉它的全部切片与向量），必须在动手前把后果说清楚。
  *
- * 定位：整条在列表区域末尾用 `sticky bottom-7` 钉住，列表很长时也始终浮在面板
- * 底部 28px 处（画板里是 `absolute; bottom: 28px`）。
+ * 定位：画板里浮在面板底部 28px 处（`absolute; bottom: 28px`）。这里用
+ * `mt-auto` 把容器推到列表区域（撑满面板的 flex 列）的底部——列表只有几行时
+ * 也停在面板底部，而不是贴着最后一行把它盖住；列表很长时 `sticky bottom-7`
+ * 让它随滚动始终钉在底部。
  */
 export interface LibraryBatchBarProps {
   selectedCount: number
@@ -38,7 +40,7 @@ export function LibraryBatchBar({
   const [confirming, setConfirming] = useState(false)
 
   return (
-    <div className="pointer-events-none sticky bottom-7 z-20 h-0">
+    <div className="pointer-events-none sticky bottom-7 z-20 mt-auto h-0">
       <AnimatePresence>
         {selectedCount > 0 ? (
           <m.section

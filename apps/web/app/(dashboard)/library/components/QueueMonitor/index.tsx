@@ -48,7 +48,7 @@ export function QueueMonitor({ items, onFilesSelected, onViewInLibrary }: QueueM
           variants={staggerContainer}
           initial="hidden"
           animate="visible"
-          className="m-0 list-none rounded-[12px] bg-surface p-1 shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_10%,transparent)] shadow-card-float"
+          className="m-0 list-none rounded-[12px] bg-surface p-1 shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_10%,transparent),var(--shadow-stack-card)]"
         >
           {items.map((item) => (
             <QueueRow

@@ -76,15 +76,23 @@ export default function LibraryPage() {
     versionId: number
     title: string
   } | null>(null)
+  /**
+   * 列表请求序号。首屏、轮询、操作后的 refresh 三处都会写 `sources`，
+   * 每发一次请求 +1，响应回来时序号不是最新就丢掉——否则删资料前发出的
+   * 那次轮询晚到，会把刚删掉的行盖回来。
+   */
+  const listSeqRef = useRef(0)
 
   useEffect(() => {
     const controller = new AbortController()
 
     async function load() {
+      listSeqRef.current += 1
+      const seq = listSeqRef.current
       try {
         const items = await loadSources(controller.signal)
         if (controller.signal.aborted) return
-        setSources(items)
+        if (seq === listSeqRef.current) setSources(items)
       } catch (err: unknown) {
         if (controller.signal.aborted) return
         // 401 不在这里报：登录态由布局层的 AuthGuard 负责（未登录时它把
@@ -105,6 +113,48 @@ export default function LibraryPage() {
     void load()
     return () => controller.abort()
   }, [])
+
+  // 列表里还有没处理完的资料时，自己隔一会儿重拉一次，直到全部进入终态。
+  // 弹窗开着时它有自己的逐条轮询，这里让开，避免两边同时打请求。
+  const hasProcessing = sources.some((s) => s.status !== 'indexed' && s.status !== 'failed')
+  const shouldPoll = hasProcessing && !dialogOpen
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const startedAt = Date.now()
+    let timer: ReturnType<typeof setTimeout> | null = null
+
+    // 自调度：上一次请求回来后才排下一拍，慢请求不会堆叠（web.md W5）。
+    const tick = async () => {
+      listSeqRef.current += 1
+      const seq = listSeqRef.current
+      try {
+        const items = await loadSources(controller.signal)
+        if (controller.signal.aborted) return
+        if (seq === listSeqRef.current) setSources(items)
+      } catch {
+        // 单次失败不打断：下一拍再试。真失败会落在资料自己的 status 上。
+        if (controller.signal.aborted) return
+      }
+      // 轮询有上限：摄取跑在后端进程里，后端中途重启会让资料永远停在中间态
+      // （后端目前没有启动时回收，见 docs/TODO-backend.md），不设上限页面
+      // 开着就每 1.5 秒拉一次全量、永不停。到点后停下，刷新页面会重新开始。
+      if (Date.now() - startedAt >= LIST_POLL_MAX_MS) return
+      timer = setTimeout(() => {
+        void tick()
+      }, LIST_POLL_MS)
+    }
+    if (shouldPoll) {
+      timer = setTimeout(() => {
+        void tick()
+      }, LIST_POLL_MS)
+    }
+
+    return () => {
+      controller.abort()
+      if (timer !== null) clearTimeout(timer)
+    }
+  }, [shouldPoll])
 
   const groups = groupSources(sources)
   const visibleGroups = sortGroups(
@@ -143,8 +193,11 @@ export default function LibraryPage() {
    * 「哪些行同组」——那是后端的判断，前端不该猜。
    */
   const refresh = async () => {
+    listSeqRef.current += 1
+    const seq = listSeqRef.current
     try {
       const items = await loadSources()
+      if (seq !== listSeqRef.current) return
       setSources(items)
       setErrorText(null)
     } catch (err) {
@@ -368,7 +421,10 @@ function LibraryBody({
   }
 
   return (
-    <div className="relative flex flex-1 flex-col px-10 pt-2.5 pb-8">
+    // 有勾选时底部多留出批量条的高度：列表滚到底，最后一行能露在批量条上方。
+    <div
+      className={`relative flex flex-1 flex-col px-10 pt-2.5 ${selectedKeys.size > 0 ? 'pb-24' : 'pb-8'}`}
+    >
       <div className="mx-auto w-full max-w-[1080px]">
         <LibraryFilterBar
           status={statusFilter}
@@ -470,6 +526,12 @@ type VersionProgress = 'processing' | 'indexed' | 'failed'
 
 /** 轮询间隔。与添加资料弹窗的队列轮询同一节奏。 */
 const VERSION_POLL_MS = 1500
+
+/** 列表有资料在处理时的重拉间隔。与弹窗逐条轮询同一节奏。 */
+const LIST_POLL_MS = 1500
+
+/** 列表轮询最长持续多久（10 分钟）。正常摄取远短于此，超过多半是卡住了。 */
+const LIST_POLL_MAX_MS = 10 * 60 * 1000
 
 /**
  * 轮询一个新版本直到终态，返回停止函数（给 effect 当 cleanup）。
