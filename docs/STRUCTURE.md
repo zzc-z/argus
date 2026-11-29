@@ -33,6 +33,7 @@ argus/
 | `CONVENTIONS.md` | 代码规范（命名 / 嵌套 / 状态 / a11y / token） |
 | `LOCAL-DEV.md` | 本地环境。**新会话接手先读这份**——几件「做错不报错、只表现为数据是旧的」的事写在这里 |
 | `TODO-frontend-a11y-platform-ui.md` | 前端待办：a11y 缺口 + 平台 UI 原语 + 主题机制三处问题 |
+| `TODO-design-gaps.md` | 前端待办：设计稿画了但代码做不到 / 没实现的条目（A 后端缺数据 / B 已替代 / C 真待办） |
 
 > `prd/` 是只读的设计文档，**不随实现改动**。
 

@@ -1,7 +1,7 @@
 # UI 改版进度记录
 
 > 2026-11-28。给接手的新会话读——**先读这份，再读 `IMPLEMENTATION-PLAN.md`**。
-> 最后更新：2026-11-28 07:50（视觉还原改动**已收尾并提交**；下一步进阶段 2 的 `/code-review high`）
+> 最后更新：2026-11-28 21:40（阶段 2 的 CR 已跑完并修完；文档已按实际实现更新）
 
 ## 一句话状态
 
@@ -9,8 +9,23 @@
 master**：1A 研究页、1B 资料库（`bc92183`）、1C 设置（`cf883d6`）。三页不再有
 `.module.css` 与 Material 图标。
 
-**「按设计稿逐项还原」的视觉打磨已完成并提交**（见下方「视觉还原批次」）。
-下一步：进阶段 2 的 `/code-review high`（范围 `6d4889a..HEAD`），然后视觉 + 动效审查。
+**阶段 2 进行中**：
+
+- ✅ **视觉还原批次**已提交（见下方「视觉还原批次」）
+- ✅ **`/code-review high`（`6d4889a..HEAD`）已跑完**：10 条发现，逐条独立核实后
+  **全部成立**，已修完并提交（`dd6b18b`）
+- ✅ **「新建会话」既有 bug**（点了回不到空白页）已修（`db9655f`）
+- ✅ **阶段 3 文档统一更新**已完成：`AGENTS.md` `apps/web/CONTRIBUTING.md`
+  `docs/CONVENTIONS.md` `docs/STRUCTURE.md`（`4d5c920`）——**按实际实现写的**，
+  不是照抄 IMPLEMENTATION-PLAN.md（计划里的图标策略与实现不符）
+- 🔄 **视觉 + 动效审查**：agent 在跑
+- 🔄 **设计稿差距盘点**（「画了但做不到 / 没做」）：agent 在跑，结果进
+  `docs/TODO-design-gaps.md`
+
+**未做**：`.claude/rules/web.md` 的 W1/W2/W6 仍按旧规则（组件形式 / `.module.css` /
+Material Symbols 图标）——与改版后的实现不符。**该文件在 `.claude/` 下，
+hook 禁止自动写入，需要用户明确放行**。不改的后果：下次 `/code-review` 会按
+旧 W2 把改版页的 Tailwind 写法报成违规（假阳性）。
 
 ## 视觉还原批次（已提交）
 
@@ -46,6 +61,44 @@ master**：1A 研究页、1B 资料库（`bc92183`）、1C 设置（`cf883d6`）
 | **`doubtful` 从 `Set` 变 `Map` 后 3 个组件没跟上** | `ReportBody` / `ResearchReport` / `ResearchView` 的 prop 类型还是 `ReadonlySet<number>` |
 | **空状态缺底部脚注** | 画板 `ResearchEmpty.dc.html:94` 有「内容由 AI 生成，结论请以引用原文为准」，只在非空状态实现了 |
 
+### 阶段 2 的 CR（`/code-review high 6d4889a..HEAD`，已修完）
+
+10 条发现，**逐条独立核实后全部成立**（不照抄 CR 的判断）：
+
+| # | 位置 | 问题 | 修法 |
+|---|---|---|---|
+| 1 | `explore/page.tsx:926` | 「N 处存疑」按钮点了没反应——`doubtfulSentences` 无条件传给 `ReportBody`，`showDoubtful` 根本没参与这条链路 | 受 `showDoubtful` 控制；补画板的提示文案 |
+| 2 | `explore/steps.ts:53` | 后端 `lifecycle="failed"` 被画成 pending（灰圈「未开始」），失败信息全丢 | `StepStatus` 加 `failed` 态 + 琥珀叉号 |
+| 3 | `explore/page.tsx:884` | `toProgressSteps(nodes, null)` → 正在跑的那一步**没有实时耗时** | 新增 `useRunClock` hook |
+| 4 | `ResearchEmpty/index.tsx:119` | 三个不同语义的按钮（添加资料 / 检索范围 / 选择模板）**全接到 `onOpenTemplates`** | ⊕ →资料库链接；范围胶囊 → 静态说明（后端无 scope 字段） |
+| 5 | `ResearchEmpty/index.tsx:65` | 空状态用自己的 `useState`，父级 `promptValue` 改不到它 → `?question=` 预填丢失 | 改受控 |
+| 6 | `explore/page.tsx:958` | 「N 个来源」数的是**引用条数** | 按用户定的口径用引用数，文案改「N 处引用」；顺带接上死代码的来源胶囊图标 |
+| 7 | `library/LibraryRow/index.tsx:80` | 行内进度条画**生效版**的阶段，组状态却按「组内最坏一条」算 | 同一条版本既决定状态也决定阶段 |
+| 8 | `library/AddSourceDialog/index.tsx:138` | 弹窗关闭后轮询链不停（组件常驻，卸载清理帮不上忙） | 关闭时停掉所有链 |
+| 9 | `explore/page.tsx:801` | 取消失败被 catch 吞掉，界面却切「已完成」 | 给用户一条错误提示 |
+| 10 | `ResearchDetail/index.tsx:54` | 失败时仍写「报告已写完，每处引用都核对过」 | 失败 > 运行中 > 完成 分优先级 |
+
+**另有一条 CR 漏了的**（我自己发现）：`explore/sources.ts` 的
+`toProgressSources` / `uniqueSources` 是**死代码**——`ProgressCard` 的
+`sources` prop 从没被传过，画板上那个叠放的来源图标胶囊根本没渲染。
+与 #6 同根因，已一并修。
+
+**CR 描述有误的一处**：#9 说「停止按钮在已完成时仍渲染」——不对，停止键只在
+running 时出现（`disabled && onStop != null`）。但「取消失败静默」那部分是真的。
+
+### 「新建会话」既有 bug（已修，`db9655f`）
+
+点「新建会话」后 URL 上的 run 参数清掉了，但页面的 connect effect 会重跑
+（`runId` 来自 `useSearchParams`，改 URL 会让它更新），无 id 时走「问后端
+最近一轮」的回退，把刚才那一轮又接回来。
+
+**后端救不了这个场**：已跑完的 run **不算「被取消」**（后端要留着它，用户刷新
+页面时靠它重放报告），所以它在 `latest_for_user` 里照样会被返回。
+
+修法在前端：加 `skipFallbackRef`。「新建会话」把它置上，之后无 id 时不再
+回退；用户提新问题时（`start`）恢复回退能力——否则提完问题刷新，页面会一片
+空白，用户以为白问了。
+
 ## 分支与提交
 
 分支：`feat/ui-redesign`（从 master `9d86a69` 起）——**已 merge 进 master**（`6d4889a`）
@@ -70,6 +123,15 @@ master**：1A 研究页、1B 资料库（`bc92183`）、1C 设置（`cf883d6`）
 | 0.6 | `f98c5e6` | 后端 4 个端点 + 前端类型镜像 |
 | — | `423be54` | 设计交付包与实施计划进仓库（`docs/design/`） |
 | 修复 | `c0ebbc1` `f19ff35` `d26fa5a` `c29e618` `7ff7c82` `a291ff0` `04ea588` `f5f83ce` `0320112` `d3f44f0` `18f321e` | 自审 7 条 + CR 两轮 23 条 |
+
+阶段 2 在 master 上继续做：
+
+| 阶段 | 提交 | 内容 |
+| --- | --- | --- |
+| 视觉还原 | `702e8ef` | 三页按画板逐项还原 + 修视觉打磨带进来的 6 个问题（表格 key 重复 / 来源卡溢出 / recall 漏档 / 模板图标类型 / doubtful 类型 / 空状态脚注） |
+| CR 修复 | `dd6b18b` | 阶段 2 的 `/code-review high` 10 条全修 |
+| 修复 | `db9655f` | 「新建会话」点了回不到空白页 |
+| 文档 | `4d5c920` | 阶段 3：`AGENTS.md` `apps/web/CONTRIBUTING.md` `docs/CONVENTIONS.md` `docs/STRUCTURE.md` 按实际实现更新 |
 
 ## 已完成的工作
 
