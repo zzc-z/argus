@@ -3,218 +3,240 @@
 /**
  * 报告详情页 —— `/report/[id]`。
  *
- * ## 页面能显示什么
+ * 设计稿没有单独画「报告页」：研究完成后的研究页就是读报告的地方
+ * （`docs/design/handoff/screens/research/ResearchDone.dc.html`）。这页按那张
+ * 画板还原，正文 / 角标 / 来源卡 / 来源清单直接复用研究页的组件。
  *
- * 后端 `GET /api/v1/reports/{id}` 只返回这些：
- *   - `question`（原始提问，当标题用）· `created_at` · token 数 · 耗时
- *   - `content`（正文 markdown 原文）
- *   - `citations[]`（角标 + 切片信息 + 资料名 + 摘要 + 被引次数）
+ * 后端 `GET /api/v1/reports/{id}` 只有 `question` / `content` / `citations` 与
+ * 收尾统计，所以画板里这几样不画：
+ * - 进度卡：历史报告没有五个步骤的现场，只留一行完成时间与用时；
+ * - 「N 处引用里 N 处找到原文支持」与「N 处存疑」：引用核对结果没有落盘。
  *
- * 早期版本这页是整页 mock：规格矩阵、benchmark 柱状图、TCO 成本卡、
- * 决策项表、agent 逐步日志、技术演进时间线、相关报告推荐——**后端一个
- * 字段都没有**，那些组件已随 mock 一起删除。留空壳不如不留。
- *
- * 现在的形态：一个「带角标的 markdown 报告阅读器」+ 右侧引用面板。
+ * 底部追问框读报告时收成小胶囊，见 `explore/components/CollapsibleComposer`。
  */
 
-import * as React from 'react'
-import { use, useCallback, useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { use, useEffect, useRef, useState } from 'react'
 
-import { PageLayout } from '@/components/common/PageLayout'
-import { ChapterSection } from './components/ChapterSection'
-import { SourcesPanel } from './components/SourcesPanel'
-import { RelatedReports } from './components/RelatedReports'
-import { ResearchDock } from './components/ResearchDock'
+import { Toolbar } from '@/components/shell/Toolbar'
+import { fetchReport, type ReportCitationV, type ReportDetailV } from '@/lib/api/reports'
+import type { ReferenceV } from '@/lib/api/sse'
+import { fetchChunks } from '@/lib/api/sources'
 
-import { fetchReport, fetchReports, type ReportDetailV, type ReportSummaryV } from '@/lib/api/reports'
-import styles from './page.module.css'
+import { CollapsibleComposer } from '../../explore/components/CollapsibleComposer'
+import { ReportBody, type DoubtInfo, type ReportCitation } from '../../explore/components/ReportBody'
+import { SourceList } from '../../explore/components/SourceList'
+import { SLASH_COMMANDS, type SlashCommand } from '../../explore/constants'
+import { formatDuration } from '../../explore/formatElapsed'
 
 /**
- * 加载结果。
- *
- * 刻意**不**用 `loading | error | ready` 三态判别联合 + 在 effect 里
- * `setState({kind:'loading'})`——那个写法触发级联渲染（React 的
- * `react-hooks/set-state-in-effect` 规则会报）。
- *
- * 改成「结果 + 它属于哪个 id」：加载中与否从 `loadedFor !== reportId`
- * **推导**出来，而不是主动去 set。切换 id 时旧数据还在，但 id 对不上，
- * 页面照样显示加载态——用户看不到上一次报告的内容闪一下。
+ * 加载结果 + 它属于哪个 id。加载中从 `loadedFor !== reportId` 推导，
+ * 不在 effect 里 set 一个 loading 态（会触发级联渲染）；切换 id 时也不会
+ * 闪出上一篇的内容。
  */
 type LoadResult =
   | { kind: 'error'; message: string; loadedFor: number }
   | { kind: 'ready'; report: ReportDetailV; loadedFor: number }
 
-export default function ReportPage({ params }: { params: Promise<{ id: string }> }) {
-  const [result, setResult] = useState<LoadResult | null>(null)
-  const [others, setOthers] = useState<ReportSummaryV[]>([])
-  // 当前高亮的角标编号。点正文角标或引用条目时更新。
-  const [highlightedN, setHighlightedN] = useState<number | undefined>()
+/** 历史报告没有落盘核对结果，没有存疑项。模块级常量，避免每次渲染新建。 */
+const NO_DOUBTS: ReadonlyMap<number, DoubtInfo> = new Map()
 
-  // Next 16 的 params 是 Promise（见 next/dist/docs 的 metadata 示例）。
-  // 用 `use()` 解包——它能在 Client Component 里同步取值，而 `await params`
-  // 会让整个组件变成 async（Client Component 不允许）。
+export default function ReportPage({ params }: { params: Promise<{ id: string }> }) {
+  // Next 16 的 params 是 Promise；Client Component 用 `use()` 同步解包。
   const { id } = use(params)
   const reportId = Number(id)
   const idValid = Number.isInteger(reportId) && reportId > 0
 
-  useEffect(() => {
-    if (!idValid) return
-    const controller = new AbortController()
+  const [result, setResult] = useState<LoadResult | null>(null)
 
-    void (async () => {
+  useEffect(() => {
+    const controller = new AbortController()
+    // 切 id 时旧请求已被 abort，但 abort 与响应到达可能交错——再用标记兜一层。
+    let cancelled = false
+    const load = async () => {
       try {
         const report = await fetchReport(reportId, controller.signal)
+        if (cancelled) return
         setResult({ kind: 'ready', report, loadedFor: reportId })
       } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') return
+        if (cancelled) return
         setResult({
           kind: 'error',
           message: err instanceof Error ? err.message : '加载失败',
           loadedFor: reportId,
         })
       }
-    })()
-
-    return () => controller.abort()
+    }
+    if (idValid) void load()
+    return () => {
+      cancelled = true
+      controller.abort()
+    }
   }, [reportId, idValid])
 
-  // 「我的其它报告」：排除当前这篇。失败就空着——它是侧栏锦上添花，
-  // 拉不到不该让整页报错。
-  useEffect(() => {
-    if (!idValid) return
-    const controller = new AbortController()
-    void (async () => {
-      try {
-        const list = await fetchReports({ limit: 6 }, controller.signal)
-        setOthers(list.items.filter((r) => r.id !== reportId))
-      } catch {
-        setOthers([])
-      }
-    })()
-    return () => controller.abort()
-  }, [reportId, idValid])
-
-  const handleCitationClick = useCallback((n: number) => {
-    setHighlightedN(n)
-  }, [])
-
-  const handleCopyMarkdown = useCallback(() => {
-    if (result?.kind !== 'ready') return
-    void navigator.clipboard?.writeText(result.report.content)
-  }, [result])
-
-  if (!idValid) {
-    return (
-      <PageLayout>
-        <p role="alert" className={styles.stateError}>
-          报告编号无效
-        </p>
-      </PageLayout>
-    )
-  }
-
-  // 加载中：还没结果，或结果是另一个 id 的。
+  if (!idValid) return <PageState title="报告" text="报告编号无效" alert />
   if (!result || result.loadedFor !== reportId) {
-    return (
-      <PageLayout>
-        <p className={styles.stateText}>正在加载报告…</p>
-      </PageLayout>
-    )
+    return <PageState title="报告" text="正在加载报告…" />
   }
-
   if (result.kind === 'error') {
-    return (
-      <PageLayout>
-        <p role="alert" className={styles.stateError}>
-          报告加载失败：{result.message}
-        </p>
-      </PageLayout>
-    )
+    return <PageState title="报告" text={`报告加载失败：${result.message}`} alert />
+  }
+  return <ReportView report={result.report} />
+}
+
+function ReportView({ report }: { report: ReportDetailV }) {
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const bottomRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const router = useRouter()
+  const [promptValue, setPromptValue] = useState('')
+  const [copied, setCopied] = useState(false)
+  const { bodies, loading, prefetch } = useChunkBodies()
+
+  const references = report.citations.map(toReference)
+  const citationMap = new Map<number, ReportCitation>(
+    references.map((reference) => [
+      reference.n,
+      {
+        reference,
+        body: bodies[reference.chunk_id],
+        loading: loading.has(reference.chunk_id),
+        onHover: () => prefetch(reference),
+      },
+    ]),
+  )
+
+  // 追问是一次**新的研究**：带着原问题跳到 `/explore` 预填，不自动提交——
+  // 自动提交等于替用户花掉一次模型调用。
+  const handleSubmit = (value: string) => {
+    const trimmed = value.trim()
+    if (!trimmed) return
+    const next = `${report.question}\n\n追问：${trimmed}`
+    router.push(`/explore?question=${encodeURIComponent(next)}`)
   }
 
-  const { report } = result
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(report.content)
+    } catch {
+      // 剪贴板被浏览器拒绝（非安全上下文 / 权限）：按钮文字不变，用户会再试。
+      return
+    }
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
 
   return (
-    <PageLayout
-      header={{
-        // 面包屑：报告列表 → 当前报告。标题用原始提问——后端不另存标题。
-        breadcrumb: [
-          { label: '报告列表', href: '/reports' },
-          {
-            label: report.question,
-            current: true,
-            trailing: <span className={styles.idChip}>#{report.id}</span>,
-          },
-        ],
-        title: report.question,
-        meta: [
-          {
-            text: [
-              `生成于 ${formatDateTime(report.created_at)}`,
-              `${report.citations.length} 条引用`,
-              formatTokens(report.input_tokens, report.output_tokens),
-              `耗时 ${formatDuration(report.elapsed_ms)}`,
-            ].join(' · '),
-          },
-        ],
-        actions: [
-          {
-            label: '复制 Markdown',
-            icon: 'markdown',
-            variant: 'secondary',
-            onClick: handleCopyMarkdown,
-          },
-        ],
-      }}
-    >
-      <div className={styles.grid}>
-        <div className={styles.mainCol}>
-          <ChapterSection
-            content={report.content}
-            citations={report.citations}
-            onCitationClick={handleCitationClick}
-          />
+    <div ref={scrollRef} className="flex h-full flex-col overflow-y-auto">
+      <Toolbar title={report.question} />
+
+      <div className="px-12 pt-4">
+        <div className="mx-auto w-full max-w-[760px]">
+          <h1 className="m-0 text-[26px] leading-9 font-semibold tracking-[-0.016em] text-title">
+            {report.question}
+          </h1>
+
+          <div className="mt-[18px] flex items-center gap-3 text-[12.5px] text-body-secondary">
+            <span>
+              {formatDate(report.created_at)} 完成，{formatDuration(report.elapsed_ms)}
+              {report.truncated ? '，正文被截断' : ''}
+            </span>
+            <span className="flex-1" />
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="h-7 cursor-pointer rounded-pill bg-toolbar-pill px-3 text-[12.5px] text-control shadow-toolbar-pill transition-opacity hover:opacity-85"
+            >
+              {copied ? '已复制' : '复制 Markdown'}
+            </button>
+          </div>
+
+          <article className="relative mt-[26px]" aria-label="研究报告">
+            <ReportBody
+              text={report.content}
+              citations={citationMap}
+              onSelectCitation={prefetch}
+              doubtful={NO_DOUBTS}
+            />
+            <SourceList text={report.content} citations={references} doubtful={NO_DOUBTS} />
+          </article>
+          {/* 报告末尾的哨兵：追问框据它判断用户是否读到底。 */}
+          <div ref={bottomRef} aria-hidden="true" className="h-px" />
         </div>
-        <aside className={styles.drawer}>
-          <SourcesPanel
-            citations={report.citations}
-            totalCount={report.citations.length}
-            highlightedN={highlightedN}
-            onSelect={(c) => setHighlightedN(c.n)}
-          />
-          <RelatedReports reports={others} />
-        </aside>
       </div>
 
-      <ResearchDock question={report.question} />
-    </PageLayout>
+      <CollapsibleComposer
+        value={promptValue}
+        onChange={setPromptValue}
+        onSubmit={handleSubmit}
+        slashVisible={promptValue === '/'}
+        slashCommands={SLASH_COMMANDS}
+        onSlashSelect={(cmd: SlashCommand) => setPromptValue(`${cmd.template} `)}
+        inputRef={inputRef}
+        scrollRef={scrollRef}
+        bottomRef={bottomRef}
+      />
+    </div>
+  )
+}
+
+/** 加载中 / 出错：外壳不变，正文位置一行字。 */
+function PageState({ title, text, alert = false }: { title: string; text: string; alert?: boolean }) {
+  return (
+    <div className="flex h-full flex-col">
+      <Toolbar title={title} />
+      <p
+        role={alert ? 'alert' : undefined}
+        className={`mx-auto mt-16 text-[13px] ${alert ? 'text-caution' : 'text-body-secondary'}`}
+      >
+        {text}
+      </p>
+    </div>
   )
 }
 
 /**
- * ISO → `2026-10-20 14:32`（本地时区）。
- *
- * 非法时间戳原样返回：坏数据不该让整页白屏。
+ * 悬停角标时拉原文，给来源卡显示带绿线的全文（角标自带的 excerpt 只有 120 字）。
+ * 拉不到就退回 excerpt，不报错——来源卡照样显示出处。
  */
-function formatDateTime(iso: string): string {
+function useChunkBodies() {
+  const [bodies, setBodies] = useState<Record<number, string>>({})
+  const [loading, setLoading] = useState<ReadonlySet<number>>(new Set())
+
+  const prefetch = (reference: ReferenceV) => {
+    const chunkId = reference.chunk_id
+    if (bodies[chunkId] !== undefined || loading.has(chunkId)) return
+    setLoading((prev) => new Set(prev).add(chunkId))
+    const load = async () => {
+      try {
+        const chunks = await fetchChunks(reference.source_id)
+        const chunk = chunks.find((c) => c.id === chunkId)
+        if (chunk) setBodies((prev) => ({ ...prev, [chunkId]: chunk.content }))
+      } catch {
+        // 退回 excerpt，见函数注释。
+      } finally {
+        setLoading((prev) => {
+          const next = new Set(prev)
+          next.delete(chunkId)
+          return next
+        })
+      }
+    }
+    void load()
+  }
+
+  return { bodies, loading, prefetch }
+}
+
+/** 报告引用 → 研究页组件认的引用表条目。历史报告没有召回方式（只在那次流里有意义）。 */
+function toReference(citation: ReportCitationV): ReferenceV {
+  return { ...citation, recall: '' }
+}
+
+/** ISO → `2026年11月28日 14:32`（本地时区）。非法时间戳原样返回。 */
+function formatDate(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-  return `${date} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
-/** token 用量。输入输出都留着——只给总数看不出是检索还是成稿烧的。 */
-function formatTokens(inputTokens: number, outputTokens: number): string {
-  return `${inputTokens.toLocaleString('zh-CN')} 输入 / ${outputTokens.toLocaleString('zh-CN')} 输出 Token`
-}
-
-/** 耗时。毫秒级保留整数，秒级一位小数，再长就用分秒。 */
-function formatDuration(ms: number): string {
-  if (!Number.isFinite(ms) || ms < 0) return '未知'
-  if (ms < 1000) return `${Math.round(ms)}ms`
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`
-  const minutes = Math.floor(ms / 60_000)
-  const seconds = Math.round((ms % 60_000) / 1000)
-  return `${minutes} 分 ${seconds} 秒`
+  const time = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${time}`
 }

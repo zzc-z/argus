@@ -30,6 +30,8 @@ export interface ReportCitationV {
   excerpt: string
   /** 该切片在这份报告里被引用了几次。 */
   cite_count: number
+  /** 来源 URL。只有联网搜到的公开来源有；用户上传的资料是空串。 */
+  url: string
   /**
    * 资料版本标记，如「第 2 版」。空串 = 无版本信息。
    *
