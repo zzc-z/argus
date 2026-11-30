@@ -54,6 +54,7 @@ async def persist_report(
     ledger: LedgerLike,
     refs: Sequence[Reference],
     persist_timeout: float = PERSIST_TIMEOUT_SECONDS,
+    parent_report_id: int | None = None,
 ) -> int | None:
     """把这一轮的报告写进 ``reports``，返回新记录的 id。
 
@@ -65,6 +66,9 @@ async def persist_report(
     ``persist_timeout`` 让崩溃路径能用更短的上限：那条路径上用户正盯着
     红色横幅等失败通知，多等几秒是白等（见
     :data:`PERSIST_TIMEOUT_CRASH_SECONDS`）。
+
+    ``parent_report_id`` 是追问指向的父报告。写入前会**再校验一次**
+    （理由见 :func:`_resolve_parent_report_id`）。
     """
     if db is None:
         # 无检索上下文的单测路径（``run_agent`` 的 db 形参默认 None）。
@@ -90,8 +94,15 @@ async def persist_report(
         # /research/ask 都 503。切换 Postgres 后 DB 锁等待没有默认上限，
         # 一次长事务就能把 4 个槽位全占死。
         #
+        # **父报告复核也在这个超时里**：它是一次 DB 查询（``Report.find_owned``），
+        # 库被锁住时同样会挂住。放在超时块外就等于给落盘路径开了一个
+        # 没有上限的等待——挂住的不是落盘，是整个研究流。
+        #
         # 超时语义与其它失败一致：降级成「没存上」，正文照常交付。
         async with asyncio.timeout(persist_timeout):
+            report.parent_report_id = await _resolve_parent_report_id(
+                db, parent_report_id, ledger.user_id
+            )
             await _write(db, report, refs, content)
     except Exception:
         # 带 session_id：没有它，日志里只有一句「报告落盘失败」，而落盘
@@ -128,6 +139,34 @@ async def persist_report(
             )
             return None
     return report.id
+
+
+async def _resolve_parent_report_id(
+    db: AsyncSession, parent_report_id: int | None, user_id: int
+) -> int | None:
+    """写入前复核追问指向的父报告，失效就退回成独立报告。
+
+    ## 为什么落盘前还要再校验一次
+
+    开流前已经校验过归属，但研究要跑 30-60 秒——**期间用户可以在另一个
+    标签页删掉那份父报告**。此时 INSERT 会撞 ``parent_report_id`` 的外键，
+    **整个事务回滚，连 reports 那行完整正文一起丢**，而正文已经流给用户
+    了（症状与 ``_record_citations`` 跳过已删 chunk 是同一类：一条悬空
+    引用不该让整份报告陪葬）。
+
+    所以这里查一次：父报告还在且属于该用户 → 保留关联；否则置 None。
+    父报告没了，追问就退回成一份独立报告——比整份报告消失好。
+
+    查不到或不属于该用户都按「没有父报告」处理：**不抛异常**——
+    落盘失败会降级成「没存上」，而丢一份报告比丢一个关联严重得多。
+    """
+    if parent_report_id is None:
+        return None
+    parent = await Report.find_owned(db, parent_report_id, user_id)
+    if parent is None:
+        logger.info("追问指向的父报告已失效，本次按独立报告落盘")
+        return None
+    return parent_report_id
 
 
 async def _recover_persisted_id(db: AsyncSession, report: Report, ledger: LedgerLike) -> int | None:

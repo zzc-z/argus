@@ -10,7 +10,7 @@ import { UserMenu } from '@/app/(dashboard)/components/UserMenu'
 import { DatabasePaths } from '../icons'
 import { RecentList } from '../RecentList'
 import { FOCUS_RING, HOVER_BG } from '../styles'
-import type { DeleteReports, RecentThread, TogglePin } from '../types'
+import type { DeleteReports, RecentThread, RenameReport, TogglePin } from '../types'
 
 /**
  * 新外壳的侧边栏。
@@ -42,6 +42,8 @@ export interface SidebarProps {
   onDeleteReports?: DeleteReports
   /** 置顶 / 取消置顶会话。 */
   onTogglePin?: TogglePin
+  /** 改会话标题。 */
+  onRenameReport?: RenameReport
 }
 
 const EMPTY_RECENT: RecentThread[] = []
@@ -97,7 +99,12 @@ const ROW = `flex items-center rounded-[9px] px-[11px] py-2 text-[14px] leading-
 const ROW_ACTIVE =
   'aria-[current=page]:bg-sidebar-active aria-[current=page]:font-medium aria-[current=page]:text-title aria-[current=page]:shadow-sidebar-active'
 
-export function Sidebar({ recentThreads = EMPTY_RECENT, onDeleteReports, onTogglePin }: SidebarProps) {
+export function Sidebar({
+  recentThreads = EMPTY_RECENT,
+  onDeleteReports,
+  onTogglePin,
+  onRenameReport,
+}: SidebarProps) {
   const pathname = usePathname()
 
   return (
@@ -171,6 +178,7 @@ export function Sidebar({ recentThreads = EMPTY_RECENT, onDeleteReports, onToggl
           pathname={pathname}
           onDeleteReports={onDeleteReports}
           onTogglePin={onTogglePin}
+          onRenameReport={onRenameReport}
         />
       </div>
 

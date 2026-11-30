@@ -52,8 +52,11 @@ export interface RunSession {
    *
    * 内部会：取消同一标签页上一轮（按 id 精确，不碰别的标签页）、
    * 把新 run id 写进 URL、发请求。
+   *
+   * `parentReportId` = 这一轮追问的是哪份报告（BE-3）。后端据此把多轮
+   * 追问归到一组——不传就是首轮。
    */
-  start: (question: string, onEvent: (event: SseEvent) => void) => Promise<void>
+  start: (question: string, onEvent: (event: SseEvent) => void, parentReportId?: number) => Promise<void>
   /** 断开连接（不终止生成——生成在服务端跑着）。 */
   disconnect: () => void
   /**
@@ -236,7 +239,7 @@ export function useRunSession({ onEvent, onError }: UseRunSessionOptions): RunSe
   )
 
   const start = React.useCallback(
-    async (question: string, onStartEvent: (event: SseEvent) => void) => {
+    async (question: string, onStartEvent: (event: SseEvent) => void, parentReportId?: number) => {
       abortRef.current?.abort()
 
       const controller = new AbortController()
@@ -256,7 +259,12 @@ export function useRunSession({ onEvent, onError }: UseRunSessionOptions): RunSe
       try {
         await apiStream(
           '/api/v1/research/ask',
-          { question, replace_run_id: previous ?? undefined },
+          {
+            question,
+            replace_run_id: previous ?? undefined,
+            // 追问归属：指向父报告。不传就是首轮。
+            parent_report_id: parentReportId,
+          },
           (event) => {
             // 第一帧带 run id —— 把它写进 URL（见 writeRunIdToUrl 的说明：
             // replaceState，不加历史记录）。

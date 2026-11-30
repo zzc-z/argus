@@ -68,6 +68,12 @@ class TurnLedger:
     truncated: bool = False
     produced_text: bool = False
     report_id: int | None = None
+    # 这一轮追问指向的父报告 id。None = 这是首轮。
+    #
+    # **为什么挂在账本上**：三条落盘路径（正常 / 取消 / 崩溃）都要用它，
+    # 而它们都只拿到账本。挂在这里就不必给每条路径的函数再加一个参数
+    # ——那会让 ``_handle_crash`` 的参数超过上限。
+    parent_report_id: int | None = None
 
     def begin_turn(self) -> Self:
         """占用一轮额度，返回新账本。

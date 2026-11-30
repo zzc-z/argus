@@ -89,7 +89,8 @@ export function buildGraph(reports: readonly ReportDetailV[], sources: readonly 
     return {
       id: researchKey(r.id),
       kind: 'research',
-      label: followUp ?? root,
+      // 用户改过的标题优先；没改的追问轮仍显示追问内容。
+      label: r.title ?? followUp ?? root,
       reportId: r.id,
       createdAt: r.created_at,
       weight: totalWeight(reportWeight.get(researchKey(r.id))),

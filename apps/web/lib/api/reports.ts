@@ -46,8 +46,19 @@ export interface ReportCitationV {
 /** 报告摘要。列表页用——不含正文。 */
 export interface ReportSummaryV {
   id: number
-  /** 原始提问。报告的「标题」就是这个——后端不另存标题。 */
+  /** 原始提问。 */
   question: string
+  /**
+   * 用户自定义标题。null = 没改过，这时显示原问题。
+   *
+   * **不会有空串**：后端把「去空白后为空」一律存成 null，所以只有
+   * 「无标题」与「有标题」两种取值，界面不必单独判空串。
+   */
+  title: string | null
+  /** 追问指向的父报告 id。null = 这是首轮，不是追问。 */
+  parent_report_id: number | null
+  /** 置顶时间（ISO 8601）。null = 没置顶。 */
+  pinned_at: string | null
   session_id: string
   input_tokens: number
   output_tokens: number
@@ -86,12 +97,16 @@ export interface ReportListV {
 
 /** 列出我的报告。后端默认 limit=20，按创建时间倒序。 */
 export function fetchReports(
-  params: { limit?: number; offset?: number } = {},
+  params: { limit?: number; offset?: number; q?: string; pinned?: boolean } = {},
   signal?: AbortSignal,
 ): Promise<ReportListV> {
   const q = new URLSearchParams()
   if (params.limit != null) q.set('limit', String(params.limit))
   if (params.offset != null) q.set('offset', String(params.offset))
+  // 搜索关键词：后端对标题与原问题做包含匹配。
+  if (params.q) q.set('q', params.q)
+  // 只在 true 时传——pinned=false 与不传语义相同，少传一个更清楚。
+  if (params.pinned) q.set('pinned', 'true')
   const suffix = q.toString() ? `?${q}` : ''
   return apiFetch<ReportListV>(`/api/v1/reports${suffix}`, { signal })
 }
@@ -148,5 +163,32 @@ export async function deleteReports(reportIds: readonly number[]): Promise<numbe
 
 /** 删一份报告。返回 204。 */
 export function deleteReport(reportId: number): Promise<void> {
-  return apiFetch<void>(`/api/v1/reports/${reportId}`, { method: 'DELETE' })
+  return apiFetch<undefined>(`/api/v1/reports/${reportId}`, { method: 'DELETE' })
+}
+
+/**
+ * 改报告标题。传空串 = 清除自定义标题，恢复显示原问题。
+ *
+ * 注意与 `deleteReport` 区分：那个是 `DELETE /api/v1/reports/{id}`，返回 204；
+ * 这里改的是 `PATCH`，返回改完的摘要 JSON。
+ */
+export function renameReport(reportId: number, title: string): Promise<ReportSummaryV> {
+  return apiFetch<ReportSummaryV>(`/api/v1/reports/${reportId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ title }),
+  })
+}
+
+/**
+ * 置顶。幂等——已置顶时后端不会改动原置顶时间。
+ *
+ * 与 `unpinReport` 的路径与方法不同（PUT vs DELETE），但都返回摘要 JSON。
+ */
+export function pinReport(reportId: number): Promise<ReportSummaryV> {
+  return apiFetch<ReportSummaryV>(`/api/v1/reports/${reportId}/pin`, { method: 'PUT' })
+}
+
+/** 取消置顶。幂等。 */
+export function unpinReport(reportId: number): Promise<ReportSummaryV> {
+  return apiFetch<ReportSummaryV>(`/api/v1/reports/${reportId}/pin`, { method: 'DELETE' })
 }

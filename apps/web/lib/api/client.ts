@@ -11,7 +11,33 @@ export const API_BASE =
 
 /** 后端错误响应体（FastAPI HTTPException 的形状）。 */
 interface ApiErrorBody {
-  detail?: string
+  /**
+   * 错误详情。
+   *
+   * **422 时是数组**（字段级校验），形状是 `{ loc, msg, type }[]`——
+   * 直接赋给字符串会得到 `[object Object]`。
+   */
+  detail?: string | { msg?: string }[]
+}
+
+/**
+ * 把 FastAPI 的 ``detail`` 变成一句人话。
+ *
+ * 422（字段级校验）时 detail 是**数组**，每项一个字段的错误。
+ * 把数组直接当字符串用，界面上会显示 `[object Object]`——用户完全
+ * 不知道发生了什么（症状：搜索框里粘贴一段长文本就报这个）。
+ *
+ * 拼成人话：把各项的 msg 拼起来，用「；」隔开。
+ */
+export function detailText(detail: ApiErrorBody['detail']): string | null {
+  if (!detail) return null
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) {
+    // oxlint-disable-next-line react-doctor/js-flatmap-filter -- 错误文案的拼接，读起来比 reduce 直观；只在出错时走一次
+    const parts = detail.map((x) => x.msg ?? '').filter(Boolean)
+    return parts.length > 0 ? parts.join('；') : null
+  }
+  return null
 }
 
 export class ApiError extends Error {
@@ -72,7 +98,7 @@ export async function apiFetch<T>(
     let message = `请求失败（${res.status}）`
     try {
       const body = (await res.json()) as ApiErrorBody
-      if (body.detail) message = body.detail
+      message = detailText(body.detail) ?? message
     } catch {
       // 响应体不是 JSON（比如网关返回的 HTML 错误页），保留默认文案
     }
@@ -166,7 +192,7 @@ async function consumeSse(
     let message = `请求失败（${res.status}）`
     try {
       const parsed = (await res.json()) as ApiErrorBody
-      if (parsed.detail) message = parsed.detail
+      message = detailText(parsed.detail) ?? message
     } catch {
       // 网关返回的 HTML 错误页，保留默认文案
     }

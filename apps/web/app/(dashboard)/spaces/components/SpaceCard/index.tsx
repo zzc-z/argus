@@ -56,7 +56,6 @@ export function SpaceCard({ space, counts, onRemove }: SpaceCardProps) {
             name={space.name}
             deleteTarget="这个空间"
             deleteHint="只删空间本身，里面的研究和资料不会删。"
-            renameable={false}
             onDelete={() => {
               onRemove(space.id)
               return Promise.resolve(true)

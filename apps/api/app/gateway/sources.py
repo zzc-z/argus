@@ -429,6 +429,7 @@ async def list_citations(
                 ReportSource.report_id,
                 Report.id,
                 Report.question,
+                Report.title,
                 ReportSource.chunk_id,
                 ReportSource.cite_count,
                 DocumentChunk.page,
@@ -444,12 +445,13 @@ async def list_citations(
     ).all()
 
     by_report: dict[int, SourceCitationResponse] = {}
-    for report_id, _rid, question, _chunk_id, cite_count, page in rows:
+    for report_id, _rid, question, title, _chunk_id, cite_count, page in rows:
         entry = by_report.get(report_id)
         if entry is None:
             entry = SourceCitationResponse(
                 report_id=report_id,
                 question=question,
+                title=title,
                 pages=[],
                 cite_count=0,
             )

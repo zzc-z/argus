@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 
 import { Sidebar } from '../Sidebar'
-import type { DeleteReports, RecentThread, TogglePin } from '../types'
+import type { DeleteReports, RecentThread, RenameReport, TogglePin } from '../types'
 
 /**
  * 新外壳的骨架：侧边栏 + 内容面板。
@@ -21,13 +21,21 @@ export interface AppShellProps {
   onDeleteReports?: DeleteReports
   /** 置顶 / 取消置顶会话（侧边栏操作菜单用）。 */
   onTogglePin?: TogglePin
+  /** 改会话标题（侧边栏操作菜单用）。 */
+  onRenameReport?: RenameReport
   /** 面板内容（页面自己拼工具栏 + 正文）。 */
   children: ReactNode
 }
 
 const EMPTY_RECENT: RecentThread[] = []
 
-export function AppShell({ recentThreads = EMPTY_RECENT, onDeleteReports, onTogglePin, children }: AppShellProps) {
+export function AppShell({
+  recentThreads = EMPTY_RECENT,
+  onDeleteReports,
+  onTogglePin,
+  onRenameReport,
+  children,
+}: AppShellProps) {
   return (
     // `font-ui` 挂在根上——设计稿的字体是「拉丁字母与数字用 Instrument Sans，
     // 中文回落苹方/思源黑体」（--font-ui 的定义）。挂在根上整块外壳都继承它，
@@ -35,7 +43,12 @@ export function AppShell({ recentThreads = EMPTY_RECENT, onDeleteReports, onTogg
     //
     // 不挂的话会继承 body 的 Geist（全局 body 的字体），跟设计稿不符。
     <div className="flex h-screen w-full overflow-hidden bg-window font-ui">
-      <Sidebar recentThreads={recentThreads} onDeleteReports={onDeleteReports} onTogglePin={onTogglePin} />
+      <Sidebar
+        recentThreads={recentThreads}
+        onDeleteReports={onDeleteReports}
+        onTogglePin={onTogglePin}
+        onRenameReport={onRenameReport}
+      />
       {/*
         面板**自己滚**（overflow-y-auto），页面内容超高时能滚到底。
         之前这里是 overflow-hidden：内容比面板高就被裁掉，且页面与 body

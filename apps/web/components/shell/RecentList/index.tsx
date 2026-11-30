@@ -10,7 +10,7 @@ import { SessionMenu } from '@/components/argus/SessionMenu'
 import { DURATION, EASE, collapseVariants } from '@/lib/motion'
 
 import { FOCUS_RING, HOVER_BG } from '../styles'
-import type { DeleteReports, RecentRound, RecentThread, TogglePin } from '../types'
+import type { DeleteReports, RecentRound, RecentThread, RenameReport, TogglePin } from '../types'
 
 /**
  * 侧边栏的「最近研究」。
@@ -19,7 +19,7 @@ import type { DeleteReports, RecentRound, RecentThread, TogglePin } from '../typ
  * - 分组标题「最近研究 ⌄」可整体收起，状态记在 localStorage（纯界面偏好）
  * - 右侧「查找」进研究记录页（统一管理全部会话）
  * - 同一问题的多轮追问折成一组：组标题是原问题，「N 轮」胶囊展开看各轮
- * - 悬停一行露出「⋯」：置顶、删除（重命名后端未就绪，菜单里标「即将支持」）
+ * - 悬停一行露出「⋯」：置顶、改名、删除
  * - 置顶的会话排在最上面（排序在 `NewShell`），标题后带图钉
  */
 
@@ -55,9 +55,16 @@ export interface RecentListProps {
   pathname: string
   onDeleteReports?: DeleteReports
   onTogglePin?: TogglePin
+  onRenameReport?: RenameReport
 }
 
-export function RecentList({ threads, pathname, onDeleteReports, onTogglePin }: RecentListProps) {
+export function RecentList({
+  threads,
+  pathname,
+  onDeleteReports,
+  onTogglePin,
+  onRenameReport,
+}: RecentListProps) {
   // localStorage 是外部状态：服务端渲染按「展开」，浏览器侧读真值。
   const collapsed = useSyncExternalStore(subscribeCollapsed, readCollapsed, () => false)
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
@@ -126,6 +133,7 @@ export function RecentList({ threads, pathname, onDeleteReports, onTogglePin }: 
                 onToggle={() => toggleThread(thread.key)}
                 onDeleteReports={onDeleteReports}
                 onTogglePin={onTogglePin}
+                onRenameReport={onRenameReport}
               />
             ))}
           </m.div>
@@ -142,6 +150,7 @@ function ThreadItem({
   onToggle,
   onDeleteReports,
   onTogglePin,
+  onRenameReport,
 }: {
   thread: RecentThread
   pathname: string
@@ -149,6 +158,7 @@ function ThreadItem({
   onToggle: () => void
   onDeleteReports?: DeleteReports
   onTogglePin?: TogglePin
+  onRenameReport?: RenameReport
 }) {
   const multi = thread.rounds.length > 1
   // 收起时整组算一行：组里任一轮正在看都高亮组标题；展开后由各轮自己高亮。
@@ -188,13 +198,12 @@ function ThreadItem({
           </button>
         ) : null}
         {onDeleteReports && !thread.running ? (
-          <SessionMenu
-            name={thread.title}
-            deleteTarget={multi ? `这组 ${thread.rounds.length} 轮研究` : '这次研究'}
-            onDelete={() => onDeleteReports(ids)}
-            pinned={thread.pinned}
-            onTogglePin={onTogglePin ? () => onTogglePin(thread.key) : undefined}
-            triggerClassName={MENU_REVEAL}
+          <ThreadSessionMenu
+            thread={thread}
+            ids={ids}
+            onDeleteReports={onDeleteReports}
+            onTogglePin={onTogglePin}
+            onRenameReport={onRenameReport}
           />
         ) : null}
       </div>
@@ -211,7 +220,13 @@ function ThreadItem({
             className="m-0 ml-[17px] flex list-none flex-col gap-0.5 overflow-hidden border-l-[1.5px] border-divider p-0 pl-1.5"
           >
             {thread.rounds.map((round) => (
-              <RoundItem key={round.id} round={round} pathname={pathname} onDeleteReports={onDeleteReports} />
+              <RoundItem
+                key={round.id}
+                round={round}
+                pathname={pathname}
+                onDeleteReports={onDeleteReports}
+                onRenameReport={onRenameReport}
+              />
             ))}
           </m.ul>
         ) : null}
@@ -220,14 +235,60 @@ function ThreadItem({
   )
 }
 
+/**
+ * 组标题那一行的操作菜单。
+ *
+ * 置顶与改名都记在**根报告**上（后端 `pinned_at` / `title` 是报告的字段），
+ * 没有根报告（老数据、文本兜底归组）就不给这两项。
+ */
+function ThreadSessionMenu({
+  thread,
+  ids,
+  onDeleteReports,
+  onTogglePin,
+  onRenameReport,
+}: {
+  thread: RecentThread
+  ids: number[]
+  onDeleteReports: DeleteReports
+  onTogglePin?: TogglePin
+  onRenameReport?: RenameReport
+}) {
+  const { rootReportId } = thread
+  const multi = thread.rounds.length > 1
+  return (
+    <SessionMenu
+      name={thread.title}
+      deleteTarget={multi ? `这组 ${thread.rounds.length} 轮研究` : '这次研究'}
+      onDelete={() => onDeleteReports(ids)}
+      pinned={thread.pinned}
+      onTogglePin={
+        onTogglePin && rootReportId != null
+          ? () => {
+              void onTogglePin(rootReportId)
+            }
+          : undefined
+      }
+      onRename={
+        onRenameReport && rootReportId != null
+          ? (newName) => onRenameReport(rootReportId, newName)
+          : undefined
+      }
+      triggerClassName={MENU_REVEAL}
+    />
+  )
+}
+
 function RoundItem({
   round,
   pathname,
   onDeleteReports,
+  onRenameReport,
 }: {
   round: RecentRound
   pathname: string
   onDeleteReports?: DeleteReports
+  onRenameReport?: RenameReport
 }) {
   const active = round.href === pathname
   return (
@@ -250,6 +311,7 @@ function RoundItem({
           name={round.title}
           deleteTarget="这一轮研究"
           onDelete={() => onDeleteReports([round.id])}
+          onRename={onRenameReport ? (newName) => onRenameReport(round.id, newName) : undefined}
           triggerClassName={MENU_REVEAL}
         />
       ) : null}

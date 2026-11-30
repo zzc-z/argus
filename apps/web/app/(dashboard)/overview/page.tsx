@@ -386,7 +386,7 @@ function SlowRuns({ reports }: { reports: ReportSummaryV[] }) {
           <tr key={r.id} className="border-b-[0.5px] border-divider last:border-b-0">
             <td className="max-w-[300px] truncate px-2 py-[9px]">
               <Link href={`/report/${r.id}` as Route} className="font-medium text-title no-underline hover:underline">
-                {readableQuestion(r.question)}
+                {r.title ?? readableQuestion(r.question)}
               </Link>
             </td>
             <td className="px-2 text-right tabular-nums">{joinParts(durationText(r.elapsed_ms))}</td>

@@ -18,6 +18,12 @@ from dataclasses import dataclass, field, replace
 from typing import Any, cast
 
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+from tavily.errors import BadRequestError as TavilyBadRequestError
+from tavily.errors import ForbiddenError as TavilyForbiddenError
+from tavily.errors import InvalidAPIKeyError as TavilyInvalidAPIKeyError
+from tavily.errors import MissingAPIKeyError as TavilyMissingAPIKeyError
+from tavily.errors import TimeoutError as TavilyTimeoutError
+from tavily.errors import UsageLimitExceededError as TavilyUsageLimitExceededError
 
 from app.config import get_settings
 from app.services import citation
@@ -30,7 +36,6 @@ from app.services.errors_base import (
     RetrievalNoMatchError,
 )
 from app.services.llm import LLMNotConfiguredError, get_tavily_client
-from app.services.server_search import server_search
 from app.services.search import (
     RESULT_CONTENT_CHARS,
     SEARCH_MAX_RESULTS,
@@ -39,6 +44,7 @@ from app.services.search import (
     configured_providers,
     firecrawl_search,
 )
+from app.services.server_search import server_search
 from app.services.urls import canonicalize_url
 from app.services.web_sources import (
     ToolEvidence,
@@ -81,12 +87,27 @@ _PROVIDER_FAILURES: tuple[type[BaseException], ...] = (
     ConnectionError,
     TimeoutError,
     OSError,
+    # **Tavily SDK 自己的错误类**。它们全是裸 ``Exception`` 子类
+    # （不是 ``OSError`` 子类，也不带 ``status_code``），不列进来就捕不到
+    # ——于是 Tavily 的 401（key 失效）会**直接冒到 execute_tool 的兜底**，
+    # 不会退到下一个 provider：三级回退退化成一级，用户明明配了可用的
+    # Firecrawl，却看到「搜索失败」。
+    #
+    # 捕获后由 ``classify_tool_error`` 按**类型**分档（见
+    # ``errors_tavily.py``）——鉴权失败会被标成不可重试，模型知道该换 key
+    # 而不是反复重试。
+    TavilyInvalidAPIKeyError,
+    TavilyMissingAPIKeyError,
+    TavilyUsageLimitExceededError,
+    TavilyForbiddenError,
+    TavilyBadRequestError,
+    TavilyTimeoutError,
 )
 """provider 调用可能抛的异常。
 
-``ConnectionError`` / ``TimeoutError`` / ``OSError`` 覆盖 Tavily SDK 与
-httpx 的传输层失败（ Tavily 的裸异常类不是 ``OSError`` 子类，所以
-``ConnectionError`` 那几个是 httpx 的）。
+``ConnectionError`` / ``TimeoutError`` / ``OSError`` 覆盖 httpx 的传输层失败
+（Tavily 的裸异常类不是 ``OSError`` 子类，所以那几个是 httpx 的）。
+Tavily 自己的错误类单列——它们是裸 ``Exception`` 子类，只能按类型认。
 """
 
 # 本地检索取几条切片。与 citation.MAX_REFERENCES 对齐：引用表 10 条封顶，

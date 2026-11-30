@@ -5,7 +5,7 @@
  * `ChunkResponse`——改了那边必须同步改这里。
  */
 
-import { API_BASE, ApiError, apiFetch } from './client'
+import { API_BASE, ApiError, apiFetch, detailText } from './client'
 
 /** 资料类型。与后端 `SourceType`（`'pdf' | 'html' | 'text' | 'docx'`）一一对应。 */
 export type SourceTypeV = 'pdf' | 'html' | 'text' | 'docx'
@@ -88,7 +88,7 @@ export function fetchSources(signal?: AbortSignal): Promise<SourceListV> {
 
 /** 删一份资料。返回 204。 */
 export function deleteSource(sourceId: number): Promise<void> {
-  return apiFetch<void>(`/api/v1/sources/${sourceId}`, { method: 'DELETE' })
+  return apiFetch<undefined>(`/api/v1/sources/${sourceId}`, { method: 'DELETE' })
 }
 
 /**
@@ -174,8 +174,14 @@ export function uploadSourceVersion(
 /** 引用了这份资料的某一篇研究。 */
 export interface SourceCitationV {
   report_id: number
-  /** 报告标题——后端不另存标题，报告的标题就是原始提问。 */
+  /** 报告的**原始提问**，不是显示用的标题。 */
   question: string
+  /**
+   * 用户给这份报告起的名字。null = 没改过。
+   *
+   * 显示用哪个由界面决定：`title ?? question`。
+   */
+  title: string | null
   /** 被引用的 PDF 页码，去重升序。空数组 = 引用来自非 PDF。 */
   pages: number[]
   /** 这份资料在这篇研究里被引了几次（按切片数）。 */
@@ -193,21 +199,20 @@ export function fetchSourceCitations(
   )
 }
 
-/** 从错误响应体里取 `detail`。422 时它是**数组**（字段级校验），拼成人话。 */
+/**
+ * 从错误响应体里取 `detail`。422 时它是**数组**（字段级校验），拼成人话。
+ *
+ * 数组形态的处理复用 `client.ts` 的 `detailText`——两处各写一遍的话，
+ * 漏一处就会出现「有的接口报错能读、有的显示 `[object Object]`」。
+ */
 async function detailOf(res: Response): Promise<string> {
   try {
     const body = (await res.json()) as { detail?: string | { msg?: string }[] }
-    const d = body.detail
-    if (typeof d === 'string') return d
-    if (Array.isArray(d))
-      return d
-        .map((x) => x.msg ?? '')
-        .filter(Boolean)
-        .join('；')
+    return detailText(body.detail) ?? `请求失败（${res.status}）`
   } catch {
     // 响应体不是 JSON（网关的 HTML 错误页），走下面的兜底文案
+    return `请求失败（${res.status}）`
   }
-  return `请求失败（${res.status}）`
 }
 
 /**

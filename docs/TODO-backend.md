@@ -181,18 +181,34 @@ schema 与 ORM 声明**完全一致**（含新列）。
 
 ### BE-1. 报告改名
 
+> ✅ **已完成（2026-11-29）**。落地实况见下方「落地实况」。
+
 - **要什么**：`reports` 加一列 `title`（`String(200)`，可空，空 = 用 `question` 显示）；
   新增 `PATCH /api/v1/reports/{id}`，请求体 `{ "title": string }`（去首尾空白，
   1–200 字；传空串 = 清掉自定义标题、恢复显示原问题），返回 `ReportSummaryV`。
   `ReportSummaryV` / `ReportDetailV` 加 `title: str | None`。
 - **为什么**：侧边栏与研究记录页要能给会话改名。问题原文往往很长，或是
-  「原问题 + 追问：…」的拼接，用户需要一个自己认得出的名字。
+  「原问题 + 追问：…」的拼接，用户需要一个自己认得住的名字。
 - **前端在等**：`components/argus/SessionMenu` 里的「重命名」（侧边栏与研究记录页共用，现在禁用并标「即将支持」）。
   补齐后：`lib/api/reports.ts` 加 `renameReport`，菜单里换成行内编辑，改完 `notifyReportsChanged()`；
   会话标题优先显示 `title`（`lib/research/threads.ts` 的归组也要按 `title ?? question`）。
 - **注意**：要写 Alembic 迁移（加列，不回填）；归属校验与 `DELETE` 相同（不是自己的 → 404）。
 
+#### 落地实况（2026-11-29）
+
+- **迁移**：`a7d3b8e4f102`（`reports` 三列一次加齐，含 BE-2/BE-3/BE-8 的列）。
+- **`title` 的存储语义与原文有一处修正**：去首尾空白后**为空一律存 NULL**，
+  而不是存空串。这样 `title` 只有「无标题 / 有标题」两种取值，前端不必
+  单独判空串（`'' ?? question` 会得到 `''`，界面会渲染出空白标题）。
+- **`title` 是必填字段**（漏传 → 422）：「没传字段」与「传空串」必须区分，
+  后者是明确的破坏性动作（清除标题），不该由一次字段漏传顺手触发。
+- **前端**：`SessionMenu` 的「重命名」改成**行内编辑**——输入框**不在**菜单面板里
+  （面板监听 `window` 的 scroll，一滚动就关，输入框会跟着消失）。
+  空格卡片不传 `onRename`，因此没有这一项。
+
 ### BE-2. 研究记录搜索
+
+> ✅ **已完成（2026-11-29）**。
 
 - **要什么**：`GET /api/v1/reports` 加查询参数 `q`（可选，1–100 字），按
   `title`（BE-1 之后）与 `question` 做包含匹配（`ILIKE '%q%'`，转义 `%` `_`）；
@@ -201,7 +217,19 @@ schema 与 ORM 声明**完全一致**（含新列）。
 - **前端在等**：研究记录页（`app/(dashboard)/reports/page.tsx`）的搜索框。后端补齐前前端只在
   **已加载的记录**里筛，界面上写明「搜索只在已加载的 N 条里查找，全量搜索即将支持」。
 
+#### 落地实况（2026-11-29）
+
+- 实现用 SQLAlchemy 的 `icontains(term, autoescape=True)`（SQLite 上已实测：
+  `%` 与 `_` 转义成字面量，且大小写不敏感）。
+- `total` 与 items **共用同一个 where 条件**——全量 count 会让页码算错。
+- 前端加了 **300ms 防抖**（原来零防抖，改成服务端搜索后每敲一个键打一次请求），
+  并保留了原有的请求序号机制（`seqRef`）来丢弃过期响应。
+- 前端保留了一条**后端未就绪时的兜底**：判据是「带搜索词请求回来的每一条
+  都含那个词」，不成立就退回本地过滤并如实显示旧文案。
+
 ### BE-3. 追问与原问题的关联
+
+> ✅ **已完成（2026-11-29）**。
 
 - **要什么**：`reports` 加一列 `parent_report_id`（可空，外键指向 `reports.id`，
   `ON DELETE SET NULL`）；`AskRequest` 加可选 `parent_report_id`，研究落盘时写进去
@@ -215,7 +243,24 @@ schema 与 ORM 声明**完全一致**（含新列）。
   开头」回填一次；回填不了的保持空。另：追问现在**没有带上一轮报告的内容**
   （只拼了问题文本），要不要让追问真正接上前文是另一个产品决定，与本条分开。
 
+#### 落地实况（2026-11-29）
+
+- **校验做两次**：开流前（`POST /ask`，抢并发槽位**之前**——404 是请求本身的问题，
+  不该占着槽位）+ **落盘前再复核一次**。研究要跑 30–60 秒，期间用户可以在
+  另一个标签页删掉父报告；那时 INSERT 会撞外键，**整份报告连同正文一起回滚**，
+  而正文已经流给用户了。复核发现父报告已失效就退回成独立报告（`persistence.py`
+  的 `_resolve_parent_report_id`）。
+- **`parent_report_id` 挂在账本上**（`TurnLedger`），不是给每个函数加参数——
+  三条落盘路径（正常 / 取消 / 崩溃）都只拿到账本，挂账本上一次也不会漏。
+- **历史数据没有回填**（原文说「可以回填一次」）：前端保留了按文本推测的兜底，
+  回填的收益不大而写错的风险实在。回退到文本推测时界面与现在一致。
+- **前端归组**：`groupThreads` 改按 `parent_report_id` 链归组，链断或成环时
+  回退到文本推测。`lib/research/spaces.ts` 的 `claimReports`（第三处按文本
+  匹配的地方）同样改成优先用链。
+
 ### BE-8. 会话置顶
+
+> ✅ **已完成（2026-11-29）**。
 
 - **要什么**：`reports` 加一列 `pinned_at`（`UtcDateTime`，可空，空 = 没置顶）；
   新增 `PUT /api/v1/reports/{id}/pin` 与 `DELETE /api/v1/reports/{id}/pin`（幂等，返回 `ReportSummaryV`），
@@ -230,6 +275,17 @@ schema 与 ORM 声明**完全一致**（含新列）。
   `pinned=true` 的列表放在最上面；置顶记在会话的**首轮**报告上（BE-3 之后按根报告），
   首次加载时把本地存的置顶迁到后端一次再清掉本地键。
 - **注意**：要写 Alembic 迁移（加列，不回填）；归属校验与 `DELETE` 相同（不是自己的 → 404）。
+
+#### 落地实况（2026-11-29）
+
+- **用「时间」而不是布尔位**：重复置顶时保留**首次**置顶的时间，侧边栏才有
+  稳定的排序依据（布尔位做不到「保持原值」）。
+- **置顶记在根报告上**（`parent_report_id` 为 null 的那一轮），不是每一轮都记。
+- **本地旧置顶的迁移**：首次加载时按「原问题文本」找回对应的根报告并置顶，
+  **每条都找到且全部置顶成功**才清本地键；任何一条失败或没匹配上都保留
+  本地键（下次加载再迁）——先清本地再置顶，中途失败用户的置顶信息就永久丢了。
+- `lib/research/pins.ts` 的 `usePinnedThreads` / `PinnedThreads` 迁移后已无调用方，
+  文件保留（迁移逻辑还要用它读旧数据）。
 
 ## 二、来源卡
 
@@ -264,6 +320,8 @@ schema 与 ORM 声明**完全一致**（含新列）。
 
 ### BE-6. 启动时回收卡住的摄取
 
+> ✅ **已完成（2026-11-29）**。
+
 - **要什么**：`lifespan` 启动时把 `status` 处于 `pending` / `parsing` / `chunking` /
   `embedding` 且超过 N 分钟没更新的资料标成 `failed`，`error_message` 写「处理被中断，
   请重新上传」，`chunk_count` 归零（同 `mark_failed` 的口径）。
@@ -272,6 +330,23 @@ schema 与 ORM 声明**完全一致**（含新列）。
 - **前端在等**：资料库列表轮询已加 10 分钟上限兜底（`library/page.tsx` 的
   `LIST_POLL_MAX_MS`），后端回收补齐后中间态不会再永久存在。
 - **注意**：补偿要覆盖四处状态（正文行 / FTS / 向量 / `chunk_count`），见根 `CLAUDE.md` §2。
+
+#### 落地实况（2026-11-29）
+
+- 阈值 **30 分钟**（`STUCK_INGEST_TIMEOUT`）。不能更小——10 分钟会误杀「慢但正常」
+  的大 PDF（用户正看着进度条，它被标成失败并清掉切片）。
+- **四处补偿抽成 `_purge_source_chunks`**，原来的 `_clear_stored` 改为复用它——
+  两处口径不可能漂移。
+- **逐条独立**：一条资料回收失败不影响下一条，失败用 `logger.exception` 留下
+  「是哪条没清干净」的线索，不静悄悄咽掉。
+- **依赖必须走 `dependency_overrides`**（lifespan 不是路由，没有依赖求解器，
+  得手动查覆盖表）——直接调 `SessionLocal()` / `get_vector_engine()` 会让测试
+  静悄悄连上开发库 `argus.db`（项目规矩：测试绝不碰开发数据库）。
+- **test 环境整个跳过**：`TestClient(app)` 会跑 lifespan，而不少测试直接构造它，
+  那时覆盖表是空的。回收逻辑本身由 `tests/test_stuck_ingest_recovery.py` 直接调
+  `recover_stuck_ingests` 覆盖。
+- 覆盖不合法时**不回落到真实实现**（回落就是连开发库）——宁可报错，错误被调用方
+  吞掉，API 仍起得来。
 
 ### BE-7. 扫描件 PDF 的报错文案
 
@@ -490,15 +565,114 @@ provider 无关。要接着做的话按 BE 编号顺序即可，每条都有契�
 - **Firecrawl v2 请求形状已对着官方 openapi 逐字段核对**（结论：代码
   不用改），见上文「v2 请求形状：对着官方 openapi 核过」。
   ⚠️ **真 API 仍未成功跑过一次**（本机无 key），首次部署若报 400 看那里。
-- **⚠️ `stash@{0}` 是残留，可安全丢弃**（已核对过，不要直接 drop 就走）：
-  - 它的父提交是 `e4ae006`（本轮改动**之前**），内容是搜索 provider
-    改动的**中间态**。
-  - 与 `e9d67f5`（本轮提交）逐文件比对：12 个文件里 9 个 blob **完全
-    相同**；3 个不同（`gateway/dashboard.py`、`services/tools.py`、
-    `scripts/set_default_credentials.py`）——差异全部是**复审的修复**，
-    方向是「HEAD 比 stash 更新」。stash 里**没有** HEAD 缺的东西。
-  - 结论：stash 是 HEAD 的**严格子集**，drop 不丢内容。
-  - 沙箱拦了 `git stash drop`，需要用户在自己终端跑：
-    ```bash
-    cd /Users/zzc-z/argus && git stash drop
-    ```
+- **✅ `stash@{0}` 已丢弃**（2026-11-30）：
+  - 它的内容已核实是 HEAD 的**严格子集**（12 个文件里 9 个 blob 完全
+    相同，3 个不同的差异全部是「复审的修复」，方向是 HEAD 更新）。
+  - 丢弃时发生了插曲：`git stash pop` 把这份残留应用了进来，造成
+    `gateway/dashboard.py`、`services/tools.py`、
+    `scripts/set_default_credentials.py` 三个文件冲突。已核对冲突两侧
+    （HEAD 侧含「模型自带搜索」的正确判据，是较新的一版）并全部恢复成
+    HEAD，`argus.db` 与 `.env.example` 均未受影响。
+  - **教训**：`git stash` 在本机会被 `apps/api/.env.example` 的权限
+    拦住（Read-deny），`stash push` 失败但 `stash pop` 仍会执行——
+    **两者不是原子的**。要暂存改动用 `cp` 到 `$TMPDIR` 再覆盖回去，
+    别用 stash。
+
+
+## 本轮：会话管理四条 + 启动回收（2026-11-30）
+
+### 做了什么
+
+| 条目 | 内容 | 状态 |
+|---|---|---|
+| BE-1 | 报告改名（`title` 列、`PATCH /reports/{id}`） | ✅ |
+| BE-2 | 报告列表搜索（`q`，`total` 是匹配后总数） | ✅ |
+| BE-3 | 追问关联（`parent_report_id` 链归组） | ✅ |
+| BE-6 | 启动时回收卡住的摄取 | ✅ |
+| BE-8 | 会话置顶（`pinned_at`，从浏览器本地迁到后端） | ✅ |
+
+**迁移**：`a7d3b8e4f102`（`reports` 三列一次加齐）。开发库已升到该版本。
+**新增测试**：`tests/test_report_session_api.py`（34 条）、
+`tests/test_stuck_ingest_recovery.py`（16 条）。
+
+### 三处契约修正（与上文原文不同，以这里为准）
+
+1. **`title` 的存储语义**：去首尾空白后**为空一律存 NULL**（不是空串）。
+   这样 `title` 只有「无标题 / 有标题」两种取值，前端不必单独判空串
+   （`'' ?? question` 得到 `''`，界面会渲染出空白标题）。
+2. **`title` 是必填字段**（漏传 → 422）：「没传字段」与「传空串」必须
+   区分——后者是明确的破坏性动作（清除标题），不该由一次字段漏传触发。
+3. **BE-3 不回填历史数据**：前端保留按文本推测的兜底，回填的收益不大
+   而写错的风险实在。
+
+### `/code-review high` 首审的 10 条（逐条独立验证后处理）
+
+| # | 发现 | 判定 | 处置 |
+|---|---|---|---|
+| 1 | **组排序方向反了**（组间升序、组内倒序） | ✅ 成立 | 已修：组间改倒序 |
+| 2 | **父报告复核在超时块外**——DB 卡住时落盘路径永久挂住，槽位泄漏 → 全部 503 | ✅ 成立 | 已修：移进 `asyncio.timeout` |
+| 3 | **侧边栏没拉 `pinned=true`**——置顶 30 份之外的会话会从侧边栏消失，像置顶失败 | ✅ 成立 | 已修：并发起置顶查询 + 去重 |
+| 4 | **「新建会话」不清 `parentReportIdRef`**——新会话的首轮会挂到旧报告下 | ✅ 成立 | 已修 |
+| 5 | **422 的数组 `detail` 显示成 `[object Object]`** | ✅ 成立 | 已修根因：`detailText` 抽到 `client.ts`，`sources.ts` 复用 |
+| 6 | `claimReports` 跨空间抢占 | ⚠️ **CR 的机制描述有误，但风险真实** | 已修：排除其它空间已认领的报告 |
+| 7 | dev 环境也跑启动回收 | ❌ **不成立** | BE-6 的设计意图正是修 dev 下 `--reload` 卡住；CR 说「正在跑的摄取会被误杀」不成立（正在跑的会更新 `updated_at`） |
+| 8 | **「加载更多」的 offset 用错搜索词**（防抖窗口内 `search` 与 `reports` 不同源） | ✅ 成立 | 已修：`loadedSearchRef` 记同源词 |
+| 9 | 改名输入框固定 132px | ❌ 不成立 | 已有 `max-w-full`；且 nit 级 |
+| 10 | `pins.ts` 的 `usePinnedThreads` 无调用方 | ✅ 成立 | 已删（保留 `readLocalPins` / `clearLocalPins`，迁移要用） |
+
+**第 6 条的细节**：CR 举的场景自相矛盾——若报告 20 的 `parent_report_id`
+指向 10，它就是 10 的追问轮，归到空间 A 是对的。但它指向的真实风险是：
+两个空间问了同一个问题时，按问题文本匹配会**两边都命中**，后认领的那个
+会把已被认领的报告抢过来。按这个机制修了。
+
+### 顺带修的两处 BE-1 遗漏
+
+- **资料库的「引用了这份资料的研究」列表**显示的还是原问题，不是用户改过
+  的标题——同一份报告在侧边栏与资料库显示不同名字。已修（后端
+  `SourceCitationResponse` 加 `title` 字段，前端改 `title ?? question`）。
+  顺带修掉该处**过时的错误注释**（「后端不另存标题」——BE-1 之后已不成立）。
+- **追问关联的传递链没有端到端守住**：原有测试守「落盘写入」与「越权 404」，
+  没守「HTTP → 网关 → agent」这段——漏传的话追问会落成独立报告，而界面
+  上看不出异常。已补一条。
+
+### 验证
+
+- 后端：`test_report_session_api.py` 34 passed、`test_stuck_ingest_recovery.py`
+  16 passed、相关 6 个文件 105 passed、**全量套件的失败清单与改动前逐条一致**
+  （9 条 Tavily/联网类，沙箱拦出网，与本轮无关）。
+- mypy strict：69 files 全过。项目 ruff：只剩 2 条 `I001`（存量，两文件未改）。
+- 全局门禁：改动文件全过；`agent.py` 的 5 条、`explore/` 的 12 条、
+  `client.ts` 的 1 条均与 HEAD 基线**逐条一致**（仅行号偏移）。
+- 前端：`tsc --noEmit` 0 错、`pnpm lint` 0 问题、`pnpm build` **通过**
+  （15 条路由全部产出，无警告无报错）、门禁零新增。
+- ⚠️ **未验证**：浏览器里的实际视觉效果（行内改名输入框的定位、Esc/Enter
+  行为、置顶排序、搜索防抖手感）——需用户在浏览器里看。
+
+### 复审（第二轮 `/code-review high`）的 12 条
+
+| # | 发现 | 判定 | 处置 |
+|---|---|---|---|
+| 1 | Firecrawl 凭据回落不守「用户层不可用不回落」 | ❌ 不成立 | `_fallback_key` 第一行就是 `if not user_ok: return None`；且这是上一轮的代码，CR 自己写了「需要复核」 |
+| 2 | 置顶超过 100 条拉不到（`MAX_PAGE_SIZE`） | ⚠️ 边界 | **不修**：置顶 101 个会话不现实，侧边栏也显示不下 |
+| 3 | `created_at` 可能被当本地时间解析 | ❌ 不成立 | 实测 `UtcDateTime` 读回是 `tzinfo=UTC`，序列化带 `+00:00` |
+| 4 | **`user` 作 effect 依赖**——改一次显示名就重发一轮请求 | ✅ 成立 | 已修：改用 `user?.id`（id 才稳定） |
+| 5 | Core UPDATE 不触发 `onupdate` | ❌ 不成立 | 改 `status` 的路径（`_set_status` / `mark_failed`）全是 ORM 赋值；Core UPDATE 只改 `chunk_count` |
+| 6 | lifespan 路径在测试里从未生效 | ❌ 不成立 | `test_lifespan_recovery_runs_outside_test_env` 构造真实 `TestClient(app)` 走完整 lifespan（用的是 `shared_db`，覆盖是合法 AsyncEngine） |
+| 7 | 向量侧写锁与 ORM 事务互相阻塞 | ❌ 不成立 | 实测写侧 0.00s 完成；向量侧事务在 ORM DELETE 之前就结束，两者不重叠；失败路径有回滚 |
+| 8 | **搜索的「匹配 N 条」用的是当前页命中数** | ✅ 成立 | 已修：用后端返回的 `total`（匹配后总数），不再与「共 N 次研究」自相矛盾 |
+| 9 | `.env.example` 被删 | ❌ 不成立 | index blob 与 HEAD 一致（`5c53d1c`）——沙箱 Read-deny 假象，`TODO-backend.md` 里早有记录 |
+| 10 | `fetchAllReports` 1000 上限导致追问链断 | ⚠️ nit | 不修 |
+| 11 | 迁移匹配不上的键每次加载都重试 | ❌ 不成立 | `migratedRef` 使迁移只跑一次 |
+| 12 | **Tavily 的错误类不在 `_PROVIDER_FAILURES`** | ✅ 成立 | 已修（见下） |
+
+**第 12 条的说明**：那是**上一轮**（联网搜索 provider 改造）的代码，不在本轮改动范围。
+但它是**真 bug**：Tavily SDK 的错误类全是裸 `Exception` 子类，不在捕获列表里时
+会直接冒到 `execute_tool` 的兜底——**不会退到下一个 provider**。症状是用户配了
+Tavily（key 过期）+ Firecrawl（key 有效），Tavily 的 401 让三级回退断在第一级，
+Firecrawl 根本没被尝试。修法是把 Tavily 的六个错误类加进 `_PROVIDER_FAILURES`
+（分类仍由 `errors_tavily.py` 按**类型**做，不看状态码）。
+
+**变异测试确认这条测试真的守得住**：把 Tavily 错误类从 `_PROVIDER_FAILURES`
+去掉后，`test_tavily_auth_error_falls_back_to_next_provider` 与
+`test_tavily_rate_limit_error_falls_back_to_next_provider` 两条都变红
+（异常直接冒出，没退到下一个 provider）。

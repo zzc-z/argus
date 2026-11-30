@@ -13,10 +13,9 @@
 provider 的选择与解析是另一件事——放一起会让两件事的失败混在一起。
 """
 
-from typing import Any
-
 import asyncio
 import json
+from typing import Any
 
 import anthropic
 import httpx
@@ -962,3 +961,82 @@ def test_dashboard_search_counts_server_search() -> None:
     statuses = dashboard_module._provider_statuses(creds)
     search = next(s for s in statuses if s.id == "search")
     assert search.configured is True
+
+
+# ── provider 回退：Tavily 抛自己的错误类 ──────────────────────
+
+
+async def test_tavily_auth_error_falls_back_to_next_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Tavily 抛 ``InvalidAPIKeyError`` → **退到下一个 provider**。
+
+    ## 为什么这条重要
+
+    Tavily SDK 的错误类全是**裸 ``Exception`` 子类**（不带 ``status_code``，
+    也不是 ``OSError`` 子类）。它们不在 ``_PROVIDER_FAILURES`` 里时，
+    会被直接抛到 ``execute_tool`` 的兜底——**不会退到下一个 provider**。
+
+    症状很隐蔽：用户配了 Tavily（key 已过期）+ Firecrawl（key 有效），
+    Tavily 的 401 让整条链断在第一级，Firecrawl 根本没被尝试。用户看到的
+    是「搜索失败」，而他明明有一个可用的 provider。
+
+    这条守住「provider 失败就退到下一个」这条不变式。
+    """
+    from tavily.errors import InvalidAPIKeyError
+
+    calls: list[str] = []
+
+    async def _fake_search_with(
+        provider: str,
+        query: str,
+        max_results: int,
+        credentials: ResolvedCredentials,
+    ) -> ToolOutcome:
+        calls.append(provider)
+        if provider == "tavily":
+            raise InvalidAPIKeyError("invalid api key")
+        return ToolOutcome(ok=True, content="firecrawl 的结果", preview="命中")
+
+    monkeypatch.setattr(tools_module, "_search_with", _fake_search_with)
+
+    outcome = await tools_module._try_providers(
+        ("tavily", "firecrawl"), "查询", 5, _creds_with_firecrawl()
+    )
+
+    assert calls == ["tavily", "firecrawl"], f"应该依次尝试两个 provider，实际 {calls}"
+    assert outcome.ok is True
+    assert "firecrawl" in outcome.content
+
+
+async def test_tavily_rate_limit_error_falls_back_to_next_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Tavily 的 429（限流）同样要退到下一个 provider。
+
+    限流是**暂时**的——换个 provider 立刻能用。而「不可重试」只影响
+    **最终报哪个错**，不影响「要不要试下一个」。
+    """
+    from tavily.errors import UsageLimitExceededError
+
+    calls: list[str] = []
+
+    async def _fake_search_with(
+        provider: str,
+        query: str,
+        max_results: int,
+        credentials: ResolvedCredentials,
+    ) -> ToolOutcome:
+        calls.append(provider)
+        if provider == "tavily":
+            raise UsageLimitExceededError("rate limited")
+        return ToolOutcome(ok=True, content="firecrawl 的结果", preview="命中")
+
+    monkeypatch.setattr(tools_module, "_search_with", _fake_search_with)
+
+    outcome = await tools_module._try_providers(
+        ("tavily", "firecrawl"), "查询", 5, _creds_with_firecrawl()
+    )
+
+    assert calls == ["tavily", "firecrawl"]
+    assert outcome.ok is True

@@ -528,6 +528,9 @@ export default function ExplorePage() {
   const [question, setQuestion] = useState('')
   // 别的页面（研究空间的提问框）带来的提问草稿：挂载时填进输入框，由用户确认后再发。
   const draftOriginRef = useRef<DraftOrigin | null>(null)
+  // 报告页「继续追问」带来的**父报告 id**（URL 上的 `?parent=`）。
+  // 发送时作为 `parent_report_id` 传给后端，多轮追问按 id 归组（BE-3）。
+  const parentReportIdRef = useRef<number | null>(null)
   useEffect(() => {
     const draft = takeResearchDraft()
     if (draft) {
@@ -774,19 +777,23 @@ export default function ExplorePage() {
    * URL）。这里只管「收到帧之后怎么落到 state 上」。
    */
   const run = useCallback(
-    async (question: string) => {
+    async (question: string, parentReportId?: number) => {
       questionRef.current = question
       const handlers = buildHandlers()
 
       resetForRun(handlers, question)
 
-      await session.start(question, (event) => {
-        applyEvent(event, handlers)
-        if (event.type === 'done') {
-          settleFaithfulness(handlers)
-          setRunState((prev) => (prev === 'running' ? 'completed' : prev))
-        }
-      })
+      await session.start(
+        question,
+        (event) => {
+          applyEvent(event, handlers)
+          if (event.type === 'done') {
+            settleFaithfulness(handlers)
+            setRunState((prev) => (prev === 'running' ? 'completed' : prev))
+          }
+        },
+        parentReportId,
+      )
     },
     [buildHandlers, session],
   )
@@ -836,6 +843,12 @@ export default function ExplorePage() {
       sourceAbortRef.current?.abort()
       sourceTextToken.current += 1
       setSourceText({ kind: 'none' })
+      // **父报告 id 也要清**：用户从报告页「继续追问」跳过来时，
+      // 这个 ref 里存着父报告 id。「新建会话」意味着从头开始，
+      // 下一轮是**新会话的首轮**，不是那份报告的追问。
+      // 不清的话，用户改主意点了「新建会话」，提的第一个问题会挂到
+      // 旧报告下面——界面凭空多出一条用户没问过的追问。
+      parentReportIdRef.current = null
       // 聚焦输入框 —— 用户接着就能输入下一个问题。
       promptInputRef.current?.focus()
     })()
@@ -892,14 +905,21 @@ export default function ExplorePage() {
       if (draftOriginRef.current) recordSentQuestion(draftOriginRef.current, trimmed)
       draftOriginRef.current = null
       setPromptValue('')
-      void run(trimmed)
+      // 追问归属：报告页「继续追问」带 `?parent=<报告 id>` 跳过来时，
+      // 这一轮是那条报告的追问（BE-3）。**只用一次**——用户接着再问，
+      // 那是新的首轮，不该继续挂在同一份报告下面。
+      const parent = parentReportIdRef.current
+      parentReportIdRef.current = null
+      void run(trimmed, parent ?? undefined)
     },
     [runState, run],
   )
 
   // 报告页「继续推演」带 ?question= 跳过来时预填输入框。
-  const handlePrefillQuestion = useCallback((value: string) => {
-    setPromptValue(value)
+  // `parentId` 是这一轮追问的父报告 id（BE-3），一并记下。
+  const handlePrefill = useCallback((value: string, parentId: number | null) => {
+    if (value) setPromptValue(value)
+    parentReportIdRef.current = parentId
   }, [])
 
 
@@ -1096,7 +1116,7 @@ export default function ExplorePage() {
           Suspense 边界包住读 URL 的部分——Next 16 要求 read-URL 的
           Client Component 在边界内，否则整条路由无法静态预渲染。 */}
       <Suspense fallback={null}>
-        <QuestionPrefill onFill={handlePrefillQuestion} />
+        <QuestionPrefill onPrefill={handlePrefill} />
       </Suspense>
     </>
   )
@@ -1118,13 +1138,16 @@ export default function ExplorePage() {
  * 自动提交等于替他花掉一次真金白银的模型调用（一次完整的多轮检索几十秒
  * + 真实 token 花费），且不可撤销。
  */
-function QuestionPrefill({ onFill }: { onFill: (value: string) => void }) {
+function QuestionPrefill({ onPrefill }: { onPrefill: (question: string, parentId: number | null) => void }) {
   const params = useSearchParams()
-  const question = params.get('question')
+  const question = params.get('question') ?? ''
+  const parent = params.get('parent')
+  // URL 上的 parent 不是数字就当没有——不把脏值当报告 id 传给后端。
+  const parentId = parent !== null && /^[1-9]\d*$/.test(parent) ? Number(parent) : null
 
   useEffect(() => {
-    if (question) onFill(question)
-  }, [question, onFill])
+    onPrefill(question, parentId)
+  }, [question, parentId, onPrefill])
 
   return null
 }

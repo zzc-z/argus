@@ -1,30 +1,23 @@
 /**
- * 置顶会话（侧边栏「最近研究」）。
+ * 置顶会话（侧边栏「最近研究」）——**旧的本地方案**。
  *
- * 后端还没有置顶字段（`docs/TODO-backend.md` BE-8），先存在浏览器本地：
- * - 键按用户分开（`argus.pinnedThreads.<userId>`）：同一浏览器换账号登录时不串
- * - 存的是会话的 key（原问题文本，见 `lib/research/threads.ts`），新置顶的在前
- * - 换浏览器 / 清缓存会丢，后端字段就绪后迁过去
+ * 后端已经有置顶字段了（`pinned_at`，`docs/TODO-backend.md` BE-8），现在的
+ * 置顶记在后端。这个文件留着是为了**迁移**旧数据：后端字段上线前，置顶存
+ * 在浏览器本地，键是 `argus.pinnedThreads.<userId>`，值是**原问题文本**。
+ *
+ * 迁移由 `migrateLocalPins` 做：拿到用户 id 与报告列表后，把本地那几条按
+ * **原问题文本**找回对应的**根报告**，调后端置顶接口；成功才清本地键。
+ *
+ * 原本这里还有一套「读本地置顶 + 切换置顶」的 hook（`usePinnedThreads`），
+ * 那是置顶还在本地时的实现。迁到后端后它没有调用方了，已删除——
+ * 留着会让人以为本地方案还在生效。
  */
 
-import { useSyncExternalStore } from 'react'
-
 const KEY_PREFIX = 'argus.pinnedThreads.'
-/** 同一页内改了置顶时通知订阅方（`storage` 事件只在别的标签页触发）。 */
-const PINS_EVENT = 'argus:pins-changed'
 const EMPTY = '[]'
 
 function storageKey(userId: number): string {
   return `${KEY_PREFIX}${userId}`
-}
-
-function subscribe(onChange: () => void): () => void {
-  window.addEventListener('storage', onChange)
-  window.addEventListener(PINS_EVENT, onChange)
-  return () => {
-    window.removeEventListener('storage', onChange)
-    window.removeEventListener(PINS_EVENT, onChange)
-  }
 }
 
 /** 本地数据被手改坏了就当没有置顶——这只是界面偏好，不值得打断用户。 */
@@ -37,28 +30,19 @@ function parse(raw: string): string[] {
   }
 }
 
-export interface PinnedThreads {
-  /** 置顶的会话 key，新置顶的在前。 */
-  pinned: readonly string[]
-  togglePin: (key: string) => void
+/**
+ * 读出本地存的旧置顶（原问题文本，新置顶的在前）。没有就是空数组。
+ *
+ * 只在迁移时用一次。
+ */
+export function readLocalPins(userId: number): string[] {
+  return parse(window.localStorage.getItem(storageKey(userId)) ?? EMPTY)
 }
 
-/** 读写当前用户的置顶。`userId` 为空（用户信息还没取到）时没有置顶、也不能改。 */
-export function usePinnedThreads(userId: number | undefined): PinnedThreads {
-  // 快照用原始字符串：useSyncExternalStore 按引用比较，每次 parse 出新数组会死循环。
-  const raw = useSyncExternalStore(
-    subscribe,
-    () => (userId === undefined ? EMPTY : (window.localStorage.getItem(storageKey(userId)) ?? EMPTY)),
-    () => EMPTY,
-  )
-  const pinned = parse(raw)
-
-  const togglePin = (key: string) => {
-    if (userId === undefined) return
-    const next = pinned.includes(key) ? pinned.filter((k) => k !== key) : [key, ...pinned]
-    window.localStorage.setItem(storageKey(userId), JSON.stringify(next))
-    window.dispatchEvent(new Event(PINS_EVENT))
-  }
-
-  return { pinned, togglePin }
+/**
+ * 清掉本地存的旧置顶。**只在后端置顶成功之后调**——先清本地再置顶，
+ * 中途失败用户的置顶信息就永久丢了。
+ */
+export function clearLocalPins(userId: number): void {
+  window.localStorage.removeItem(storageKey(userId))
 }

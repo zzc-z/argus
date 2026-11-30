@@ -1,14 +1,17 @@
 """研究报告路由。
 
-只有读，没有写——报告由 ``run_agent`` 在跑完时落盘（那时正文、引用、
-token 用量都在手上）。这一层不提供「手动保存」或「编辑」，那属于 W3 的
-协作场景。
+**正文不能改**：报告由 ``run_agent`` 在跑完时落盘（那时正文、引用、
+token 用量都在手上）。这一层不提供「手动保存」或「编辑正文」，那属于
+W3 的协作场景。
+
+**元数据可以改**：改名、置顶都是对**已落盘**的报告打标记，不碰正文。
 """
 
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
@@ -19,6 +22,7 @@ from app.schemas.report import (
     ReportCitationV,
     ReportDetailV,
     ReportListResponse,
+    ReportRenameRequest,
     ReportSummaryV,
 )
 from app.services.citation import EXCERPT_CHARS
@@ -33,36 +37,72 @@ DbSession = Annotated[AsyncSession, Depends(get_session)]
 # 前端该用 limit/offset 逐页取，而不是把这个上限往上调。
 MAX_PAGE_SIZE = 100
 
+# 搜索关键词的长度上限。100 字足够定位一份报告，再长基本是误粘贴。
+MAX_SEARCH_LENGTH = 100
+
 
 @router.get("", response_model=ReportListResponse, summary="列出我的报告")
 async def list_reports(
     user: CurrentUser,
     db: DbSession,
+    *,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
+    q: Annotated[str | None, Query(max_length=MAX_SEARCH_LENGTH)] = None,
+    pinned: bool | None = None,
 ) -> ReportListResponse:
     """按创建时间倒序返回报告摘要，不含正文。
 
     ``total`` 单独 count：``items`` 是分页后的那一段，拿 ``len(items)``
-    当总数会让最后一页的页码算错。
+    当总数会让最后一页的页码算错。**count 与 items 用同一个 where 条件**——
+    带上搜索词时，全量 count 会让页码算错（搜出 2 条却显示「共 40 条」）。
 
     引用数用**标量子查询**带出来，不逐行查——列表页一次渲染 20 行，
     逐行查就是 N+1 次往返。
+
+    ## 搜索（``q``）
+
+    对 ``title`` 与 ``question`` 做大小写不敏感的包含匹配。``title`` 为
+    NULL 的行靠 ``question`` 命中——用户没改过名的那份报告照样能被搜到。
+
+    ## 置顶（``pinned``）
+
+    ``true`` 时只列置顶的，并按 ``pinned_at`` 倒序。``false`` 与不传同义：
+    都列全部，按创建时间倒序。
     """
-    total = await db.scalar(
-        select(func.count()).select_from(Report).where(Report.user_id == user.id)
-    )
+    conditions = [Report.user_id == user.id]
+    term = (q or "").strip()
+    if term:
+        # autoescape=True：把 % 与 _ 转义成字面量。用户搜「50%」时不该
+        # 命中所有行——那是通配符，不是关键词。
+        conditions.append(
+            or_(
+                Report.title.icontains(term, autoescape=True),
+                Report.question.icontains(term, autoescape=True),
+            )
+        )
+    if pinned:
+        conditions.append(Report.pinned_at.is_not(None))
+
+    total = await db.scalar(select(func.count()).select_from(Report).where(*conditions))
     citation_count = (
         select(func.count())
         .select_from(ReportSource)
         .where(ReportSource.report_id == Report.id)
         .scalar_subquery()
     )
+    # 置顶列表按置顶时间倒序（置顶时间相同时用创建时间兜底，保证顺序稳定）；
+    # 常规列表保持创建时间倒序。
+    order = (
+        (Report.pinned_at.desc(), Report.created_at.desc())
+        if pinned
+        else (Report.created_at.desc(), Report.id.desc())
+    )
     rows = (
         await db.execute(
             select(Report, citation_count.label("citation_count"))
-            .where(Report.user_id == user.id)
-            .order_by(Report.created_at.desc(), Report.id.desc())
+            .where(*conditions)
+            .order_by(*order)
             .limit(limit)
             .offset(offset)
         )
@@ -94,18 +134,78 @@ async def read_report(report_id: int, user: CurrentUser, db: DbSession) -> Repor
     )
 
 
+@router.patch("/{report_id}", response_model=ReportSummaryV, summary="改报告标题")
+async def rename_report(
+    report_id: int,
+    payload: ReportRenameRequest,
+    user: CurrentUser,
+    db: DbSession,
+) -> ReportSummaryV:
+    """改这份报告的自定义标题。传空串 = 清除，恢复显示原问题。
+
+    归属校验与 ``DELETE`` 相同：不是自己的 → 404（不区分「不存在」与
+    「不是你的」，那会泄露 id 的存在性）。
+    """
+    report = await _owned(db, report_id, user.id)
+    report.title = payload.title
+    await db.commit()
+    return await _summary(db, report)
+
+
+@router.put("/{report_id}/pin", response_model=ReportSummaryV, summary="置顶报告")
+async def pin_report(report_id: int, user: CurrentUser, db: DbSession) -> ReportSummaryV:
+    """置顶。幂等——已置顶时**不改**置顶时间。
+
+    保持首次置顶时间：侧边栏按它排序，用户看到「哪份先置顶的」是稳定的。
+    """
+    report = await _owned(db, report_id, user.id)
+    if report.pinned_at is None:
+        report.pinned_at = datetime.now(UTC)
+        await db.commit()
+    return await _summary(db, report)
+
+
+@router.delete("/{report_id}/pin", response_model=ReportSummaryV, summary="取消置顶")
+async def unpin_report(report_id: int, user: CurrentUser, db: DbSession) -> ReportSummaryV:
+    """取消置顶。幂等——未置顶时什么都不做，也不报错。"""
+    report = await _owned(db, report_id, user.id)
+    if report.pinned_at is not None:
+        report.pinned_at = None
+        await db.commit()
+    return await _summary(db, report)
+
+
 @router.delete("/{report_id}", status_code=status.HTTP_204_NO_CONTENT, summary="删除报告")
 async def delete_report(report_id: int, user: CurrentUser, db: DbSession) -> None:
     """删报告。引用记录靠 CASCADE 跟着走。
 
     删了不影响私有资料——``report_sources`` 是从报告指向切片，
     不是切片指向报告。
+
+    追问（``parent_report_id`` 指向这份的）**不跟着删**——外键是
+    ``ON DELETE SET NULL``，它们退回成独立报告。
     """
     await db.delete(await _owned(db, report_id, user.id))
     await db.commit()
 
 
 # ── 内部 ───────────────────────────────────────────────────
+async def _summary(db: AsyncSession, report: Report) -> ReportSummaryV:
+    """把一份报告转成摘要响应（含引用数）。
+
+    引用数用**标量子查询**带出来——与列表端点同一套口径。
+    """
+    count = await db.scalar(
+        select(func.count())
+        .select_from(ReportSource)
+        .where(ReportSource.report_id == report.id)
+    )
+    return ReportSummaryV(
+        **ReportSummaryV.model_validate(report).model_dump(exclude={"citation_count"}),
+        citation_count=count or 0,
+    )
+
+
 async def _owned(db: AsyncSession, report_id: int, user_id: int) -> Report:
     """取报告并校验归属。找不到或不是本人的，一律 404。
 

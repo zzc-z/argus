@@ -27,6 +27,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
@@ -57,6 +58,44 @@ _PARSERS: dict[str, Parser] = {
     SourceType.TEXT: TextParser(),
     SourceType.DOCX: DocxParser(),
 }
+
+# ── 启动时回收卡住的摄取 ───────────────────────────────────────
+
+STUCK_INGEST_TIMEOUT = timedelta(minutes=30)
+"""中间态资料多久没更新就算「卡住」。
+
+## 为什么是 30 分钟
+
+一份资料的摄取正常几分钟就跑完：解析与切片是纯 CPU（一份 50 页 PDF
+实测秒级），嵌入是一次网络往返。30 分钟远超这个量级——到这里基本只剩
+两种可能：进程被杀了（部署重启、OOM、开发时的 ``--reload``），或者那次
+任务真的卡死。
+
+## 为什么不能更小
+
+取 10 分钟之类会误杀「慢但正常」的资料：用户刚上传一个大 PDF，正看着
+进度条，它被标成失败并清掉切片——比卡住更糟，因为用户什么都没做错。
+前端资料库页的轮询上限是 10 分钟（``library/page.tsx`` 的
+``LIST_POLL_MAX_MS``），那是**前端兜底**，不代表后端该在那个量级动手。
+"""
+
+STUCK_INGEST_MESSAGE = "处理被中断，请重新上传"
+"""回收后写进 ``error_message`` 的文案。
+
+用户看到的是「失败了，重传」——不是内部术语（没有「孤儿索引」「中间态」
+这类词）。与 ``mark_failed`` 写给用户看的 message 同一口径。
+"""
+
+# 停在这些状态 = 摄取还没跑完。它们都是中间态，没有一个是终态。
+#
+# ``superseded`` 不在其中：那是重复上传路径作废的行（见 SourceStatus 的
+# docstring），它不是「卡住」，是「本来就不该存在」。
+_STUCK_STATUSES = (
+    SourceStatus.PENDING,
+    SourceStatus.PARSING,
+    SourceStatus.CHUNKING,
+    SourceStatus.EMBEDDING,
+)
 
 
 class IngestError(Exception):
@@ -327,6 +366,31 @@ async def _replace_chunks(
     return records
 
 
+async def _purge_source_chunks(
+    db: AsyncSession,
+    vec_engine: AsyncEngine,
+    source_id: int,
+) -> None:
+    """把一份资料的切片清干净。**四处状态一起清**。
+
+    正文行（``document_chunks``）/ FTS 虚表 / 向量虚表 /
+    ``sources.chunk_count``——漏掉 ``chunk_count`` 时用户会看到「失败」
+    却配着「21 块」，那是 ``SourceResponse.chunk_count`` 这个对外契约
+    的自相矛盾（根 CLAUDE.md §2）。
+
+    调用方在**同一个事务**里另行写 status / error_message。
+    """
+    stale = list(
+        await db.scalars(select(DocumentChunk.id).where(DocumentChunk.source_id == source_id))
+    )
+    await purge_index_entries(vec_engine, stale)
+    await db.execute(delete(DocumentChunk).where(DocumentChunk.source_id == source_id))
+    # chunk_count 必须一起归零：它在 ingest 流程里已随进入 EMBEDDING 阶段提交，
+    # 不复位就留下「status=failed 但 chunk_count=21、实际 0 行」的自相矛盾，
+    # 而 SourceResponse.chunk_count 是直接下发给前端队列监视器的对外契约。
+    await db.execute(update(Source).where(Source.id == source_id).values(chunk_count=0))
+
+
 async def _clear_stored(db: AsyncSession, vec_engine: AsyncEngine, source_id: int) -> None:
     """把一份资料退回「零切片」状态。失败时调用，**绝不向外抛**。
 
@@ -373,15 +437,7 @@ async def _clear_stored(db: AsyncSession, vec_engine: AsyncEngine, source_id: in
     """
     await _rollback_quietly(db)
     try:
-        stale = list(
-            await db.scalars(select(DocumentChunk.id).where(DocumentChunk.source_id == source_id))
-        )
-        await purge_index_entries(vec_engine, stale)
-        await db.execute(delete(DocumentChunk).where(DocumentChunk.source_id == source_id))
-        # chunk_count 必须一起归零：它在 ingest 流程里已随进入 EMBEDDING 阶段提交，
-        # 不复位就留下「status=failed 但 chunk_count=21、实际 0 行」的自相矛盾，
-        # 而 SourceResponse.chunk_count 是直接下发给前端队列监视器的对外契约。
-        await db.execute(update(Source).where(Source.id == source_id).values(chunk_count=0))
+        await _purge_source_chunks(db, vec_engine, source_id)
         await db.commit()
     except Exception:
         await _rollback_quietly(db)
@@ -412,6 +468,104 @@ async def _rollback_quietly(db: AsyncSession) -> None:
         await db.rollback()
     except Exception:
         logger.debug("回滚失败，session 已不可用", exc_info=True)
+
+
+# ── 启动时回收卡住的摄取 ───────────────────────────────────────
+async def recover_stuck_ingests(
+    db: AsyncSession,
+    vec_engine: AsyncEngine,
+    *,
+    stale_after: timedelta = STUCK_INGEST_TIMEOUT,
+    now: datetime | None = None,
+) -> list[int]:
+    """把卡在中间态的资料回收成 failed。返回被回收的资料 id。
+
+    ## 为什么需要它
+
+    摄取是 ``asyncio.create_task`` 跑在 API 进程里的（见
+    ``gateway/sources.py`` 的 ``_schedule_ingest``）。进程一重启（含开发时
+    的 ``--reload``），那些任务就没了，资料永远停在中间态——前端资料库页
+    会一直轮询下去。
+
+    ## 逐条独立，一条失败不影响下一条
+
+    每条资料的回收各自 try/except：一条卡住的资料不该让整个启动过程
+    挂掉，更不该让 API 起不来。
+
+    串行而非 ``gather``：AsyncSession 不是并发安全的，同一个 session
+    上并行跑多个协程会串了事务。串行也让「一条失败不影响下一条」这件事
+    看得见——``_recover_one`` 自己吞掉异常。
+
+    ## 失败要留下日志，不能静悄悄咽掉
+
+    回收失败意味着库里可能有半截状态（正文清了、向量没清）。那是排查
+    要的线索，所以 ``logger.exception`` 记下来，而不是只记一句
+    「失败了」。
+
+    ## ``now`` 与 ``stale_after`` 可注入
+
+    为了能测「很久以前」与「刚刚」两种情况，不必真的去改数据库里的
+    时间戳——``now`` 让调用方指定「当前时间」，``stale_after`` 让阈值可调。
+    """
+    reference = now or datetime.now(UTC)
+    cutoff = reference - stale_after
+
+    # 只取 id：回收用的是 Core UPDATE，不碰 ORM 对象。
+    # 两条理由——ORM 对象的属性在 rollback 之后是过期的（async 下读它
+    # 会触发 MissingGreenlet），而 autoflush 可能在跨连接写之前抢先
+    # 发出一条 UPDATE，把 SQLite 的写锁占住。
+    stmt = select(Source.id).where(
+        Source.status.in_(_STUCK_STATUSES),
+        Source.updated_at < cutoff,
+    )
+    stuck_ids = list((await db.scalars(stmt)).all())
+
+    recovered: list[int] = []
+    for source_id in stuck_ids:
+        try:
+            if await _recover_one(db, vec_engine, source_id):
+                recovered.append(source_id)
+        except Exception:
+            # _recover_one 自己已经吞掉了补偿失败；这里兜住的是
+            # 它**本身**出错的情形（例如实现被换掉）。一条资料出问题
+            # 不能让其余资料不回收，也不能让启动过程挂掉。
+            await _rollback_quietly(db)
+            logger.exception("回收卡住的摄取 source %s 失败", source_id)
+    if recovered:
+        logger.info("启动时回收了 %d 份卡住的摄取：%s", len(recovered), recovered)
+    return recovered
+
+
+async def _recover_one(db: AsyncSession, vec_engine: AsyncEngine, source_id: int) -> bool:
+    """回收一条卡住的资料。**绝不外抛**。成功返回 True。
+
+    ## 为什么要单独一个函数
+
+    因为补偿的每一步都可能失败，而失败必须**逐条隔离**：一条资料回收
+    不了（DB 正好锁着、向量表读不了），不能连带别的资料一起失败。
+
+    ## 补偿不在会因同一故障失败的 try 里
+
+    与 :func:`_clear_stored` 同一个坑：原始故障来自 db 本身时（库被锁、
+    连接断了），SQLAlchemy 会把 session 标记为失效，此后**连 rollback
+    自己都抛** ``PendingRollbackError``。所以先 ``_rollback_quietly``
+    把 session 救回来，再做清理；清理本身也包 try/except，不外抛。
+    """
+    await _rollback_quietly(db)
+    try:
+        await _purge_source_chunks(db, vec_engine, source_id)
+        await db.execute(
+            update(Source)
+            .where(Source.id == source_id)
+            .values(status=SourceStatus.FAILED, error_message=STUCK_INGEST_MESSAGE)
+        )
+        await db.commit()
+    except Exception:
+        # 补偿失败：库里可能留半截状态。要能看出是哪条资料没清干净。
+        await _rollback_quietly(db)
+        logger.exception("回收卡住的摄取 source %s 失败，可能残留半截切片", source_id)
+        return False
+    return True
 
 
 async def ensure_index_tables(vec_engine: AsyncEngine) -> None:

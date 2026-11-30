@@ -108,11 +108,15 @@ function ReportView({ report }: { report: ReportDetailV }) {
 
   // 追问是一次**新的研究**：带着原问题跳到 `/explore` 预填，不自动提交——
   // 自动提交等于替用户花掉一次模型调用。
+  //
+  // **问题文本照旧拼**（后端存的是完整 question 文本，界面展示、搜索、
+  // 图谱标签都还在用它），但**归属靠 `parent` 参数**：研究页把它作为
+  // `parent_report_id` 传给后端，多轮追问按 id 归组，不靠文本推测。
   const handleSubmit = (value: string) => {
     const trimmed = value.trim()
     if (!trimmed) return
     const next = `${report.question}\n\n追问：${trimmed}`
-    router.push(`/explore?question=${encodeURIComponent(next)}`)
+    router.push(`/explore?question=${encodeURIComponent(next)}&parent=${report.id}`)
   }
 
   const handleCopy = async () => {
@@ -128,12 +132,12 @@ function ReportView({ report }: { report: ReportDetailV }) {
 
   return (
     <div ref={scrollRef} className="flex h-full flex-col overflow-y-auto">
-      <Toolbar title={report.question} />
+      <Toolbar title={report.title ?? report.question} />
 
       <div className="px-12 pt-4">
         <div className="mx-auto w-full max-w-[760px]">
           <h1 className="m-0 text-[26px] leading-9 font-semibold tracking-[-0.016em] text-title">
-            {report.question}
+            {report.title ?? report.question}
           </h1>
 
           <div className="mt-[18px] flex items-center gap-3 text-[12.5px] text-body-secondary">

@@ -175,7 +175,7 @@ function ThreadRow({ thread, onRemove }: { thread: ResearchThread; onRemove: (id
     <li className={ROW}>
       <Link
         href={`/report/${report.id}` as Route}
-        aria-label={readableQuestion(report.question)}
+        aria-label={report.title ?? readableQuestion(report.question)}
         className="min-w-0 flex-1 no-underline"
       >
         <span className="block truncate text-[14px] font-semibold text-title">{thread.root}</span>

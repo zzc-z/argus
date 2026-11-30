@@ -19,6 +19,7 @@ import { useSyncExternalStore } from 'react'
 import type { ReportSummaryV } from '@/lib/api/reports'
 
 import type { DraftOrigin } from './draft'
+import { chainRoot } from './threads'
 
 export interface Space {
   id: string
@@ -169,18 +170,44 @@ export function useSpaces(userId: number | undefined): SpacesStore {
 /**
  * 认领：从空间里发起的提问落盘成报告后，把报告归进空间。
  *
- * 按问题文本匹配、且报告不早于提问时间；过期的待认领一并清掉。
+ * 认领按**追问链**（BE-3）：从空间发起的提问落盘成报告后，它的**追问轮**
+ * （`parent_report_id` 指向它）也该归进同一个空间。所以一条待认领的提问
+ * 认领的是它**整条链**上的报告，不只是那一份。
+ *
+ * 没有 `parent_report_id` 的（BE-3 之前落盘的）按**问题文本**匹配——老办法。
+ *
+ * 报告不早于提问时间；过期的待认领一并清掉。
  * 没有变化时返回 null（调用方据此决定要不要写回）。
  */
-export function claimReports(space: Space, reports: readonly ReportSummaryV[], now: number): SpacePatch | null {
+export function claimReports(
+  space: Space,
+  reports: readonly ReportSummaryV[],
+  now: number,
+  /** **别的空间**已认领的报告 id。已归属别处的报告不抢。 */
+  claimedElsewhere: ReadonlySet<number> = new Set(),
+): SpacePatch | null {
   const owned = new Set(space.reportIds)
-  const claimed = space.pending.flatMap((p) =>
-    reports.flatMap((r) =>
-      !owned.has(r.id) && r.question === p.question && new Date(r.created_at).getTime() >= p.at - CLOCK_SKEW_MS
-        ? [{ question: p.question, id: r.id }]
-        : [],
-    ),
-  )
+  const byId = new Map(reports.map((r) => [r.id, r]))
+  const claimed = space.pending.flatMap((p) => {
+    const direct = reports.filter(
+      (r) =>
+        !owned.has(r.id) &&
+        // **已被别的空间认领的不抢**：两个空间问了同一个问题时，
+        // 报告落盘后按问题文本匹配会两边都命中——先认领的那个把报告
+        // 拿走，后认领的那个若也拿走，同一份报告就出现在两个空间里。
+        !claimedElsewhere.has(r.id) &&
+        r.question === p.question &&
+        new Date(r.created_at).getTime() >= p.at - CLOCK_SKEW_MS,
+    )
+    // 认领的直接匹配 + 它下面的追问轮（链上更深的也算）。
+    const ids = new Set(direct.map((r) => r.id))
+    for (const r of reports) {
+      if (owned.has(r.id) || claimedElsewhere.has(r.id)) continue
+      const root = chainRoot(r, byId)
+      if (root && ids.has(root.id)) ids.add(r.id)
+    }
+    return [...ids].map((id) => ({ question: p.question, id }))
+  })
   const claimedQuestions = new Set(claimed.map((c) => c.question))
   const pending = space.pending.filter((p) => !claimedQuestions.has(p.question) && now - p.at < PENDING_TTL_MS)
   if (claimed.length === 0 && pending.length === space.pending.length) return null

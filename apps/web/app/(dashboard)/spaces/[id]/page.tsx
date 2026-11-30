@@ -44,10 +44,18 @@ export default function SpacePage() {
 
   if (!user) return null
   if (!space) return <NotFound />
-  return <SpaceDetail key={space.id} space={space} userId={user.id} />
+  return <SpaceDetail key={space.id} space={space} spaces={spaces} userId={user.id} />
 }
 
-function SpaceDetail({ space, userId }: { space: Space; userId: number }) {
+function SpaceDetail({
+  space,
+  spaces,
+  userId,
+}: {
+  space: Space
+  spaces: readonly Space[]
+  userId: number
+}) {
   const router = useRouter()
   const { updateSpace } = useSpaces(userId)
   const onUpdate = (patch: SpacePatch) => updateSpace(space.id, patch)
@@ -59,7 +67,14 @@ function SpaceDetail({ space, userId }: { space: Space; userId: number }) {
 
   // 认领从本空间发起、现在已经落盘的研究。写的是 localStorage，经订阅回到渲染。
   const claim = useEffectEvent((all: readonly ReportSummaryV[]) => {
-    const patch = claimReports(space, all, Date.now())
+    // **别的空间已认领的报告不抢**：两个空间问了同一个问题时，
+    // 按问题文本匹配会两边都命中——不排除的话同一份报告会出现在两个空间里。
+    const claimedElsewhere = new Set<number>()
+    for (const s of spaces) {
+      if (s.id === space.id) continue
+      for (const id of s.reportIds) claimedElsewhere.add(id)
+    }
+    const patch = claimReports(space, all, Date.now(), claimedElsewhere)
     if (patch) onUpdate(patch)
   })
   useEffect(() => {
@@ -157,7 +172,7 @@ function reportItems(reports: readonly ReportSummaryV[], owned: readonly number[
   return reports.slice(0, PICKER_REPORTS).flatMap((r) =>
     taken.has(r.id)
       ? []
-      : [{ id: r.id, label: readableQuestion(r.question), meta: rowTimeOf(r.created_at) }],
+      : [{ id: r.id, label: r.title ?? readableQuestion(r.question), meta: rowTimeOf(r.created_at) }],
   )
 }
 

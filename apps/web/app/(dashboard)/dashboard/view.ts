@@ -172,7 +172,7 @@ export function toActivities(reports: ReportSummaryV[]): ActivityItem[] {
     id: String(r.id),
     icon: ACTIVITY_ICON,
     iconBox: index === 0 ? 'primary' : 'default',
-    title: r.question,
+    title: r.title ?? r.question,
     meta: `输入 ${formatNumber(r.input_tokens)} / 输出 ${formatNumber(r.output_tokens)} tokens · 耗时 ${formatElapsed(r.elapsed_ms)}`,
     badgeText: `${r.citation_count} 条引用`,
     badgeTone: index === 0 ? 'highlight' : 'muted',
@@ -185,7 +185,7 @@ export function toActivities(reports: ReportSummaryV[]): ActivityItem[] {
 export function toExploreReports(reports: ReportSummaryV[]): ExploreReport[] {
   return reports.map((r) => ({
     id: r.id,
-    title: r.question,
+    title: r.title ?? r.question,
     activity: formatRelative(r.created_at),
     citations: r.citation_count,
     elapsed: formatElapsed(r.elapsed_ms),

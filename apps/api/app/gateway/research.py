@@ -42,6 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.db import get_session, get_sessionmaker
 from app.gateway.deps import CurrentUser
+from app.models.report import Report
 from app.schemas.research import AskRequest
 from app.services.agent import run_agent
 from app.services.credentials import resolve_credentials
@@ -116,6 +117,14 @@ async def ask(
     reference / done / error。每帧是 ``data: {json}\\n\\n`` 单行 envelope，
     前端 ``split("\\n\\n")`` + ``JSON.parse`` 即可统一解析。
     """
+    # **归属校验必须在抢槽位之前**。
+    #
+    # 404 是「请求本身有问题」，不是并发问题——占着槽位再报 404 会白白
+    # 扣掉一个并发名额，还要在异常路径上多写一次还槽位的逻辑（漏了就
+    # 永久泄漏一个槽，几次之后全部请求 503）。
+    if payload.parent_report_id is not None:
+        await _reject_if_parent_not_owned(db, payload.parent_report_id, user.id)
+
     # 抢槽位与判定必须在**同一个同步块**里完成，否则是 TOCTOU：
     # 第一版先 _reject_if_full() 检查、真正 acquire 放到生成器里，
     # 中间隔着「响应开始发送」的 await。实测 10 个并发请求全部拿到 200，
@@ -158,6 +167,7 @@ async def ask(
             run,
             question=payload.question,
             user_id=user.id,
+            parent_report_id=payload.parent_report_id,
             vec_engine=vec_engine,
             session_maker=session_maker,
             slot=slot,
@@ -331,6 +341,22 @@ def _release_slot_once(state: _SlotState) -> None:
     state.release()
 
 
+async def _reject_if_parent_not_owned(
+    db: AsyncSession, parent_report_id: int, user_id: int
+) -> None:
+    """追问指向的父报告不属于当前用户（或不存在）→ 404。
+
+    不区分「不存在」与「不是你的」——403 等于确认了这个 id 存在，是信息
+    泄露。理由与 ``gateway/reports.py`` 的 ``_owned`` 一致。
+
+    **跑在抢槽位之前**：404 是请求本身的问题，占着并发槽位再报错会白白
+    扣掉一个名额。
+    """
+    report = await Report.find_owned(db, parent_report_id, user_id)
+    if report is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "报告不存在")
+
+
 async def _reject_if_llm_unconfigured(user_id: int, db: AsyncSession) -> None:
     """模型未配置时直接拒，同样要赶在开流之前。
 
@@ -379,6 +405,7 @@ async def _drive_run(
     vec_engine: AsyncEngine,
     session_maker: SessionMakerDep,
     slot: _SlotState,
+    parent_report_id: int | None = None,
 ) -> None:
     """后台跑一次研究，把事件推进 run 的缓冲里。
 
@@ -408,6 +435,7 @@ async def _drive_run(
                             question,
                             user_id=user_id,
                             db=bg_db,
+                            parent_report_id=parent_report_id,
                             vec_engine=vec_engine,
                             # 公开来源要另开短事务落库——主事务的 SQLite 写锁
                             # 不能持有整轮研究（30-60 秒），期间会阻塞并发研究与

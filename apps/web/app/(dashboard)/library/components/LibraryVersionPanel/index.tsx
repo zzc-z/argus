@@ -232,7 +232,7 @@ function CitationCard({ citation }: { citation: SourceCitationV }) {
       </span>
       <span className="min-w-0 flex-1">
         <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-[13px] font-semibold">
-          {citation.question}
+          {citation.title ?? citation.question}
         </span>
         <span className="mt-0.5 flex items-center gap-1.5 text-[12px] text-body-secondary">
           {citation.pages.length > 0 ? (
