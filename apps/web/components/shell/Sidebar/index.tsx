@@ -3,37 +3,45 @@
 import type { Route } from 'next'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useEffect, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
 import { UserMenu } from '@/app/(dashboard)/components/UserMenu'
 
+import { DatabasePaths } from '../icons'
 import { RecentList } from '../RecentList'
-import type { DeleteReports, RecentThread } from '../types'
+import { FOCUS_RING, HOVER_BG } from '../styles'
+import type { DeleteReports, RecentThread, TogglePin } from '../types'
 
 /**
  * 新外壳的侧边栏。
  *
  * 逐项照设计稿 `docs/design/handoff/components/Sidebar.dc.html`（暗色对照
  * `dark/SidebarDark.dc.html`）：228px 宽、贴窗口边缘不浮动；从上到下是
- * logo + 收起、「新研究 ⌘K」、导航项、最近研究（`RecentList`）、底栏
- * （头像 + 名字、设置、主题切换）。
+ * logo + 收起、「新研究 ⌘K」、导航项、最近研究（`RecentList`）、底栏账户。
  *
- * 与画板不同的一处（用户 2026-11-29 定）：去掉了左上角 mac 式的红黄绿窗口按钮
- * ——这是网页应用，那三个点不能点，logo 上移到那一行。
+ * 与画板不同的几处（用户 2026-11-29 定）：
+ * - 去掉左上角 mac 式的红黄绿窗口按钮——这是网页应用，那三个点不能点，logo 上移到那一行
+ * - 导航去掉「研究记录」：最近研究右侧的「查找」就进那一页，不重复放入口
+ * - 导航是研究空间、知识图谱、资料库、概览四项（新模块设计稿
+ *   `docs/design/proposals/new-modules.html`；资料库之外三项的图标取自该稿）
+ * - 底栏去掉分割线、设置齿轮、主题月亮：设置与主题切换都收进账户菜单（`UserMenu`），
+ *   底栏只剩账户一行
  *
- * 悬停动效：导航与底栏图标悬停时轻弹一下（回弹缓动，减少动态效果时不动）。
+ * 悬停动效：导航图标悬停时轻弹一下（回弹缓动，减少动态效果时不动）。
  *
  * 画板里不在 tokens.css 的几个取值（新研究按钮的 72% 底、最近研究的
  * 文字色、头像底色等）补在 globals.css 的「侧边栏专用」变量里，亮暗两套。
  *
- * 图标：照搬画板的内联 SVG path（lucide 里没有完全同形的：资料库多一道环、
- * 报告的横线条数不同、齿轮形状不同），尺寸与线宽也照画板。
+ * 图标：照搬画板的内联 SVG path（lucide 里没有完全同形的，如资料库多一道环），
+ * 尺寸与线宽也照画板。
  */
 export interface SidebarProps {
   /** 最近研究会话（由 AppShell 传入，`NewShell` 负责取数）。 */
   recentThreads?: RecentThread[]
   /** 删除会话。 */
   onDeleteReports?: DeleteReports
+  /** 置顶 / 取消置顶会话。 */
+  onTogglePin?: TogglePin
 }
 
 const EMPTY_RECENT: RecentThread[] = []
@@ -44,41 +52,52 @@ const ICON_POP =
 
 const NAV_ITEMS: ReadonlyArray<{ href: Route; icon: ReactNode; label: string }> = [
   {
-    href: '/reports',
-    // 画板写的是「报告」；这一页 2026-11-29 重做成统一管理会话的「研究记录」，标签跟着改。
-    label: '研究记录',
+    href: '/spaces',
+    label: '研究空间',
     icon: (
       <>
-        <path d="M6 3h9l3 3v15H6z" />
-        <path d="M9 10h6M9 14h6" />
+        <rect x="3.5" y="3.5" width="7" height="7" rx="2" />
+        <rect x="13.5" y="3.5" width="7" height="7" rx="2" />
+        <rect x="3.5" y="13.5" width="7" height="7" rx="2" />
+        <rect x="13.5" y="13.5" width="7" height="7" rx="2" />
+      </>
+    ),
+  },
+  {
+    href: '/graph',
+    label: '知识图谱',
+    icon: (
+      <>
+        <circle cx="6" cy="7" r="2.5" />
+        <circle cx="18" cy="6" r="2.5" />
+        <circle cx="12" cy="17" r="2.5" />
+        <path d="M8.3 8.2 10.8 15M16.6 8.1l-3.4 6.8M8.5 7l7-.8" />
       </>
     ),
   },
   {
     href: '/library',
     label: '资料库',
-    icon: (
-      <>
-        <ellipse cx="12" cy="6" rx="7" ry="3" />
-        <path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6" />
-      </>
-    ),
+    icon: <DatabasePaths />,
+  },
+  {
+    href: '/overview',
+    label: '概览',
+    icon: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   },
 ]
 
-/** 齿轮（画板原样 path）。 */
-const GEAR_PATH =
-  'M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'
-
-/** 导航项与最近研究行共用的底样式（画板 `off`）。 */
-const ROW =
-  'flex items-center rounded-[9px] px-[11px] py-[7px] text-[13.5px] no-underline transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--text-title)_5%,transparent)]'
+/**
+ * 导航项的底样式（画板 `off`）：14px 常规字重，未选中用正文色，
+ * 悬停 / 选中加深到标题色——比画板的 13.5px 全标题色多一档层次。
+ */
+const ROW = `flex items-center rounded-[9px] px-[11px] py-2 text-[14px] leading-5 text-body no-underline transition-colors duration-150 hover:text-title ${HOVER_BG} ${FOCUS_RING}`
 
 /** 选中态（画板 `on`）：半透明白底 + 顶部高光 + 发丝外圈 + 字重 500。 */
 const ROW_ACTIVE =
   'aria-[current=page]:bg-sidebar-active aria-[current=page]:font-medium aria-[current=page]:text-title aria-[current=page]:shadow-sidebar-active'
 
-export function Sidebar({ recentThreads = EMPTY_RECENT, onDeleteReports }: SidebarProps) {
+export function Sidebar({ recentThreads = EMPTY_RECENT, onDeleteReports, onTogglePin }: SidebarProps) {
   const pathname = usePathname()
 
   return (
@@ -108,9 +127,13 @@ export function Sidebar({ recentThreads = EMPTY_RECENT, onDeleteReports }: Sideb
       {/* 新研究 */}
       <Link
         href="/explore"
-        className="group/new mb-3 flex items-center gap-[9px] rounded-[11px] bg-sidebar-new px-[11px] py-2 text-[13.5px] text-title no-underline shadow-sidebar-new"
+        className={`group/new mb-3 flex items-center gap-[9px] rounded-[11px] bg-sidebar-new px-[11px] py-2 text-[14px] leading-5 font-medium text-title no-underline shadow-sidebar-new transition-transform duration-150 active:scale-[0.985] motion-reduce:transition-none ${FOCUS_RING}`}
       >
-        <Icon size={16} strokeWidth={2} className={`text-body-secondary ${ICON_POP} group-hover/new:rotate-90`}>
+        <Icon
+          size={16}
+          strokeWidth={2}
+          className={`text-body-secondary ${ICON_POP} group-hover/new:rotate-90 group-hover/new:text-title`}
+        >
           <path d="M12 5v14M5 12h14" />
         </Icon>
         新研究
@@ -120,19 +143,19 @@ export function Sidebar({ recentThreads = EMPTY_RECENT, onDeleteReports }: Sideb
         </span>
       </Link>
 
-      {/* 导航：画板里三项紧挨着，没有间距 */}
-      <nav className="flex flex-col">
+      {/* 导航：画板里各项紧挨着；留 4px，相邻两项的悬停 / 选中底不粘在一起 */}
+      <nav className="flex flex-col gap-1">
         {NAV_ITEMS.map((item) => (
           <Link
             key={item.href}
             href={item.href}
             aria-current={isActive(pathname, item.href) ? 'page' : undefined}
-            className={`group/nav ${ROW} gap-2.5 text-title ${ROW_ACTIVE}`}
+            className={`group/nav ${ROW} gap-2.5 ${ROW_ACTIVE}`}
           >
             <Icon
               size={17}
               strokeWidth={1.7}
-              className={`text-body-secondary ${ICON_POP} group-hover/nav:-translate-y-px group-hover/nav:scale-110`}
+              className={`text-body-secondary transition-[color,transform] group-hover/nav:text-title group-aria-[current=page]/nav:text-title ${ICON_POP} group-hover/nav:-translate-y-px group-hover/nav:scale-110`}
             >
               {item.icon}
             </Icon>
@@ -143,24 +166,17 @@ export function Sidebar({ recentThreads = EMPTY_RECENT, onDeleteReports }: Sideb
 
       {/* 最近研究：占满导航与底栏之间的空间，条目多了在这一块里自己滚 */}
       <div className="flex min-h-0 flex-1 flex-col">
-        <RecentList threads={recentThreads} pathname={pathname} onDeleteReports={onDeleteReports} />
+        <RecentList
+          threads={recentThreads}
+          pathname={pathname}
+          onDeleteReports={onDeleteReports}
+          onTogglePin={onTogglePin}
+        />
       </div>
 
-      {/* 底栏：头像 + 名字（点开是用户菜单，含通知中心与登出）、设置、主题 */}
-      <div className="flex items-center gap-2.5 px-2.5 py-2">
+      {/* 底栏：只有账户一行（点开是账户菜单：通知、设置、主题、登出） */}
+      <div className="mt-2 flex">
         <UserMenu />
-        <Link
-          href="/settings"
-          aria-label="设置"
-          aria-current={isActive(pathname, '/settings') ? 'page' : undefined}
-          className="group/gear ml-auto flex h-7 w-7 items-center justify-center rounded-lg text-body-secondary no-underline transition-colors hover:text-title aria-[current=page]:bg-sidebar-active aria-[current=page]:text-title aria-[current=page]:shadow-sidebar-active"
-        >
-          <Icon size={16} strokeWidth={1.7} className={`${ICON_POP} duration-500 group-hover/gear:rotate-90`}>
-            <circle cx="12" cy="12" r="3" />
-            <path d={GEAR_PATH} />
-          </Icon>
-        </Link>
-        <ThemeButton />
       </div>
     </aside>
   )
@@ -201,49 +217,6 @@ function Kbd({ children }: { children: ReactNode }) {
     <kbd className="rounded-[5px] bg-sidebar-kbd px-[5px] font-[inherit] text-[11px] leading-[18px] text-body-secondary">
       {children}
     </kbd>
-  )
-}
-
-/** localStorage 里存主题的键。与 components/common/ThemeToggle（登录页在用）同一个。 */
-const THEME_KEY = 'argus.theme'
-
-/**
- * 主题切换（画板底栏最右那个月亮）。
- *
- * 机制与 `components/common/ThemeToggle` 相同：读写 localStorage 的
- * `argus.theme`、往 `<html>` 上写 `data-theme`。不直接复用那个组件——
- * 它是 Material 图标 + 旧样式，登录页还在用，改它会连带改旧页面。
- */
-function ThemeButton() {
-  const [dark, setDark] = useState(false)
-
-  useEffect(() => {
-    const isDark = window.localStorage.getItem(THEME_KEY) === 'dark'
-    document.documentElement.dataset.theme = isDark ? 'dark' : 'light'
-    // localStorage 只在浏览器侧可读，首帧只能先按亮色渲染、挂载后再同步。
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDark(isDark)
-  }, [])
-
-  const toggle = () => {
-    const next = !dark
-    setDark(next)
-    document.documentElement.dataset.theme = next ? 'dark' : 'light'
-    window.localStorage.setItem(THEME_KEY, next ? 'dark' : 'light')
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={toggle}
-      aria-label={dark ? '切换为亮色主题' : '切换为暗色主题'}
-      className="group/theme flex h-7 w-7 items-center justify-center rounded-lg bg-transparent text-body-secondary transition-colors hover:text-title"
-    >
-      {/* 画板亮暗两版都是月亮（暗色版是按 token 换色生成的），照画板。 */}
-      <Icon size={16} strokeWidth={1.7} className={`${ICON_POP} group-hover/theme:-rotate-[18deg]`}>
-        <path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z" />
-      </Icon>
-    </button>
   )
 }
 

@@ -31,9 +31,14 @@ export interface RecentThread {
   href: string
   /** 正在跑的那条——前面带绿点，没有操作菜单（还没落盘，删不了）。 */
   running?: boolean
+  /** 已置顶：排在最近研究最上面（正在跑的那条之后），行尾带图钉。 */
+  pinned?: boolean
   /** 各轮，新的在前。正在跑的那条为空数组。 */
   rounds: RecentRound[]
 }
+
+/** 置顶 / 取消置顶一个会话（按 `RecentThread.key`）。 */
+export type TogglePin = (key: string) => void
 
 /** 删除一组报告。返回 true = 全部删掉。 */
 export type DeleteReports = (ids: number[]) => Promise<boolean>

@@ -51,6 +51,8 @@ import { LayersIcon, ListIcon, TableIcon } from './icons'
 import { API_BASE, ApiError, type SseEvent } from '@/lib/api/client'
 import { clearChunkCache, fetchChunks } from '@/lib/api/sources'
 import { parseEvent } from '@/lib/api/sse'
+import { takeResearchDraft, type DraftOrigin } from '@/lib/research/draft'
+import { recordSentQuestion } from '@/lib/research/spaces'
 import { useStickToBottom } from '@/lib/hooks/useStickToBottom'
 import type {
   DeltaEventV,
@@ -524,6 +526,22 @@ export default function ExplorePage() {
   const [faithfulness, setFaithfulness] = useState<FaithfulnessState>({ kind: 'idle' })
   // 当前提问。空态与收尾行都要读它。
   const [question, setQuestion] = useState('')
+  // 别的页面（研究空间的提问框）带来的提问草稿：挂载时填进输入框，由用户确认后再发。
+  const draftOriginRef = useRef<DraftOrigin | null>(null)
+  useEffect(() => {
+    const draft = takeResearchDraft()
+    if (draft) {
+      draftOriginRef.current = draft.origin
+      // sessionStorage 只在浏览器侧可读，首帧只能先空着、挂载后再填。
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPromptValue(draft.question)
+    }
+  }, [])
+  // 草稿被删空 = 不再问那个问题了，之后发出的内容不算进空间。
+  const handlePromptChange = (value: string) => {
+    if (!value) draftOriginRef.current = null
+    setPromptValue(value)
+  }
   // 工具调用轨迹：InspectorDrawer 的「已执行工具调用」区读它。
   const [toolCalls, setToolCalls] = useState<ToolCall[]>([])
   // 引用表：后端 reference 事件下发。未提问时为空，正文里也就没有角标。
@@ -871,6 +889,8 @@ export default function ExplorePage() {
       const trimmed = value.trim()
       if (!trimmed) return
       if (runState === 'running') return
+      if (draftOriginRef.current) recordSentQuestion(draftOriginRef.current, trimmed)
+      draftOriginRef.current = null
       setPromptValue('')
       void run(trimmed)
     },
@@ -1051,7 +1071,7 @@ export default function ExplorePage() {
         hasRun={Boolean(session.runId)}
         scrollRef={scrollRef}
         promptInputRef={promptInputRef}
-        onPromptChange={setPromptValue}
+        onPromptChange={handlePromptChange}
         onPromptSubmit={handlePromptSubmit}
         onSlashSelect={handleSlashSelect}
         onSelectCitation={handleSelectCitation}

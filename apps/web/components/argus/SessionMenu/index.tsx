@@ -1,6 +1,6 @@
 'use client'
 
-import { MoreHorizontal, PenLine, Trash2 } from 'lucide-react'
+import { MoreHorizontal, PenLine, Pin, PinOff, Trash2 } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
@@ -10,8 +10,10 @@ import { EASE, popoverVariants } from '@/lib/motion'
 /**
  * 研究会话的「⋯」操作菜单（侧边栏与研究记录页共用）。
  *
+ * - 置顶：只在传了 `onTogglePin` 时出现（目前只有侧边栏，置顶先存浏览器本地，见 `lib/research/pins.ts`）
  * - 重命名：后端还没有改名接口（`docs/TODO-backend.md` BE-1），如实标「即将支持」
- * - 删除：走已有的 `DELETE /reports/{id}`，先二次确认——删除连带引用记录，不能恢复
+ * - 删除：先二次确认。默认说明按删报告写（连带引用记录、不能恢复），删别的东西用 `deleteHint` 覆盖
+ * - 研究空间卡片也用它：改名在空间详情页做，传 `renameable={false}` 收掉「重命名」
  *
  * 浮层用 portal 挂到 `document.body`、按触发按钮的视口坐标定位：侧边栏的会话
  * 列表是 `overflow-y-auto`，挂在原地会被裁掉。滚动 / 缩放窗口时直接关掉，
@@ -29,13 +31,30 @@ export interface SessionMenuProps {
   deleteTarget: string
   /** 去删。返回 true = 删成功（失败时菜单留在确认页并提示）。 */
   onDelete: () => Promise<boolean>
+  /** 是否已置顶（决定菜单里写「置顶」还是「取消置顶」）。 */
+  pinned?: boolean
+  /** 置顶 / 取消置顶。不传就不显示这一项。 */
+  onTogglePin?: () => void
   /** 触发按钮额外的类：控制它什么时候露出来（如悬停整行才出现）。 */
   triggerClassName?: string
+  /** 删除确认里的后果说明。不传按删报告写。 */
+  deleteHint?: string
+  /** 是否显示「重命名（即将支持）」。 */
+  renameable?: boolean
 }
 
 type Step = 'menu' | 'confirm'
 
-export function SessionMenu({ name, deleteTarget, onDelete, triggerClassName = '' }: SessionMenuProps) {
+export function SessionMenu({
+  name,
+  deleteTarget,
+  onDelete,
+  pinned = false,
+  onTogglePin,
+  triggerClassName = '',
+  deleteHint = '报告与它的引用记录会一起删除，不能恢复。',
+  renameable = true,
+}: SessionMenuProps) {
   const [open, setOpen] = useState(false)
   const [step, setStep] = useState<Step>('menu')
   const [busy, setBusy] = useState(false)
@@ -53,7 +72,7 @@ export function SessionMenu({ name, deleteTarget, onDelete, triggerClassName = '
   useDismiss(open, triggerRef, panelRef, close)
   usePlacement(open, triggerRef, panelRef)
 
-  // 打开 / 换页时把焦点放到第一个能点的按钮上（菜单页是「删除」，确认页是
+  // 打开 / 换页时把焦点放到第一个能点的按钮上（菜单页是「置顶」或「删除」，确认页是
   // 「取消」——误按回车不会直接删掉），键盘用户不用再找。
   useEffect(() => {
     if (!open) return
@@ -105,10 +124,23 @@ export function SessionMenu({ name, deleteTarget, onDelete, triggerClassName = '
                   className="fixed inset-auto z-[60] m-0 origin-top-right rounded-[12px] border-0 bg-glass p-1.5 text-[13px] text-title shadow-popover backdrop-blur-[30px] backdrop-saturate-170"
                 >
                   {step === 'menu' ? (
-                    <MenuPanel onDelete={() => setStep('confirm')} />
+                    <MenuPanel
+                      renameable={renameable}
+                      pinned={pinned}
+                      onTogglePin={
+                        onTogglePin
+                          ? () => {
+                              onTogglePin()
+                              close(true)
+                            }
+                          : undefined
+                      }
+                      onDelete={() => setStep('confirm')}
+                    />
                   ) : (
                     <ConfirmPanel
                       target={deleteTarget}
+                      hint={deleteHint}
                       busy={busy}
                       failed={failed}
                       onCancel={() => close(true)}
@@ -133,14 +165,36 @@ function BodyPortal({ children }: { children: ReactNode }) {
 const ITEM =
   'flex h-8 w-full items-center gap-2 rounded-[8px] px-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-evidence'
 
-function MenuPanel({ onDelete }: { onDelete: () => void }) {
+function MenuPanel({
+  renameable,
+  pinned,
+  onTogglePin,
+  onDelete,
+}: {
+  renameable: boolean
+  pinned: boolean
+  onTogglePin?: () => void
+  onDelete: () => void
+}) {
   return (
     <div className="flex flex-col">
-      <button type="button" disabled className={`${ITEM} text-disabled`}>
-        <PenLine size={14} strokeWidth={1.9} aria-hidden="true" />
-        重命名
-        <span className="ml-auto text-[12px] text-body-tertiary">即将支持</span>
-      </button>
+      {onTogglePin ? (
+        <button type="button" onClick={onTogglePin} className={`${ITEM} hover:bg-muted`}>
+          {pinned ? (
+            <PinOff size={14} strokeWidth={1.9} aria-hidden="true" />
+          ) : (
+            <Pin size={14} strokeWidth={1.9} aria-hidden="true" />
+          )}
+          {pinned ? '取消置顶' : '置顶'}
+        </button>
+      ) : null}
+      {renameable ? (
+        <button type="button" disabled className={`${ITEM} text-disabled`}>
+          <PenLine size={14} strokeWidth={1.9} aria-hidden="true" />
+          重命名
+          <span className="ml-auto text-[12px] text-body-tertiary">即将支持</span>
+        </button>
+      ) : null}
       <button type="button" onClick={onDelete} className={`${ITEM} text-caution hover:bg-caution-bg`}>
         <Trash2 size={14} strokeWidth={1.9} aria-hidden="true" />
         删除
@@ -151,12 +205,14 @@ function MenuPanel({ onDelete }: { onDelete: () => void }) {
 
 function ConfirmPanel({
   target,
+  hint,
   busy,
   failed,
   onCancel,
   onConfirm,
 }: {
   target: string
+  hint: string
   busy: boolean
   failed: boolean
   onCancel: () => void
@@ -165,9 +221,7 @@ function ConfirmPanel({
   return (
     <div className="px-2 pt-1.5 pb-1">
       <p className="m-0 text-[13px] font-semibold">删除{target}？</p>
-      <p className="mt-1 mb-0 text-[12.5px] leading-[19px] text-body-secondary">
-        报告与它的引用记录会一起删除，不能恢复。
-      </p>
+      <p className="mt-1 mb-0 text-[12.5px] leading-[19px] text-body-secondary">{hint}</p>
       {failed ? (
         <p role="alert" className="mt-1.5 mb-0 text-[12.5px] text-caution">
           没能删除，请再试一次

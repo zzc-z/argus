@@ -24,6 +24,25 @@ export class ApiError extends Error {
   }
 }
 
+/** 连不上时抛的错误名：请求没发出去或没收到响应（断网、服务没起、跨域被拒）。 */
+const NETWORK_ERROR = 'NetworkError'
+
+/** `fetch` 连不上时抛 `TypeError`（各浏览器文字不同），换成中文说明，原始错误放进 `cause`；取消等原样抛出。 */
+function asNetworkError(err: unknown): never {
+  if (!(err instanceof TypeError)) throw err
+  throw Object.assign(new Error('网络中断或服务暂时不可用', { cause: err }), { name: NETWORK_ERROR })
+}
+
+/**
+ * 请求失败时给用户看的原因。只有接口错误和连不上有现成的中文说明；其余是本地处理数据时
+ * 出的错，原样说出来——归到网络上会让真正的原因看不见。
+ */
+export function reasonOf(err: unknown): string {
+  if (err instanceof ApiError) return err.message
+  if (!(err instanceof Error)) return `页面处理数据时出错：${String(err)}`
+  return err.name === NETWORK_ERROR ? err.message : `页面处理数据时出错：${err.message}`
+}
+
 /**
  * 发一个带 cookie 的 JSON 请求。
  *
@@ -47,7 +66,7 @@ export async function apiFetch<T>(
       'Content-Type': 'application/json',
       ...init.headers,
     },
-  })
+  }).catch(asNetworkError)
 
   if (!res.ok) {
     let message = `请求失败（${res.status}）`

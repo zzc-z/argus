@@ -2,17 +2,20 @@
 
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
-import { Bell, LogOut, Settings } from 'lucide-react'
+import { Bell, LogOut, Moon, Settings } from 'lucide-react'
 
+import { FOCUS_RING, HOVER_BG } from '@/components/shell/styles'
 import { useUser } from '@/lib/auth'
 
 /**
- * 侧边栏底栏的用户菜单：头像 + 名字，悬停或聚焦弹出卡片（通知中心、个人设置、退出登录）。
+ * 侧边栏底栏的用户菜单：头像 + 名字，悬停或聚焦弹出卡片（通知中心、设置、深色模式、退出登录）。
  *
- * 触发器的外观照设计稿 `docs/design/handoff/components/Sidebar.dc.html` 的底栏：
- * 26px 圆形头像（没有头像图时深色底白色首字母）+ 13.5px 名字，没有按钮外框。
+ * 触发器起点是设计稿 `docs/design/handoff/components/Sidebar.dc.html` 的底栏
+ * （圆形头像 + 名字，无外框）；2026-11-29 按用户要求细化：头像 28px、名字下加一行邮箱、
+ * 整行占满底栏剩余宽度，悬停 / 展开时有底色，键盘聚焦有描边。
  * 画板没有画弹出卡片——它是为了不丢「登出」与「通知中心」两个入口
- * （已定决策 3：`/notifications` 不进侧边栏导航）。
+ * （已定决策 3：`/notifications` 不进侧边栏导航）。2026-11-29 底栏去掉设置齿轮与
+ * 主题月亮（用户要求），设置入口与主题切换也收进这张卡片。
  *
  * **本组件只处理已登录态。** 未登录时 `(dashboard)/layout.tsx` 的
  * AuthGuard 已经把整页 replace 到 /login，页面根本不会渲染到这里。
@@ -40,6 +43,9 @@ function safeAvatar(url: string | null): string | null {
   return /^https?:\/\//i.test(url) ? url : null
 }
 
+/** localStorage 里存主题的键。与 components/common/ThemeToggle（登录页在用）同一个。 */
+const THEME_KEY = 'argus.theme'
+
 /** 关闭延迟：鼠标从头像移向卡片时会短暂经过间隙，立即关会闪一下。 */
 const CLOSE_DELAY_MS = 140
 
@@ -47,6 +53,7 @@ export function UserMenu() {
   const { user, logout } = useUser()
   const [open, setOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
+  const [dark, setDark] = useState(false)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const cancelClose = () => {
@@ -73,6 +80,23 @@ export function UserMenu() {
     }
   }, [])
 
+  // 主题：机制与 components/common/ThemeToggle 相同（localStorage + `<html data-theme>`）。
+  // 本组件在改版页常驻（卡片收起时触发器也在），所以页面加载时由这里把存的主题写回 `<html>`。
+  useEffect(() => {
+    const isDark = window.localStorage.getItem(THEME_KEY) === 'dark'
+    document.documentElement.dataset.theme = isDark ? 'dark' : 'light'
+    // localStorage 只在浏览器侧可读，首帧只能先按亮色渲染、挂载后再同步。
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDark(isDark)
+  }, [])
+
+  const toggleTheme = () => {
+    const next = !dark
+    setDark(next)
+    document.documentElement.dataset.theme = next ? 'dark' : 'light'
+    window.localStorage.setItem(THEME_KEY, next ? 'dark' : 'light')
+  }
+
   const handleLogout = async () => {
     setLoggingOut(true)
     try {
@@ -93,7 +117,7 @@ export function UserMenu() {
 
   return (
     <div
-      className="relative min-w-0"
+      className="relative min-w-0 flex-1"
       onPointerEnter={() => {
         cancelClose()
         setOpen(true)
@@ -110,16 +134,21 @@ export function UserMenu() {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`用户菜单，当前用户 ${user.display_name ?? user.email ?? '未知'}`}
-        className="flex min-w-0 items-center gap-2.5 rounded-lg bg-transparent p-0 text-left text-title"
+        className={`flex w-full min-w-0 items-center gap-2.5 rounded-[9px] bg-transparent px-1.5 py-1.5 text-left text-title transition-colors aria-expanded:bg-[color-mix(in_srgb,var(--text-title)_6%,transparent)] ${HOVER_BG} ${FOCUS_RING}`}
       >
         <Avatar src={avatar} initials={initialsOf(user.display_name, user.email)} size="sm" />
-        <span className="truncate text-[13.5px]">{name}</span>
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate text-[13.5px] leading-[18px] font-medium">{name}</span>
+          {user.email ? (
+            <span className="truncate text-[12px] leading-4 text-body-tertiary">{user.email}</span>
+          ) : null}
+        </span>
       </button>
 
       {open ? (
         <div
           role="menu"
-          className="absolute bottom-[calc(100%+8px)] left-0 z-30 w-[240px] rounded-card bg-glass p-1.5 shadow-popover"
+          className="absolute inset-x-0 bottom-[calc(100%+6px)] z-30 rounded-card bg-glass p-1.5 shadow-popover"
         >
           <div className="flex items-center gap-2.5 px-2 pt-1.5 pb-2.5">
             <Avatar src={avatar} initials={initialsOf(user.display_name, user.email)} size="md" />
@@ -135,8 +164,14 @@ export function UserMenu() {
           </Link>
           <Link href="/settings" role="menuitem" className={MENU_ITEM}>
             <Settings aria-hidden="true" size={15} strokeWidth={1.7} className="text-body-secondary" />
-            个人设置
+            设置
           </Link>
+          <button type="button" role="menuitemcheckbox" aria-checked={dark} onClick={toggleTheme} className={MENU_ITEM}>
+            <Moon aria-hidden="true" size={15} strokeWidth={1.7} className="text-body-secondary" />
+            深色模式
+            <Switch on={dark} />
+          </button>
+          <div className="mx-2 my-1 border-t border-divider" />
           <button type="button" role="menuitem" onClick={handleLogout} disabled={loggingOut} className={MENU_ITEM}>
             <LogOut aria-hidden="true" size={15} strokeWidth={1.7} className="text-caution" />
             <span className="text-caution">{loggingOut ? '正在登出…' : '退出登录'}</span>
@@ -148,10 +183,24 @@ export function UserMenu() {
 }
 
 const MENU_ITEM =
-  'flex w-full items-center gap-2.5 rounded-[9px] bg-transparent px-2 py-[7px] text-left text-[13.5px] text-title no-underline transition-colors hover:bg-muted disabled:opacity-60'
+  'flex w-full items-center gap-2.5 rounded-[9px] bg-transparent px-2 py-[7px] text-left text-[13.5px] text-title no-underline outline-none transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-evidence/60 disabled:opacity-60'
 
-/** 两种尺寸：底栏 26px（画板）、卡片头部 34px。 */
-const AVATAR_SIZE = { sm: 'h-[26px] w-[26px] text-[12px]', md: 'h-[34px] w-[34px] text-[14px]' } as const
+/** 两种尺寸：底栏 28px（画板 26px，配两行文字放大一档）、卡片头部 34px。 */
+const AVATAR_SIZE = { sm: 'h-7 w-7 text-[12px]', md: 'h-[34px] w-[34px] text-[14px]' } as const
+
+/** 开关外观（纯展示，状态由外层 `menuitemcheckbox` 的 `aria-checked` 表达）。 */
+function Switch({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`ml-auto flex h-4 w-7 shrink-0 items-center rounded-pill p-0.5 transition-colors ${on ? 'bg-evidence' : 'bg-progress-pending'}`}
+    >
+      <span
+        className={`h-3 w-3 rounded-full bg-surface shadow-[0_1px_2px_var(--ring)] transition-transform duration-200 motion-reduce:transition-none ${on ? 'translate-x-3' : ''}`}
+      />
+    </span>
+  )
+}
 
 function Avatar({ src, initials, size }: { src: string | null; initials: string; size: keyof typeof AVATAR_SIZE }) {
   const box = `${AVATAR_SIZE[size]} shrink-0 overflow-hidden rounded-full`

@@ -14,6 +14,10 @@
 export interface ToolbarProps {
   /** 左侧标题（页面名）。 */
   title: string
+  /** 标题前的上级页面名，显示成「上级 › 标题」。 */
+  crumb?: string
+  /** 是否显示「更多」按钮。没有可操作对象的页面（如找不到的空间）关掉。 */
+  more?: boolean
   /** 标题后是否带下拉箭头。 */
   chevron?: boolean
   /** 是否显示分享按钮。默认不显示——后端没有分享功能。 */
@@ -32,6 +36,8 @@ export interface ToolbarProps {
 
 export function Toolbar({
   title,
+  crumb = '',
+  more = true,
   chevron = false,
   share = false,
   search = false,
@@ -44,7 +50,10 @@ export function Toolbar({
     // sticky：面板自己滚（AppShell 的 overflow-y-auto），工具栏钉在面板顶部，
     // 内容在它下面滚走。z-10 保证它盖过滚上来的内容。
     <div className="sticky top-0 z-10 flex h-toolbar shrink-0 items-center gap-1.5 bg-panel pr-3.5 pl-6 text-title">
-      <span className="text-[14px] font-semibold whitespace-nowrap">{title}</span>
+      <span className="min-w-0 truncate text-[14px] font-semibold">
+        {crumb ? <span className="font-medium text-body-tertiary">{crumb} › </span> : null}
+        {title}
+      </span>
       {chevron ? (
         <svg
           width="14"
@@ -111,41 +120,45 @@ export function Toolbar({
         </button>
       ) : null}
 
-      <div className="flex h-8 items-center rounded-pill bg-toolbar-pill px-[3px] shadow-toolbar-pill">
-        {share ? (
-          <button
-            type="button"
-            aria-label="分享"
-            className="flex h-7 w-8 items-center justify-center rounded-pill bg-transparent text-control"
-          >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+      {share || more ? (
+        <div className="flex h-8 items-center rounded-pill bg-toolbar-pill px-[3px] shadow-toolbar-pill">
+          {share ? (
+            <button
+              type="button"
+              aria-label="分享"
+              className="flex h-7 w-8 items-center justify-center rounded-pill bg-transparent text-control"
             >
-              <path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" />
-              <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
-            </svg>
-          </button>
-        ) : null}
-        <button
-          type="button"
-          aria-label="更多"
-          className="flex h-7 w-8 items-center justify-center rounded-pill bg-transparent text-control"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <circle cx="5" cy="12" r="1.7" />
-            <circle cx="12" cy="12" r="1.7" />
-            <circle cx="19" cy="12" r="1.7" />
-          </svg>
-        </button>
-      </div>
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" />
+                <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+              </svg>
+            </button>
+          ) : null}
+          {more ? (
+            <button
+              type="button"
+              aria-label="更多"
+              className="flex h-7 w-8 items-center justify-center rounded-pill bg-transparent text-control"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="5" cy="12" r="1.7" />
+                <circle cx="12" cy="12" r="1.7" />
+                <circle cx="19" cy="12" r="1.7" />
+              </svg>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   )
 }

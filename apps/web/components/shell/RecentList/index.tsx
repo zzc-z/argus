@@ -1,6 +1,6 @@
 'use client'
 
-import { ChevronDown, Search } from 'lucide-react'
+import { ChevronDown, Pin, Search } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import type { Route } from 'next'
 import Link from 'next/link'
@@ -9,7 +9,8 @@ import { useState, useSyncExternalStore } from 'react'
 import { SessionMenu } from '@/components/argus/SessionMenu'
 import { DURATION, EASE, collapseVariants } from '@/lib/motion'
 
-import type { DeleteReports, RecentRound, RecentThread } from '../types'
+import { FOCUS_RING, HOVER_BG } from '../styles'
+import type { DeleteReports, RecentRound, RecentThread, TogglePin } from '../types'
 
 /**
  * 侧边栏的「最近研究」。
@@ -18,7 +19,8 @@ import type { DeleteReports, RecentRound, RecentThread } from '../types'
  * - 分组标题「最近研究 ⌄」可整体收起，状态记在 localStorage（纯界面偏好）
  * - 右侧「查找」进研究记录页（统一管理全部会话）
  * - 同一问题的多轮追问折成一组：组标题是原问题，「N 轮」胶囊展开看各轮
- * - 悬停一行露出「⋯」：删除（重命名后端未就绪，菜单里标「即将支持」）
+ * - 悬停一行露出「⋯」：置顶、删除（重命名后端未就绪，菜单里标「即将支持」）
+ * - 置顶的会话排在最上面（排序在 `NewShell`），标题后带图钉
  */
 
 const COLLAPSED_KEY = 'argus.sidebar.recentCollapsed'
@@ -38,11 +40,13 @@ function subscribeCollapsed(onChange: () => void): () => void {
   }
 }
 
-/** 行的底样式与悬停 / 选中态（与导航项同一套，画板 `off` / `on`）。 */
-const ROW =
-  'group/row flex items-center gap-1 rounded-[9px] pr-1 text-[13.5px] transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--text-title)_5%,transparent)] data-[active=true]:bg-sidebar-active data-[active=true]:shadow-sidebar-active'
+/**
+ * 行的底样式与悬停 / 选中态（与导航项同一套，画板 `off` / `on`）。
+ * 键盘聚焦落在行内的链接上，描边画在整行（`has-[]`），圆角与悬停底一致。
+ */
+const ROW = `group/row flex items-center gap-1 rounded-[9px] pr-1 text-[13.5px] leading-5 transition-colors duration-150 ${HOVER_BG} has-[>a:focus-visible]:ring-2 has-[>a:focus-visible]:ring-inset has-[>a:focus-visible]:ring-evidence/60 data-[active=true]:bg-sidebar-active data-[active=true]:shadow-sidebar-active`
 const LINK =
-  'flex min-w-0 flex-1 items-center gap-2 py-[7px] pl-[11px] text-sidebar-recent no-underline group-data-[active=true]/row:font-medium group-data-[active=true]/row:text-title'
+  'flex min-w-0 flex-1 items-center gap-2 py-1.5 pl-[11px] text-sidebar-recent no-underline outline-none transition-colors group-hover/row:text-title group-data-[active=true]/row:font-medium group-data-[active=true]/row:text-title'
 /** 「⋯」平时藏着，悬停整行、键盘聚焦时露出来。 */
 const MENU_REVEAL = 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100'
 
@@ -50,9 +54,10 @@ export interface RecentListProps {
   threads: RecentThread[]
   pathname: string
   onDeleteReports?: DeleteReports
+  onTogglePin?: TogglePin
 }
 
-export function RecentList({ threads, pathname, onDeleteReports }: RecentListProps) {
+export function RecentList({ threads, pathname, onDeleteReports, onTogglePin }: RecentListProps) {
   // localStorage 是外部状态：服务端渲染按「展开」，浏览器侧读真值。
   const collapsed = useSyncExternalStore(subscribeCollapsed, readCollapsed, () => false)
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
@@ -70,12 +75,12 @@ export function RecentList({ threads, pathname, onDeleteReports }: RecentListPro
 
   return (
     <>
-      <div className="flex items-center gap-1 pt-[18px] pr-1 pb-1.5 pl-[11px]">
+      <div className="flex items-center gap-1 pt-5 pr-1 pb-1.5 pl-[11px]">
         <button
           type="button"
           onClick={toggleCollapsed}
           aria-expanded={!collapsed}
-          className="group/head flex items-center gap-1 rounded-[6px] text-[12px] font-semibold text-body-secondary transition-colors hover:text-title focus-visible:outline-2 focus-visible:outline-evidence"
+          className={`group/head -mx-1 flex h-6 items-center gap-1 rounded-[6px] px-1 text-[12px] font-medium text-body-tertiary transition-colors hover:text-body-secondary ${FOCUS_RING}`}
         >
           最近研究
           <ChevronDown
@@ -89,7 +94,7 @@ export function RecentList({ threads, pathname, onDeleteReports }: RecentListPro
         <Link
           href="/reports"
           aria-label="查找研究记录"
-          className="group/find flex h-6 items-center gap-1 rounded-[6px] px-1.5 text-[12px] text-body-tertiary no-underline transition-colors hover:bg-[color-mix(in_srgb,var(--text-title)_5%,transparent)] hover:text-title"
+          className={`group/find flex h-6 items-center gap-1 rounded-[6px] px-1.5 text-[12px] text-body-tertiary no-underline transition-colors hover:text-title ${HOVER_BG} ${FOCUS_RING}`}
         >
           <Search
             size={12}
@@ -110,7 +115,7 @@ export function RecentList({ threads, pathname, onDeleteReports }: RecentListPro
             animate="expanded"
             exit="collapsed"
             transition={{ duration: DURATION.fold, ease: EASE }}
-            className="flex min-h-0 flex-col overflow-y-auto [scrollbar-width:thin]"
+            className="flex min-h-0 flex-col gap-0.5 overflow-y-auto [scrollbar-width:thin]"
           >
             {threads.map((thread) => (
               <ThreadItem
@@ -120,6 +125,7 @@ export function RecentList({ threads, pathname, onDeleteReports }: RecentListPro
                 expanded={expanded.has(thread.key)}
                 onToggle={() => toggleThread(thread.key)}
                 onDeleteReports={onDeleteReports}
+                onTogglePin={onTogglePin}
               />
             ))}
           </m.div>
@@ -135,12 +141,14 @@ function ThreadItem({
   expanded,
   onToggle,
   onDeleteReports,
+  onTogglePin,
 }: {
   thread: RecentThread
   pathname: string
   expanded: boolean
   onToggle: () => void
   onDeleteReports?: DeleteReports
+  onTogglePin?: TogglePin
 }) {
   const multi = thread.rounds.length > 1
   // 收起时整组算一行：组里任一轮正在看都高亮组标题；展开后由各轮自己高亮。
@@ -153,11 +161,14 @@ function ThreadItem({
         <Link
           href={thread.href as Route}
           aria-current={active ? 'page' : undefined}
-          aria-label={thread.rounds[0]?.fullTitle}
+          aria-label={thread.pinned ? `${thread.rounds[0]?.fullTitle ?? thread.title}（已置顶）` : thread.rounds[0]?.fullTitle}
           className={LINK}
         >
           {thread.running ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-evidence" /> : null}
           <span className="truncate">{thread.title}</span>
+          {thread.pinned ? (
+            <Pin size={12} strokeWidth={2} aria-hidden="true" className="shrink-0 rotate-45 text-body-tertiary" />
+          ) : null}
         </Link>
         {multi ? (
           <button
@@ -165,7 +176,7 @@ function ThreadItem({
             onClick={onToggle}
             aria-expanded={expanded}
             aria-label={`${expanded ? '收起' : '展开'}这组的 ${thread.rounds.length} 轮`}
-            className="flex h-5 shrink-0 items-center gap-0.5 rounded-pill bg-sidebar-kbd px-1.5 text-[12px] leading-none text-body-secondary transition-colors hover:text-title"
+            className={`flex h-5 shrink-0 items-center gap-0.5 rounded-pill bg-sidebar-kbd px-1.5 text-[12px] leading-none text-body-secondary transition-colors hover:text-title ${FOCUS_RING}`}
           >
             {thread.rounds.length} 轮
             <ChevronDown
@@ -181,6 +192,8 @@ function ThreadItem({
             name={thread.title}
             deleteTarget={multi ? `这组 ${thread.rounds.length} 轮研究` : '这次研究'}
             onDelete={() => onDeleteReports(ids)}
+            pinned={thread.pinned}
+            onTogglePin={onTogglePin ? () => onTogglePin(thread.key) : undefined}
             triggerClassName={MENU_REVEAL}
           />
         ) : null}
@@ -195,7 +208,7 @@ function ThreadItem({
             animate="expanded"
             exit="collapsed"
             transition={{ duration: DURATION.fold, ease: EASE }}
-            className="m-0 ml-[17px] list-none overflow-hidden border-l-[1.5px] border-divider p-0 pl-1.5"
+            className="m-0 ml-[17px] flex list-none flex-col gap-0.5 overflow-hidden border-l-[1.5px] border-divider p-0 pl-1.5"
           >
             {thread.rounds.map((round) => (
               <RoundItem key={round.id} round={round} pathname={pathname} onDeleteReports={onDeleteReports} />

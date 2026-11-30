@@ -7,7 +7,9 @@ import { AppShell } from '@/components/shell'
 import type { RecentThread } from '@/components/shell'
 import { deleteReports, fetchReports, type ReportSummaryV } from '@/lib/api/reports'
 import { fetchLatestRun, type LatestRunV } from '@/lib/api/research'
+import { useUser } from '@/lib/auth'
 import { notifyReportsChanged, subscribeReportsChanged } from '@/lib/research/events'
+import { usePinnedThreads } from '@/lib/research/pins'
 import { groupThreads, readableQuestion, splitQuestion } from '@/lib/research/threads'
 
 /**
@@ -26,12 +28,17 @@ import { groupThreads, readableQuestion, splitQuestion } from '@/lib/research/th
  * 两个来源可能指向同一轮研究（跑完但还没落盘完），此时只显示一条。
  *
  * 换页、或别处删了会话（`notifyReportsChanged`）时重拉。
+ *
+ * 置顶（`usePinnedThreads`，先存浏览器本地）在这里叠上去：置顶的排在正在跑的那条之后、
+ * 其余会话之前。只能置顶最近 30 份报告里出现的会话——更早的不在这份列表里。
  */
 export function NewShell({ children }: { children: React.ReactNode }) {
   const [threads, setThreads] = useState<RecentThread[]>([])
   const [reloadKey, setReloadKey] = useState(0)
   const pathname = usePathname()
   const router = useRouter()
+  const { user } = useUser()
+  const { pinned, togglePin } = usePinnedThreads(user?.id)
 
   useEffect(() => subscribeReportsChanged(() => setReloadKey((k) => k + 1)), [])
 
@@ -66,10 +73,22 @@ export function NewShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AppShell recentThreads={threads} onDeleteReports={handleDelete}>
+    <AppShell recentThreads={withPins(threads, pinned)} onDeleteReports={handleDelete} onTogglePin={togglePin}>
       {children}
     </AppShell>
   )
+}
+
+/**
+ * 标出置顶并重排：正在跑的那条始终最上面；置顶的按置顶先后（新置顶的在前）；
+ * 其余保持原顺序（最新在前）。
+ */
+function withPins(threads: RecentThread[], pinned: readonly string[]): RecentThread[] {
+  const order = new Map(pinned.map((key, i) => [key, i]))
+  const rank = (t: RecentThread) => (t.running ? -1 : (order.get(t.key) ?? 0))
+  const marked = threads.map((t) => ({ ...t, pinned: !t.running && order.has(t.key) }))
+  const top = marked.filter((t) => t.running || t.pinned).toSorted((a, b) => rank(a) - rank(b))
+  return [...top, ...marked.filter((t) => !t.running && !t.pinned)]
 }
 
 /** 最近研究取多少份报告（归组后会话数可能更少）。列表区域自己滚动。 */

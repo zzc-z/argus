@@ -301,13 +301,17 @@ body {
   --color-sidebar-active: var(--sidebar-active);
   --color-sidebar-new: var(--sidebar-new-bg);
   --color-sidebar-kbd: var(--sidebar-kbd-bg);
-  --color-sidebar-recent: var(--sidebar-recent-text);
+  --color-sidebar-recent: var(--sidebar-thread-text);
+  --color-graph-research: var(--graph-research);
+  --color-graph-mine: var(--graph-mine);
+  --color-graph-web: var(--graph-web);
+  --color-graph-link: var(--graph-link);
   --color-sidebar-avatar: var(--sidebar-avatar-bg);
   --color-sidebar-logo-dot: var(--sidebar-logo-dot);
   --color-toolbar-search: var(--toolbar-search-bg);
   --color-toolbar-search-text: var(--toolbar-search-text);
   --color-toolbar-pill: var(--toolbar-pill-bg);
-  /* 控件文字（工具栏胶囊按钮、侧边栏最近研究）：#30343C / 暗 #C8CACF */
+  /* 控件文字（工具栏胶囊按钮等）：#30343C / 暗 #C8CACF */
   --color-control: var(--sidebar-recent-text);
   /* 安静的界面文字（未开始的步骤、搜索框占位）：#6B717C / 暗 #8E939B */
   --color-quiet: var(--toolbar-search-text);
@@ -453,6 +457,15 @@ body {
     0 1px 3px rgb(20 22 26 / 8%);
   --sidebar-kbd-bg: rgb(0 0 0 / 6%);
   --sidebar-recent-text: #30343c;
+  /* 最近研究条目的字色。画板直接用 --sidebar-recent-text（#30343c），与导航字色几乎一样深；
+     2026-11-29 按用户要求调浅一档，拉开「导航 > 最近研究 > 分组标题」三层。--sidebar-recent-text 还给工具栏胶囊等控件用，不动它 */
+  --sidebar-thread-text: #4a4f58;
+  /* 知识图谱三类节点（docs/design/proposals/new-modules.html）。三色过了 dataviz 校验脚本
+     （亮色底 #fcfcfb、暗色底 #1f2024 各一遍：明度带、彩度、色盲区分、对比度全过） */
+  --graph-research: #08875a;
+  --graph-mine: #2f63d6;
+  --graph-web: #c2621a;
+  --graph-link: #c9cdd4;
   --sidebar-avatar-bg: #2a2d34;
   --sidebar-logo-dot: #fff;
   /* 工具栏专用（components/Toolbar.dc.html / dark/ToolbarDark.dc.html） */
@@ -760,6 +773,11 @@ html[data-theme='dark'] {
     inset 0 -1px 0 rgb(0 0 0 / 4%), 0 1px 3px rgb(0 0 0 / 24%);
   --sidebar-kbd-bg: rgb(255 255 255 / 8%);
   --sidebar-recent-text: #c8cacf;
+  --sidebar-thread-text: #b4b7bd;
+  --graph-research: #2fa779;
+  --graph-mine: #5b8def;
+  --graph-web: #d27838;
+  --graph-link: rgb(255 255 255 / 18%);
   --sidebar-avatar-bg: #4a4c53;
   --sidebar-logo-dot: #2c2d32;
   --toolbar-search-bg: rgb(255 255 255 / 7%);

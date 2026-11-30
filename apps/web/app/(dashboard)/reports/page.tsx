@@ -19,6 +19,7 @@ import Link from 'next/link'
 import { m } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 
+import { NoHit } from '@/components/argus'
 import { Toolbar } from '@/components/shell'
 import { ApiError } from '@/lib/api/client'
 import { deleteReports, fetchReports, type ReportSummaryV } from '@/lib/api/reports'
@@ -185,7 +186,11 @@ function Body({
   }
   if (empty) return <EmptyState />
   if (threads.length === 0 && keyword) {
-    return <p className="mt-16 text-center text-[13px] text-body-secondary">没有找到包含「{keyword}」的研究</p>
+    return (
+      <div className="mt-[90px]">
+        <NoHit title={`没有找到包含「${keyword}」的研究`} hint="换个关键词试试。" />
+      </div>
+    )
   }
   const sections = groupByBucket(threads, (t) => t.rounds[0]?.report.created_at ?? '')
   return (
