@@ -1,6 +1,6 @@
 # Argus 项目结构
 
-> 最后更新：2026-11-21（按磁盘现状核对：mock 状态、services 拆分、docs 清单）
+> 最后更新：2026-11-29（按磁盘现状核对：mock 状态、services 拆分、docs 清单）
 > ⚠️ 2026-09 之前本文档描述的是**实施计划**（大量 "W1/W2 待写"），实际早已实现。
 > 现已按磁盘现状重写。
 
@@ -94,6 +94,9 @@ argus/
 | `settings/` | ✅ 已接真接口（凭据 / 模型 / 检索 / 联网搜索分组）。**改版页** |
 | `report/[id]/` | ✅ 已接真接口（报告详情）。**改版页**：按「研究完成」画板重写，复用研究页的正文 / 来源卡 / 来源清单 / 追问框 |
 | `reports/` | ✅ 已接真接口（`fetchReports` / `deleteReports`）。**改版页**：「研究记录」——按日期分段、多轮追问归组、悬停菜单删除（重命名与全量搜索等后端，见 `docs/TODO-backend.md` BE-1 / BE-2）。设计稿没画，按改版页设计语言做 |
+| `overview/` | ✅ 已接真接口（`fetchAllReports` + `fetchSources`，前端汇总；汇总接口见 BE-11）。**改版页**：「概览」，手写 SVG 柱状图 |
+| `graph/` | ✅ 已接真接口（最近 40 份报告逐份取引用 + 资料列表，前端拼图；全量接口见 BE-10）。**改版页**：「知识图谱」，手写力导布局 |
+| `spaces/` `spaces/[id]/` | ⚠️ **空间本身只存浏览器 localStorage**（BE-9），空间里的研究与资料取自真接口、按 id 过滤。**改版页**：「研究空间」列表与详情；限定检索范围、研究要求自动带入、结论页标「即将支持」 |
 | `dashboard/` | ✅ 已接真接口（`GET /api/v1/dashboard`）。**保留路由，不进新侧边栏**（设计稿没有这一项；404 页的「返回首页」仍指向它） |
 | `notifications/` | ⚠️ 后端无 notifications 表也无查询接口。页面只显示 `NotificationsContext` 推送的真实增量事件；`mock.ts` 里只剩**类型定义与筛选常量**（文件名保留，导入方不动） |
 | `error-404/` | 静态 404 页。`mock.ts` 是诊断快照（原设计的「集群故障」假数据已删——后端一个字段都没有） |
@@ -107,12 +110,12 @@ argus/
 
 | 路径 | 作用 |
 |---|---|
-| `components/shell/` | **新外壳**（改版页共用）：`AppShell`（侧边栏 + 内容面板）、`Sidebar`（228px）、`RecentList`（最近研究：分组收起、追问折叠、会话菜单）、`Toolbar`（54px）、`MotionProvider`（`reducedMotion="user"`）、`types.ts` |
-| `components/argus/` | **领域组件**（改版页共用）：`ProgressCard`（五步骤进度卡）、`CitationBadge`（行内角标 + 悬停来源卡）、`SaveBar`（设置页保存条）、`SourceIcon`（来源图标）、`SessionMenu`（会话「⋯」菜单：删除 / 重命名即将支持） |
+| `components/shell/` | **新外壳**（改版页共用）：`AppShell`（侧边栏 + 内容面板）、`Sidebar`（228px）、`RecentList`（最近研究：分组收起、追问折叠、会话菜单）、`Toolbar`（54px）、`MotionProvider`（`reducedMotion="user"`）、`styles.ts`（交互态与空状态按钮的共用类名）、`icons.tsx`（资料库 / 研究的画板图标）、`types.ts` |
+| `components/argus/` | **领域组件**（改版页共用）：`ProgressCard`（五步骤进度卡）、`CitationBadge`（行内角标 + 悬停来源卡）、`SaveBar`（设置页保存条）、`SourceIcon`（来源图标）、`SessionMenu`（「⋯」菜单：删除 / 置顶 / 重命名即将支持，空间卡片也用）、`NoHit`（搜索无结果）、`WarnIcon`（需要处理的三角图标） |
 | `components/common/` | 12 个公共组件：`ArgusMark` `DataTable` `EmptyState` `IconSpan` `KbdHint` `PageHeader` `PageLayout` `PlainTable` `SegmentedTab` `StatusDot` `TableCells` `ThemeToggle` |
 | `components/ui/` | shadcn 基础组件（`Button` `Card` `Input` `Label` `Badge` `Separator`） |
 | `lib/api/` | `client.ts`（fetch 封装）、`sse.ts`、`dashboard.ts`、`health.ts`、`reports.ts`、`research.ts`（最近一轮）、`settings.ts`、`sources.ts` |
-| `lib/research/` | `threads.ts`（按问题文本把多轮追问归成会话，侧边栏与研究记录页共用）、`events.ts`（「研究记录变了」的全局通知） |
+| `lib/research/` | `threads.ts`（按问题文本把多轮追问归成会话，侧边栏与研究记录页共用）、`events.ts`（「研究记录变了」的全局通知）、`pins.ts`（置顶会话，localStorage）、`spaces.ts`（研究空间，localStorage）、`draft.ts`（把提问草稿带到研究页） |
 | `lib/auth/` | `UserContext.tsx`（登录态，含 `AuthStatus` 四态） |
 | `lib/notifications/` | `NotificationsContext.tsx` |
 | `lib/theme/` | `ThemeContext.tsx` |
@@ -124,7 +127,7 @@ argus/
 
 | 范围 | 样式写法 |
 |---|---|
-| `explore/` `report/[id]/` `reports/` `library/` `settings/` `components/shell/` `components/argus/` | **只用 Tailwind 工具类 + 设计 token**，不建 CSS 文件 |
+| `explore/` `report/[id]/` `reports/` `library/` `settings/` `overview/` `graph/` `spaces/` `components/shell/` `components/argus/` | **只用 Tailwind 工具类 + 设计 token**，不建 CSS 文件 |
 | `dashboard/` `notifications/` `login/` | 保留现有 `.module.css`，**本次不改** |
 
 token 真源是 `app/globals.css` 的 `@theme inline`（Tailwind v4，配置已并入 CSS，

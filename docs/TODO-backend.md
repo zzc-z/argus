@@ -215,6 +215,22 @@ schema 与 ORM 声明**完全一致**（含新列）。
   开头」回填一次；回填不了的保持空。另：追问现在**没有带上一轮报告的内容**
   （只拼了问题文本），要不要让追问真正接上前文是另一个产品决定，与本条分开。
 
+### BE-8. 会话置顶
+
+- **要什么**：`reports` 加一列 `pinned_at`（`UtcDateTime`，可空，空 = 没置顶）；
+  新增 `PUT /api/v1/reports/{id}/pin` 与 `DELETE /api/v1/reports/{id}/pin`（幂等，返回 `ReportSummaryV`），
+  `ReportSummaryV` 加 `pinned_at: datetime | None`；`GET /api/v1/reports` 加可选 `pinned=true`
+  只列置顶的（按 `pinned_at` 倒序）。
+- **为什么**：侧边栏要把常用的会话固定在最上面。现在前端先存在浏览器本地
+  （`lib/research/pins.ts`，键 `argus.pinnedThreads.<userId>`），有三个缺口：
+  换浏览器 / 清缓存就丢；按原问题文本记，会话改名（BE-1）后对不上；
+  只能置顶最近 30 份报告里的会话——更早的会话不在侧边栏那份列表里，置顶了也显示不出来。
+- **前端在等**：`components/argus/SessionMenu` 的「置顶 / 取消置顶」、侧边栏的置顶排序
+  （`app/(dashboard)/components/NewShell` 的 `withPins`）。补齐后：侧边栏另取一次
+  `pinned=true` 的列表放在最上面；置顶记在会话的**首轮**报告上（BE-3 之后按根报告），
+  首次加载时把本地存的置顶迁到后端一次再清掉本地键。
+- **注意**：要写 Alembic 迁移（加列，不回填）；归属校验与 `DELETE` 相同（不是自己的 → 404）。
+
 ## 二、来源卡
 
 ### BE-4. 引用带日期
@@ -268,6 +284,51 @@ schema 与 ORM 声明**完全一致**（含新列）。
   两个字段，前端 `QueueMonitor` 的失败框分两行渲染。
 
 ---
+
+## 四、新模块：研究空间 / 知识图谱 / 概览（2026-11-29 设计稿已过）
+
+> 设计稿：`docs/design/proposals/new-modules.html`（用户 2026-11-29 评审通过）。
+> 前端先按设计稿做页面；下面是各模块要后端补的部分。
+
+### BE-9. 研究空间
+
+- **要什么**：
+  - 新表 `spaces`（`id`、`user_id`、`name` 1–60 字、`description` ≤ 500 字、`instructions` ≤ 2000 字
+    研究要求、`created_at`、`updated_at`）；新表 `space_sources`（`space_id`、`source_id`，联合主键）；
+    `reports` 加 `space_id`（可空，外键 `ON DELETE SET NULL`）。
+  - 接口：`GET/POST /api/v1/spaces`、`GET/PATCH/DELETE /api/v1/spaces/{id}`、
+    `PUT/DELETE /api/v1/spaces/{id}/sources/{source_id}`、`PATCH /api/v1/reports/{id}` 支持改 `space_id`
+    （「⋯ 移到空间」）；`GET /api/v1/reports` 加可选 `space_id` 过滤。
+    列表项带 `report_count`、`source_count`、`updated_at`（标量子查询，避免 N+1）。
+  - `AskRequest` 加可选 `space_id`：检索只在该空间绑定的资料里找（向量与 BM25 两路都要过滤），
+    并把 `instructions` 拼进写作阶段的提示；报告落盘写 `space_id`。另加可选 `web: bool`（公开网络开关）。
+- **为什么**：一个课题一个空间，研究、资料、研究要求放在一起；提问时检索范围可控。
+  顺带补上研究页「你的资料和公开网络」那个点不动的范围下拉（`TODO-design-gaps.md` A 类）。
+- **注意**：归属校验——空间、资料、报告都必须属于当前用户（不是自己的 → 404，不能把别人的资料绑进来）；
+  删空间不删报告和资料，只解除关联。检索过滤要在 sqlite-vec 查询里做，而不是取回来再筛
+  （取 top-k 后再筛会让空间内的结果被挤掉）。要写 Alembic 迁移。
+- **第二期**：空间的「结论」标签页——从每份报告抽出核心结论存下来（新表 `space_findings`），
+  后一次推翻前一次时标出来。先不做。
+
+### BE-10. 知识图谱的关系接口
+
+- **要什么**：`GET /api/v1/graph?space_id=`，一次返回当前用户的
+  `nodes`（研究：`id`、`question`、`space_id`、`created_at`；资料：`source_id`、`title`、`source_type`、
+  `space_ids`；公开网络来源：按规范化后的 `url` 合并，`url`、`title`）与
+  `edges`（研究 → 来源，`weight` = 该来源在这份报告里被引用的切片数之和）。
+- **为什么**：图谱要全量关系。现在只能逐份报告拉 `citations`（N+1），报告一多首屏就很慢。
+- **注意**：公开网络来源不落 `sources` 表（联网搜索结果只在报告引用里有 `url`），合并键要在后端定：
+  去掉协议、`www.`、末尾斜杠和追踪参数；节点数设上限（如 500），超了按引用次数截断并在响应里带 `truncated`。
+
+### BE-11. 概览的汇总接口
+
+- **要什么**：`GET /api/v1/stats/overview?range=7d|30d|all`，返回研究次数、平均 / 最长用时、
+  输入 / 输出 Token 合计、引用处数、存疑处数、被引资料份数、与上一个同长周期的对比；
+  按天的研究次数与 Token（输入、输出）序列；被引最多的资料 Top N；用时最长的研究 Top N。
+- **为什么**：前端可以先拉全量报告自己算（字段都有：`input_tokens`、`output_tokens`、`elapsed_ms`、
+  `citation_count`、`created_at`），但报告多了不可行；存疑数只在报告详情里，列表拿不到。
+- **注意**：按天分桶要按用户时区（前端传 `tz`，或返回 UTC 时间戳由前端分桶），否则跨零点的研究会算错天。
+  旧的 `/dashboard` 页没有入口，概览上线后可以替换它。
 
 ## 本轮破例记录（2026-11-29）
 

@@ -1,0 +1,1106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Argus 新模块设计稿：知识图谱 / 研究空间 / 概览</title>
+<!--
+  2026-11-29 设计提案（待用户评审，未进代码）。
+  视觉语言沿用 docs/design/handoff：变量取自 tokens/tokens.css，单一强调色证据绿，琥珀只表示存疑。
+  数据全部是示意数据。每屏下方的「设计说明」写了交互、真实数据从哪来、哪些要后端补。
+-->
+<style>
+/* 内联自 ../handoff/tokens/tokens.css（单文件打开时相对路径的样式表可能读不到） */
+/* Argus design tokens
+ * Light is the default; dark applies with [data-theme="dark"] or the system setting.
+ * Values are taken from the design files. Every colour in dark/*.dc.html was mapped from its light counterpart with this table.
+ */
+
+:root {
+  /* Surfaces */
+  --bg-window: #ECEDF0;          /* window / sidebar background */
+  --bg-panel: #FAFBFC;           /* content panel (inset 8px from window) */
+  --bg-surface: #FFFFFF;         /* cards, inputs, list rows */
+  --bg-subtle: #F4F5F7;          /* table headers, quiet fills */
+  --bg-muted: #EEF0F3;           /* hover, chips, segmented control */
+  --bg-selected: #EDEEF1;        /* selected list row */
+  --glass: rgba(255,255,255,.8); /* progress card, hover card, composer, save bar */
+  --glass-blur: blur(30px) saturate(170%);
+  --sidebar-active: rgba(255,255,255,.62);
+
+  /* Text */
+  --text-title: #1D1D1F;
+  --text-body: #2A2D34;
+  --text-secondary: #5E6470;
+  --text-tertiary: #80868F;
+  --text-disabled: #A6ACB5;
+
+  /* Lines */
+  --ring: rgba(0,0,0,.09);       /* 0 0 0 .5px hairline around panels/cards */
+  --divider: rgba(0,0,0,.08);
+  --border-strong: #BFC5CF;      /* empty checkbox / pending step ring */
+
+  /* Evidence green: the only accent. Means available / verified / citable */
+  --green: #08875A;              /* solid: active cite marker, success icon */
+  --green-text: #06704A;         /* green text on light */
+  --green-tint: #E3F4EC;         /* idle cite marker, "可引用" pill */
+  --green-highlight: #DDF2E7;    /* highlighter under cited sentence */
+  --green-halo: #D7F0E3;         /* halo around active marker / step ring */
+  --green-process: #9ED6BB;      /* in-progress bar segment */
+
+  /* Amber: doubt / needs handling only */
+  --amber-text: #9A4D00;
+  --amber-bg: #FDF0DC;
+
+  /* Primary button (graphite) */
+  --btn-primary-bg: #1D1D1F;
+  --btn-primary-text: #FFFFFF;
+
+  /* File type colours (keep in both themes) */
+  --file-pdf: #D9443B;
+  --file-docx: #2F63D6;
+  --file-md: #3A3F48;
+  --file-txt: #7D848F;
+  --file-html: #E07B24;
+  --file-url: #EEF1F5;
+  --source-github: #24292F;
+  --source-qdrant: #D9466F;
+
+  /* Shadows */
+  --shadow-panel: 0 0 0 .5px var(--ring), 0 8px 30px rgba(20,22,26,.06);
+  --shadow-glass: 0 0 0 .5px rgba(0,0,0,.14), inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(0,0,0,.04), 0 10px 30px rgba(20,22,26,.09);
+  --shadow-popover: 0 0 0 .5px rgba(0,0,0,.16), inset 0 1px 0 #FFFFFF, 0 16px 40px rgba(20,22,26,.14);
+
+  /* Radius */
+  --radius-panel: 16px;
+  --radius-card: 14px;
+  --radius-composer: 22px;
+  --radius-row: 10px;
+  --radius-cite: 5px;
+  --radius-pill: 999px;
+
+  /* Layout */
+  --sidebar-width: 228px;
+  --toolbar-height: 54px;
+  --panel-inset: 8px;
+  --reading-width: 760px;
+
+  /* Type: Latin and digits in Instrument Sans, CJK in PingFang SC */
+  --font-sans: "Instrument Sans", "PingFang SC", "Noto Sans SC", sans-serif;
+  --fs-title: 26px;   --lh-title: 36px;   /* weight 600 */
+  --fs-h2: 19px;      --lh-h2: 28px;      /* weight 600 */
+  --fs-body: 16px;    --lh-body: 29px;    /* weight 400 */
+  --fs-ui: 13.5px;                         /* 13–14px, 400–600 */
+  --fs-caption: 12px;
+
+  /* Motion: entrance and operation feedback only */
+  --ease-out: cubic-bezier(.2,.7,.2,1);
+  --dur-enter: .42s;   /* rise 6px + fade, stagger ~50ms */
+  --dur-fold: .24s;    /* expand / collapse */
+  --dur-hover: .16s;
+}
+
+:root[data-theme="dark"] {
+  --bg-window: #17181B;
+  --bg-panel: #1F2024;
+  --bg-surface: #2C2D32;
+  --bg-subtle: #2A2B30;
+  --bg-muted: #33343A;
+  --bg-selected: #33343A;
+  --glass: rgba(44,45,50,.8);
+  --sidebar-active: rgba(255,255,255,.08);
+
+  --text-title: #F2F2F4;
+  --text-body: #D7D8DC;
+  --text-secondary: #A2A6AD;
+  --text-tertiary: #7E838B;
+  --text-disabled: #6C7078;
+
+  --ring: rgba(255,255,255,.12);
+  --divider: rgba(255,255,255,.10);
+  --border-strong: #55585F;
+
+  --green: #08875A;
+  --green-text: #5BD196;
+  --green-tint: #1C3A2C;
+  --green-highlight: #214A36;
+  --green-halo: #1F4533;
+  --green-process: #2E6E50;
+
+  --amber-text: #F2A54A;
+  --amber-bg: #3B2A15;
+
+  --btn-primary-bg: #F2F2F4;
+  --btn-primary-text: #1D1D1F;
+
+  --source-github: #3B3F46;     /* plus 1px rgba(255,255,255,.14) inner outline */
+
+  --shadow-panel: 0 0 0 .5px var(--ring), 0 8px 30px rgba(0,0,0,.18);
+  --shadow-glass: 0 0 0 .5px rgba(255,255,255,.17), inset 0 1px 0 rgba(255,255,255,.06), 0 10px 30px rgba(0,0,0,.27);
+  --shadow-popover: 0 0 0 .5px rgba(255,255,255,.19), inset 0 1px 0 rgba(255,255,255,.06), 0 16px 40px rgba(0,0,0,.42);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-enter: 0s; --dur-fold: 0s; --dur-hover: 0s; }
+}
+
+</style>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #DCDDE1; font-family: var(--font-sans); color: var(--text-title); font-size: 13.5px; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  a { color: inherit; }
+
+  /* 画布顶栏（评审用，不属于设计） */
+  .review-bar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 12px; padding: 12px 24px; background: rgba(220,221,225,.86); backdrop-filter: blur(12px); }
+  .review-bar h1 { margin: 0; font-size: 14px; font-weight: 600; }
+  .seg { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(0,0,0,.06); }
+  .seg button { border: 0; background: transparent; padding: 5px 14px; border-radius: 999px; font-size: 13px; color: var(--text-secondary); }
+  .seg button[aria-pressed="true"] { background: #fff; color: var(--text-title); font-weight: 500; box-shadow: 0 0 0 .5px rgba(0,0,0,.12), 0 1px 2px rgba(0,0,0,.06); }
+  .review-bar .hint { margin-left: auto; font-size: 12px; color: var(--text-secondary); }
+
+  /* 窗口 */
+  .window { width: min(1440px, calc(100vw - 48px)); min-width: 1280px; height: 900px; margin: 8px auto 0; display: flex; background: var(--bg-window); border-radius: 12px; box-shadow: 0 0 0 .5px rgba(0,0,0,.2), 0 30px 80px rgba(20,22,26,.18); overflow: hidden; }
+
+  /* 侧边栏（与现有实现一致：去掉研究记录导航、底栏只剩账户） */
+  .sidebar { width: var(--sidebar-width); flex-shrink: 0; display: flex; flex-direction: column; padding: 16px 10px 12px; }
+  .logo { display: flex; align-items: center; gap: 9px; padding: 2px 8px 16px; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+  .logo i { width: 22px; height: 22px; border-radius: 6px; background: var(--btn-primary-bg); display: grid; place-items: center; }
+  .logo i::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+  .new-btn { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; padding: 8px 11px; border-radius: 11px; background: rgba(255,255,255,.72); box-shadow: 0 0 0 .5px rgba(0,0,0,.14), inset 0 1px 0 #fff, 0 1px 3px rgba(20,22,26,.08); font-size: 14px; font-weight: 500; }
+  .kbd { margin-left: auto; display: flex; gap: 3px; }
+  .kbd span { padding: 0 5px; border-radius: 5px; background: rgba(0,0,0,.06); font-size: 11px; line-height: 18px; color: var(--text-secondary); }
+  .nav { display: flex; flex-direction: column; gap: 4px; }
+  .nav button { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; padding: 8px 11px; border-radius: 9px; font-size: 14px; line-height: 20px; color: var(--text-body); text-align: left; }
+  .nav button:hover { background: rgba(29,29,31,.06); color: var(--text-title); }
+  .nav button[aria-current="page"] { background: var(--sidebar-active); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 0 0 .5px rgba(0,0,0,.08); font-weight: 500; color: var(--text-title); }
+  .nav svg { width: 17px; height: 17px; color: var(--text-secondary); }
+  .nav button[aria-current="page"] svg { color: var(--text-title); }
+  .nav .tag { margin-left: auto; padding: 0 6px; border-radius: 6px; background: var(--green-tint); color: var(--green-text); font-size: 11.5px; line-height: 18px; font-weight: 400; }
+  .recent-head { display: flex; align-items: center; padding: 20px 4px 6px 11px; font-size: 12px; font-weight: 500; color: var(--text-tertiary); }
+  .recent-head span:last-child { margin-left: auto; padding: 0 6px; }
+  .recent { display: flex; flex-direction: column; gap: 2px; flex: 1; overflow: hidden; }
+  .recent div { display: flex; align-items: center; gap: 8px; padding: 6px 11px; border-radius: 9px; font-size: 13.5px; line-height: 20px; color: #4A4F58; white-space: nowrap; overflow: hidden; }
+  .recent div span { overflow: hidden; text-overflow: ellipsis; }
+  .recent .space-dot { width: 6px; height: 6px; border-radius: 2px; flex-shrink: 0; }
+  .account { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 6px; border-radius: 9px; }
+  .account i { width: 28px; height: 28px; border-radius: 50%; background: #2A2D34; color: #fff; font-style: normal; font-size: 12px; font-weight: 600; display: grid; place-items: center; }
+  .account b { display: block; font-size: 13.5px; font-weight: 500; line-height: 18px; }
+  .account small { display: block; font-size: 12px; color: var(--text-tertiary); line-height: 16px; }
+
+  /* 内容面板 */
+  .panel { flex: 1; min-width: 0; margin: var(--panel-inset) var(--panel-inset) var(--panel-inset) 0; border-radius: var(--radius-panel); background: var(--bg-panel); box-shadow: var(--shadow-panel); display: flex; flex-direction: column; overflow: hidden; position: relative; }
+  .toolbar { height: var(--toolbar-height); flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 0 16px 0 22px; }
+  .toolbar h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  .toolbar .crumb { color: var(--text-tertiary); font-weight: 500; }
+  .toolbar .grow { flex: 1; }
+  .search { display: flex; align-items: center; gap: 7px; width: 240px; height: 30px; padding: 0 11px; border-radius: 999px; background: rgba(0,0,0,.05); color: #6B717C; font-size: 13px; }
+  .search input { border: 0; background: transparent; outline: none; font: inherit; color: var(--text-title); width: 100%; }
+  .pill-btn { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 13px; border: 0; border-radius: 999px; background: rgba(255,255,255,.7); box-shadow: 0 0 0 .5px rgba(0,0,0,.16), inset 0 1px 0 #fff, 0 2px 8px rgba(20,22,26,.08); font-size: 13px; color: #30343C; }
+  .primary-btn { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--btn-primary-bg); color: #fff; font-size: 13px; font-weight: 500; box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 2px 6px rgba(20,22,26,.14); }
+  .screen { display: none; flex: 1; min-height: 0; flex-direction: column; }
+  .screen.on { display: flex; }
+
+  .card { background: var(--bg-surface); border-radius: var(--radius-card); box-shadow: 0 0 0 .5px var(--ring), 0 1px 2px rgba(20,22,26,.04); }
+  .glass { background: var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border-radius: var(--radius-card); box-shadow: var(--shadow-glass); }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 999px; background: var(--bg-muted); font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+  .chip.green { background: var(--green-tint); color: var(--green-text); }
+  .chip.amber { background: var(--amber-bg); color: var(--amber-text); }
+  .muted { color: var(--text-secondary); }
+  .faint { color: var(--text-tertiary); }
+
+  /* ---------- 知识图谱 ---------- */
+  .graph-wrap { position: relative; flex: 1; min-height: 0; margin: 0 8px 8px; border-radius: 12px; background:
+      radial-gradient(circle at 1px 1px, rgba(0,0,0,.07) 1px, transparent 0) 0 0 / 22px 22px, var(--bg-panel); overflow: hidden; }
+  #graph { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  #graph.panning { cursor: grabbing; }
+  #graph .link { stroke: #C9CDD4; stroke-linecap: round; transition: stroke-opacity .2s, stroke .2s; }
+  #graph .link.hot { stroke: var(--green); stroke-opacity: .9; }
+  #graph .node circle { stroke: var(--bg-panel); stroke-width: 2; transition: opacity .2s; cursor: pointer; }
+  #graph .node.selected circle { stroke: var(--text-title); stroke-width: 2.5; }
+  #graph .node text { font-size: 11.5px; fill: var(--text-body); paint-order: stroke; stroke: var(--bg-panel); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; transition: opacity .2s; }
+  #graph .node.research text { font-weight: 600; font-size: 12px; fill: var(--text-title); }
+  #graph.has-focus .node.dim circle, #graph.has-focus .node.dim text { opacity: .14; }
+  #graph.has-focus .link.dim { stroke-opacity: .08; }
+  #graph .node.hidden, #graph .link.hidden { display: none; }
+  .g-filters { position: absolute; top: 12px; left: 12px; width: 236px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .g-filters h4 { margin: 0; font-size: 12px; font-weight: 500; color: var(--text-tertiary); }
+  .toggle-row { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border: 0; background: transparent; border-radius: 8px; font-size: 13px; text-align: left; width: 100%; }
+  .toggle-row:hover { background: rgba(29,29,31,.05); }
+  .toggle-row .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .toggle-row .count { margin-left: auto; color: var(--text-tertiary); font-size: 12px; }
+  .toggle-row[aria-pressed="false"] { color: var(--text-disabled); }
+  .toggle-row[aria-pressed="false"] .dot { background: transparent !important; box-shadow: inset 0 0 0 1.5px var(--border-strong); }
+  .select { display: flex; align-items: center; justify-content: space-between; height: 30px; padding: 0 10px; border-radius: 8px; background: #fff; box-shadow: 0 0 0 .5px rgba(0,0,0,.16), inset 0 1px 0 #fff, 0 1px 2px rgba(0,0,0,.05); font-size: 13px; border: 0; width: 100%; }
+  .slider-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-secondary); }
+  .slider-row input { flex: 1; accent-color: var(--green); }
+  .switch-row { display: flex; align-items: center; justify-content: space-between; font-size: 13px; border: 0; background: transparent; padding: 2px 0; }
+  .sw { width: 28px; height: 16px; padding: 2px; border-radius: 999px; background: var(--border-strong); display: flex; transition: background .2s; }
+  .sw::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.15); transition: transform .2s; }
+  [aria-pressed="true"] > .sw { background: var(--green); }
+  [aria-pressed="true"] > .sw::after { transform: translateX(12px); }
+  .g-zoom { position: absolute; left: 12px; bottom: 12px; display: flex; flex-direction: column; padding: 4px; gap: 2px; }
+  .g-zoom button { width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary); display: grid; place-items: center; }
+  .g-zoom button:hover { background: rgba(29,29,31,.06); color: var(--text-title); }
+  .g-hint { position: absolute; left: 56px; bottom: 18px; font-size: 12px; color: var(--text-tertiary); }
+  .g-detail { position: absolute; top: 12px; right: 12px; bottom: 12px; width: 320px; padding: 16px; display: flex; flex-direction: column; gap: 12px; transform: translateX(340px); opacity: 0; transition: transform .28s cubic-bezier(.34,1.56,.64,1), opacity .2s; overflow: auto; }
+  .g-detail.open { transform: none; opacity: 1; }
+  .g-detail .close { position: absolute; top: 10px; right: 10px; width: 26px; height: 26px; border: 0; border-radius: 7px; background: transparent; color: var(--text-secondary); }
+  .g-detail .close:hover { background: rgba(29,29,31,.06); }
+  .g-detail .kind { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text-secondary); }
+  .g-detail .kind .dot { width: 9px; height: 9px; border-radius: 50%; }
+  .g-detail h3 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; padding-right: 20px; }
+  .g-detail .stats { display: flex; gap: 6px; flex-wrap: wrap; }
+  .g-detail h5 { margin: 4px 0 0; font-size: 12px; font-weight: 500; color: var(--text-tertiary); }
+  .nb { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border: 0; border-radius: 9px; background: transparent; text-align: left; font-size: 13px; width: 100%; }
+  .nb:hover { background: rgba(29,29,31,.05); }
+  .nb .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .nb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nb em { margin-left: auto; font-style: normal; font-size: 12px; color: var(--text-tertiary); flex-shrink: 0; }
+  .quote { padding-left: 10px; border-left: 2px solid var(--green); color: #3A3F48; font-size: 13px; line-height: 20px; }
+  .actions { display: flex; gap: 6px; margin-top: auto; padding-top: 4px; }
+
+  /* ---------- 研究空间 ---------- */
+  .scroll { flex: 1; min-height: 0; overflow: auto; padding: 4px 40px 40px; }
+  .spaces-grid { max-width: 1040px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .space-card { padding: 16px; display: flex; flex-direction: column; gap: 10px; min-height: 196px; cursor: pointer; transition: transform .25s cubic-bezier(.34,1.56,.64,1), box-shadow .2s; }
+  .space-card:hover { transform: translateY(-2px); box-shadow: 0 0 0 .5px var(--ring), 0 10px 26px rgba(20,22,26,.08); }
+  .space-card header { display: flex; align-items: center; gap: 10px; }
+  .glyph { width: 34px; height: 34px; border-radius: 10px; background: var(--bg-subtle); box-shadow: inset 0 0 0 .5px var(--ring); display: grid; place-items: center; flex-shrink: 0; }
+  .space-card h3 { margin: 0; font-size: 15px; font-weight: 600; }
+  .space-card p { margin: 0; font-size: 13px; line-height: 20px; color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .space-card footer { margin-top: auto; display: flex; align-items: center; gap: 6px; }
+  .space-card footer time { margin-left: auto; font-size: 12px; color: var(--text-tertiary); }
+  .stack { display: flex; }
+  .stack span { width: 20px; height: 20px; border-radius: 6px; margin-left: -5px; box-shadow: 0 0 0 2px #fff; display: grid; place-items: center; color: #fff; font-size: 8px; font-weight: 700; }
+  .stack span:first-child { margin-left: 0; }
+  .new-space { border: 1.5px dashed var(--border-strong); background: transparent; box-shadow: none; align-items: center; justify-content: center; color: var(--text-secondary); gap: 6px; }
+  .new-space:hover { border-color: var(--text-tertiary); color: var(--text-title); box-shadow: none; }
+  .section-title { max-width: 1040px; margin: 8px auto 12px; display: flex; align-items: baseline; gap: 10px; }
+  .section-title h3 { margin: 0; font-size: 19px; font-weight: 600; }
+
+  /* 空间详情 */
+  .detail-layout { max-width: 1120px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; }
+  .space-head { display: flex; align-items: center; gap: 12px; margin: 6px 0 4px; }
+  .space-head h1 { margin: 0; font-size: 26px; line-height: 36px; font-weight: 600; letter-spacing: -.01em; }
+  .composer { margin: 18px 0 22px; padding: 14px 14px 10px 18px; border-radius: var(--radius-composer); }
+  .composer textarea { width: 100%; border: 0; outline: none; resize: none; background: transparent; font: inherit; font-size: 15px; line-height: 24px; color: var(--text-title); height: 48px; }
+  .composer textarea::placeholder { color: var(--text-tertiary); }
+  .composer-foot { display: flex; align-items: center; gap: 6px; }
+  .send { margin-left: auto; width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--btn-primary-bg); color: #fff; display: grid; place-items: center; }
+  .tabs { display: flex; gap: 2px; border-bottom: .5px solid var(--divider); margin-bottom: 8px; }
+  .tabs button { border: 0; background: transparent; padding: 8px 12px 10px; font-size: 13.5px; color: var(--text-secondary); position: relative; }
+  .tabs button[aria-selected="true"] { color: var(--text-title); font-weight: 500; }
+  .tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--text-title); }
+  .tabs button em { font-style: normal; color: var(--text-tertiary); margin-left: 4px; font-weight: 400; }
+  .rows { list-style: none; margin: 0; padding: 4px; }
+  .rows li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; }
+  .rows li + li { border-top: .5px solid var(--divider); }
+  .rows li:hover { background: var(--bg-subtle); }
+  .rows .t { flex: 1; min-width: 0; }
+  .rows .t b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rows .t small { display: flex; gap: 8px; margin-top: 2px; font-size: 12px; color: var(--text-tertiary); }
+  .rows time { font-size: 12.5px; color: var(--text-tertiary); width: 64px; text-align: right; }
+  .side-card { padding: 14px 16px; margin-bottom: 14px; }
+  .side-card h4 { margin: 0 0 8px; display: flex; align-items: center; font-size: 13px; font-weight: 600; }
+  .side-card h4 button { margin-left: auto; border: 0; background: transparent; font-size: 12px; color: var(--text-secondary); padding: 2px 6px; border-radius: 6px; }
+  .side-card h4 button:hover { background: var(--bg-muted); color: var(--text-title); }
+  .side-card .rule { font-size: 13px; line-height: 21px; color: var(--text-body); margin: 0; padding-left: 16px; }
+  .file { display: flex; align-items: center; gap: 9px; padding: 6px 0; font-size: 13px; }
+  .file .ft { width: 22px; height: 26px; flex-shrink: 0; }
+  .file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file em { font-style: normal; font-size: 12px; color: var(--text-tertiary); }
+  .mini-graph { height: 150px; border-radius: 10px; background: radial-gradient(circle at 1px 1px, rgba(0,0,0,.07) 1px, transparent 0) 0 0 / 16px 16px, var(--bg-subtle); position: relative; overflow: hidden; }
+  .mini-graph button { position: absolute; right: 8px; bottom: 8px; }
+
+  /* ---------- 概览 ---------- */
+  .ov { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .ov-filters { display: flex; align-items: center; gap: 10px; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .tile { padding: 14px 16px 16px; }
+  .tile h4 { margin: 0; font-size: 12.5px; font-weight: 500; color: var(--text-secondary); }
+  .tile .num { margin-top: 6px; font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .tile .num small { font-size: 14px; font-weight: 500; color: var(--text-secondary); margin-left: 2px; letter-spacing: 0; }
+  .tile .delta { margin-top: 4px; font-size: 12px; color: var(--text-tertiary); display: flex; gap: 6px; align-items: center; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .chart-card { padding: 14px 16px 12px; }
+  .chart-card header { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .chart-card h3 { margin: 0; font-size: 14px; font-weight: 600; }
+  .legend { display: flex; gap: 12px; margin-left: auto; font-size: 12px; color: var(--text-secondary); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .chart-card svg { display: block; width: 100%; }
+  .axis text { font-size: 11px; fill: var(--text-tertiary); }
+  .gridline { stroke: rgba(0,0,0,.06); }
+  .bar { transition: opacity .15s; }
+  .tooltip { position: fixed; z-index: 80; pointer-events: none; padding: 8px 10px; font-size: 12px; line-height: 18px; opacity: 0; transition: opacity .12s; min-width: 120px; }
+  .tooltip b { display: block; font-size: 12.5px; margin-bottom: 2px; }
+  .tooltip .r { display: flex; align-items: center; gap: 6px; }
+  .tooltip .r i { width: 8px; height: 8px; border-radius: 2px; }
+  .tooltip .r span:last-child { margin-left: auto; padding-left: 12px; font-variant-numeric: tabular-nums; }
+  .hbar { display: grid; grid-template-columns: 22px minmax(0, 1fr) 140px 48px; align-items: center; gap: 10px; padding: 7px 4px; font-size: 13px; }
+  .hbar span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hbar .track { height: 8px; border-radius: 4px; background: var(--bg-muted); overflow: hidden; }
+  .hbar .track i { display: block; height: 100%; border-radius: 4px; background: var(--green); }
+  .hbar em { font-style: normal; text-align: right; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  table.runs { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.runs th { text-align: left; font-weight: 500; font-size: 12px; color: var(--text-tertiary); padding: 6px 8px; border-bottom: .5px solid var(--divider); }
+  table.runs td { padding: 9px 8px; border-bottom: .5px solid var(--divider); font-variant-numeric: tabular-nums; }
+  table.runs tr:last-child td { border-bottom: 0; }
+  table.runs td.q { max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  table.runs .num { text-align: right; }
+
+  /* 设计说明（评审用） */
+  .notes { width: min(1440px, calc(100vw - 48px)); min-width: 1280px; margin: 16px auto 48px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .notes section { background: #fff; border-radius: 12px; padding: 16px 18px; box-shadow: 0 0 0 .5px rgba(0,0,0,.1); font-size: 13px; line-height: 21px; }
+  .notes h3 { margin: 0 0 6px; font-size: 13.5px; }
+  .notes ul { margin: 0; padding-left: 18px; }
+  .notes li { margin: 2px 0; }
+  .notes code { font-size: 12px; background: var(--bg-muted); padding: 0 4px; border-radius: 4px; }
+  .notes .be { color: var(--amber-text); }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<div class="review-bar">
+  <h1>新模块设计稿</h1>
+  <div class="seg" role="group" aria-label="切换画板">
+    <button data-go="graph" aria-pressed="true">知识图谱</button>
+    <button data-go="spaces" aria-pressed="false">研究空间</button>
+    <button data-go="space" aria-pressed="false">空间详情</button>
+    <button data-go="overview" aria-pressed="false">概览</button>
+  </div>
+  <span class="hint">示意数据。图谱可拖动、缩放、点选；概览图表可悬停。每屏下方是设计说明。</span>
+</div>
+
+<div class="window">
+  <aside class="sidebar" aria-label="主导航">
+    <div class="logo"><i></i>Argus</div>
+    <div class="new-btn">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5E6470" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      新研究<span class="kbd"><span>⌘</span><span>K</span></span>
+    </div>
+    <nav class="nav">
+      <button data-go="spaces"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>研究空间</button>
+      <button data-go="graph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="7" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="17" r="2.5"/><path d="M8.3 8.2 10.8 15M16.6 8.1l-3.4 6.8M8.5 7l7-.8"/></svg>知识图谱</button>
+      <button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/></svg>资料库</button>
+      <button data-go="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>概览</button>
+    </nav>
+    <div class="recent-head"><span>最近研究</span><span>查找</span></div>
+    <div class="recent">
+      <div><span class="space-dot" style="background:#08875A"></span><span>向量数据库怎么选：pgvector 还是 Qdrant</span></div>
+      <div><span class="space-dot" style="background:#2F63D6"></span><span>多智能体编排要不要上框架</span></div>
+      <div><span class="space-dot" style="background:#08875A"></span><span>百万级向量下 HNSW 参数怎么调</span></div>
+      <div><span class="space-dot" style="background:#C2621A"></span><span>Next.js 16 迁移要注意什么</span></div>
+      <div><span class="space-dot" style="background:#2F63D6"></span><span>中转站缓存失效的排查思路</span></div>
+      <div><span class="space-dot" style="background:transparent;box-shadow:inset 0 0 0 1.2px #BFC5CF"></span><span>SQLite 全文检索怎么做中文分词</span></div>
+    </div>
+    <div class="account"><i>Z</i><div><b>zjp</b><small>GitHub 登录</small></div></div>
+  </aside>
+
+  <main class="panel">
+    <!-- ===== 知识图谱 ===== -->
+    <section class="screen on" id="s-graph" aria-label="知识图谱">
+      <div class="toolbar">
+        <h2>知识图谱</h2>
+        <span class="grow"></span>
+        <label class="search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="g-search" placeholder="定位研究或资料"></label>
+      </div>
+      <div class="graph-wrap">
+        <svg id="graph" aria-label="研究与资料的引用关系图"><g id="viewport"><g id="links"></g><g id="nodes"></g></g></svg>
+
+        <div class="g-filters glass">
+          <h4>显示</h4>
+          <div>
+            <button class="toggle-row" data-type="research" aria-pressed="true"><span class="dot" style="background:#08875A"></span>研究<span class="count" id="c-research"></span></button>
+            <button class="toggle-row" data-type="mine" aria-pressed="true"><span class="dot" style="background:#2F63D6"></span>你的资料<span class="count" id="c-mine"></span></button>
+            <button class="toggle-row" data-type="web" aria-pressed="true"><span class="dot" style="background:#C2621A"></span>公开网络<span class="count" id="c-web"></span></button>
+          </div>
+          <h4>研究空间</h4>
+          <select class="select" id="g-space">
+            <option value="">全部空间</option>
+            <option value="vec">向量数据库选型</option>
+            <option value="agent">多智能体架构</option>
+            <option value="fe">前端工程</option>
+          </select>
+          <button class="switch-row" id="g-orphans" aria-pressed="true">显示没被引用的资料<span class="sw"></span></button>
+          <div class="slider-row" title="越大，关系越近的节点靠得越拢">连线长度<input id="g-dist" type="range" min="50" max="160" value="90"></div>
+        </div>
+
+        <div class="g-zoom glass">
+          <button id="z-in" aria-label="放大"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button id="z-out" aria-label="缩小"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+          <button id="z-fit" aria-label="适应画面"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg></button>
+        </div>
+        <span class="g-hint">拖动节点调整位置，拖动空白处平移，滚轮缩放，点节点看详情</span>
+
+        <aside class="g-detail glass" id="g-detail" aria-live="polite"></aside>
+      </div>
+    </section>
+
+    <!-- ===== 研究空间列表 ===== -->
+    <section class="screen" id="s-spaces" aria-label="研究空间">
+      <div class="toolbar">
+        <h2>研究空间</h2>
+        <span class="grow"></span>
+        <label class="search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input placeholder="搜索空间"></label>
+        <button class="primary-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>新建空间</button>
+      </div>
+      <div class="scroll">
+        <div class="section-title"><h3>你的研究空间</h3><span class="faint">一个课题一个空间：研究、资料和研究要求放在一起，提问时只在空间里的资料中检索</span></div>
+        <div class="spaces-grid" id="spaces-grid"></div>
+      </div>
+    </section>
+
+    <!-- ===== 空间详情 ===== -->
+    <section class="screen" id="s-space" aria-label="空间详情">
+      <div class="toolbar">
+        <h2><span class="crumb">研究空间 ›</span> 向量数据库选型</h2>
+        <span class="grow"></span>
+        <button class="pill-btn">空间设置</button>
+      </div>
+      <div class="scroll">
+        <div class="detail-layout">
+          <div>
+            <div class="space-head">
+              <span class="glyph" style="width:40px;height:40px"></span>
+              <h1>向量数据库选型</h1>
+            </div>
+            <p class="muted" style="margin:0;font-size:14px;line-height:22px">为 Argus 的检索层选型：对比 pgvector、Qdrant、Milvus 在百万级数据下的性能、运维成本与和现有 SQLite 架构的衔接。</p>
+
+            <div class="composer glass">
+              <textarea placeholder="在这个空间里提问，例如：如果数据涨到千万级，现在的结论还成立吗？"></textarea>
+              <div class="composer-foot">
+                <span class="chip green"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>只用空间里的 5 份资料</span>
+                <span class="chip">公开网络 开</span>
+                <span class="chip">按研究要求写</span>
+                <button class="send" aria-label="发送"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+              </div>
+            </div>
+
+            <div class="tabs" role="tablist">
+              <button role="tab" aria-selected="true">研究<em>6</em></button>
+              <button role="tab" aria-selected="false">资料<em>5</em></button>
+              <button role="tab" aria-selected="false">结论<em>4</em></button>
+            </div>
+            <ul class="rows card" id="space-rows"></ul>
+          </div>
+
+          <aside>
+            <div class="side-card card">
+              <h4>研究要求<button>编辑</button></h4>
+              <ol class="rule">
+                <li>结论先行，给出明确推荐和适用前提</li>
+                <li>性能数据要注明来源和测试规模</li>
+                <li>优先引用空间里的资料，公开网络作补充</li>
+              </ol>
+            </div>
+            <div class="side-card card">
+              <h4>空间资料<button>添加</button></h4>
+              <div id="space-files"></div>
+            </div>
+            <div class="side-card card">
+              <h4>关系图<button data-go="graph" data-space="vec">在图谱中打开</button></h4>
+              <div class="mini-graph"><svg id="mini" width="100%" height="150"></svg></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 概览 ===== -->
+    <section class="screen" id="s-overview" aria-label="概览">
+      <div class="toolbar">
+        <h2>概览</h2>
+        <span class="grow"></span>
+        <div class="seg" role="group" aria-label="时间范围">
+          <button aria-pressed="false">近 7 天</button>
+          <button aria-pressed="true">近 30 天</button>
+          <button aria-pressed="false">全部</button>
+        </div>
+      </div>
+      <div class="scroll">
+        <div class="ov">
+          <div class="tiles">
+            <div class="tile card"><h4>研究次数</h4><div class="num">28<small>次</small></div><div class="delta">比上个 30 天多 9 次</div></div>
+            <div class="tile card"><h4>平均用时</h4><div class="num">3<small>分</small>42<small>秒</small></div><div class="delta">最长 9 分 15 秒</div></div>
+            <div class="tile card"><h4>Token 用量</h4><div class="num">186<small>万</small></div><div class="delta">输入 141 万，输出 45 万</div></div>
+            <div class="tile card"><h4>引用</h4><div class="num">312<small>处</small></div><div class="delta"><span class="chip amber" style="height:20px">9 处存疑</span>来自 64 份资料</div></div>
+          </div>
+          <div class="grid-2">
+            <div class="chart-card card">
+              <header><h3>每天的研究次数</h3></header>
+              <svg id="ch-runs" height="200" role="img" aria-label="近 30 天每天的研究次数柱状图"></svg>
+            </div>
+            <div class="chart-card card">
+              <header><h3>每天的 Token 用量</h3><span class="legend"><span><i style="background:#2F63D6"></i>输入</span><span><i style="background:#08875A"></i>输出</span></span></header>
+              <svg id="ch-tokens" height="200" role="img" aria-label="近 30 天每天输入与输出 Token 的堆叠柱状图"></svg>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="chart-card card">
+              <header><h3>最常被引用的资料</h3><span class="legend">引用次数</span></header>
+              <div id="top-sources"></div>
+            </div>
+            <div class="chart-card card">
+              <header><h3>用时最长的研究</h3></header>
+              <table class="runs">
+                <thead><tr><th>问题</th><th class="num">用时</th><th class="num">Token</th><th class="num">引用</th></tr></thead>
+                <tbody id="slow-runs"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="notes" id="notes"></div>
+<div class="tooltip glass" id="tip"></div>
+
+<script>
+/* ===================== 示意数据 ===================== */
+const COLOR = { research: '#08875A', mine: '#2F63D6', web: '#C2621A' }
+const TYPE_LABEL = { research: '研究', mine: '你的资料', web: '公开网络' }
+const SPACES = {
+  vec: { name: '向量数据库选型', color: '#08875A', desc: '为检索层选型：对比 pgvector、Qdrant、Milvus 在百万级数据下的性能、运维成本与现有架构的衔接。', runs: 6, files: 5, when: '今天' },
+  agent: { name: '多智能体架构', color: '#2F63D6', desc: '手写编排还是上框架；Supervisor 与 Critic 的分工；长任务的中断恢复与成本控制。', runs: 5, files: 4, when: '昨天' },
+  fe: { name: '前端工程', color: '#C2621A', desc: 'Next.js 16 迁移、React 19 新特性落地、Tailwind v4 的 token 体系。', runs: 3, files: 3, when: '3 天前' },
+}
+const N = [
+  // 研究
+  ['r1','research','向量数据库怎么选：pgvector 还是 Qdrant','vec'],
+  ['r2','research','百万级向量下 HNSW 参数怎么调','vec'],
+  ['r3','research','pgvector 和 SQLite-vec 能不能共存','vec'],
+  ['r4','research','重排要不要上专门的模型','vec'],
+  ['r5','research','多智能体编排要不要上框架','agent'],
+  ['r6','research','Critic 节点怎么判定引用存疑','agent'],
+  ['r7','research','中转站缓存失效的排查思路','agent'],
+  ['r8','research','长任务中断后怎么恢复','agent'],
+  ['r9','research','Next.js 16 迁移要注意什么','fe'],
+  ['r10','research','Tailwind v4 的 token 怎么组织','fe'],
+  ['r11','research','SQLite 全文检索怎么做中文分词',''],
+  // 你的资料
+  ['m1','mine','内部技术选型纪要.pdf','vec'],
+  ['m2','mine','Milvus 基准测试报告.pdf','vec'],
+  ['m3','mine','检索层架构草图.md','vec'],
+  ['m4','mine','BM25 与向量混合检索.docx','vec'],
+  ['m5','mine','agent_nodes 设计说明.md','agent'],
+  ['m6','mine','研报质量评审标准.docx','agent'],
+  ['m7','mine','中转站延迟测量记录.txt','agent'],
+  ['m8','mine','前端改版交接文档.md','fe'],
+  ['m9','mine','旧版 UI 截图说明.pdf',''],
+  // 公开网络
+  ['w1','web','pgvector README（github.com）','vec'],
+  ['w2','web','Qdrant 文档：何时需要专用向量库','vec'],
+  ['w3','web','HNSW 论文（arxiv.org）','vec'],
+  ['w4','web','sqlite-vec 发布说明','vec'],
+  ['w5','web','Cohere Rerank 文档','vec'],
+  ['w6','web','Anthropic：构建高效的 Agent','agent'],
+  ['w7','web','LangGraph 文档','agent'],
+  ['w8','web','Prompt Caching 说明','agent'],
+  ['w9','web','Next.js 16 升级指南','fe'],
+  ['w10','web','React 19 发布博客','fe'],
+  ['w11','web','Tailwind v4 主题变量','fe'],
+  ['w12','web','jieba 分词项目主页',''],
+]
+const L = [
+  ['r1','m1',4],['r1','w1',3],['r1','w2',3],['r1','m2',2],['r1','m4',1],
+  ['r2','w3',3],['r2','m2',3],['r2','w1',1],['r2','m3',1],
+  ['r3','w4',3],['r3','w1',2],['r3','m3',2],['r3','m1',1],
+  ['r4','w5',3],['r4','m4',2],['r4','m1',1],
+  ['r5','w6',4],['r5','w7',2],['r5','m5',3],
+  ['r6','m6',3],['r6','m5',2],['r6','w6',1],
+  ['r7','m7',4],['r7','w8',3],
+  ['r8','m5',2],['r8','w7',2],['r8','w6',1],
+  ['r9','w9',4],['r9','w10',2],['r9','m8',2],
+  ['r10','w11',3],['r10','m8',2],
+  ['r11','w12',3],['r11','m4',1],['r11','w4',1],
+]
+const nodes = N.map(([id, type, label, space]) => ({ id, type, label, space, x: 0, y: 0, vx: 0, vy: 0, fx: null, fy: null, deg: 0 }))
+const byId = Object.fromEntries(nodes.map((n) => [n.id, n]))
+const links = L.map(([s, t, w]) => ({ s: byId[s], t: byId[t], w }))
+links.forEach((l) => { l.s.deg += l.w; l.t.deg += l.w })
+const neighbors = Object.fromEntries(nodes.map((n) => [n.id, new Set()]))
+links.forEach((l) => { neighbors[l.s.id].add(l.t.id); neighbors[l.t.id].add(l.s.id) })
+const radius = (n) => (n.type === 'research' ? 9 : 5) + Math.sqrt(n.deg) * 1.6
+
+/* ===================== 画板切换 ===================== */
+const SCREENS = ['graph', 'spaces', 'space', 'overview']
+function go(name, opts = {}) {
+  SCREENS.forEach((s) => document.getElementById('s-' + s).classList.toggle('on', s === name))
+  document.querySelectorAll('.review-bar [data-go]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.go === name)))
+  const navName = name === 'space' ? 'spaces' : name
+  document.querySelectorAll('.nav button').forEach((b) => {
+    if (b.dataset.go === navName) b.setAttribute('aria-current', 'page')
+    else b.removeAttribute('aria-current')
+  })
+  if (name === 'graph') { if (opts.space !== undefined) { spaceSel.value = opts.space; applyFilters() } fitSoon() }
+  renderNotes(name)
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-go]')
+  if (b) go(b.dataset.go, { space: b.dataset.space })
+})
+
+/* ===================== 知识图谱 ===================== */
+const svg = document.getElementById('graph')
+const vp = document.getElementById('viewport')
+const gLinks = document.getElementById('links')
+const gNodes = document.getElementById('nodes')
+const detail = document.getElementById('g-detail')
+const spaceSel = document.getElementById('g-space')
+const NS = 'http://www.w3.org/2000/svg'
+const view = { x: 0, y: 0, k: 1 }
+let linkDist = 90
+let alpha = 1
+const shown = { research: true, mine: true, web: true }
+let showOrphans = true
+let hoverId = null
+let selectedId = null
+
+;['research', 'mine', 'web'].forEach((t) => { document.getElementById('c-' + t).textContent = nodes.filter((n) => n.type === t).length })
+
+// 初始位置：按空间聚在一起，节点打开时不是一团乱麻
+const CENTER = { vec: [-180, -60], agent: [200, -40], fe: [0, 220], '': [-260, 200] }
+nodes.forEach((n) => {
+  const [cx, cy] = CENTER[n.space]
+  n.x = cx + (Math.random() - 0.5) * 140
+  n.y = cy + (Math.random() - 0.5) * 140
+})
+
+const linkEls = links.map((l) => {
+  const el = document.createElementNS(NS, 'line')
+  el.setAttribute('class', 'link')
+  el.setAttribute('stroke-width', String(0.8 + l.w * 0.45))
+  gLinks.appendChild(el)
+  return el
+})
+const nodeEls = nodes.map((n) => {
+  const g = document.createElementNS(NS, 'g')
+  g.setAttribute('class', 'node ' + n.type)
+  g.setAttribute('tabindex', '0')
+  g.setAttribute('role', 'button')
+  g.setAttribute('aria-label', TYPE_LABEL[n.type] + '：' + n.label)
+  const c = document.createElementNS(NS, 'circle')
+  c.setAttribute('r', String(radius(n)))
+  c.setAttribute('fill', COLOR[n.type])
+  const t = document.createElementNS(NS, 'text')
+  t.textContent = n.label.length > 16 ? n.label.slice(0, 16) + '…' : n.label
+  t.setAttribute('x', String(radius(n) + 5))
+  t.setAttribute('y', '4')
+  g.append(c, t)
+  gNodes.appendChild(g)
+  g.addEventListener('pointerenter', () => { hoverId = n.id; paintFocus() })
+  g.addEventListener('pointerleave', () => { hoverId = null; paintFocus() })
+  g.addEventListener('focus', () => { hoverId = n.id; paintFocus() })
+  g.addEventListener('blur', () => { hoverId = null; paintFocus() })
+  g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(n.id) } })
+  dragNode(g, n)
+  return g
+})
+
+function visible(n) {
+  if (!shown[n.type]) return false
+  if (!showOrphans && n.type !== 'research' && n.deg === 0) return false
+  return true
+}
+
+function tick() {
+  const vis = nodes.filter(visible)
+  // 斥力
+  for (let i = 0; i < vis.length; i++) {
+    for (let j = i + 1; j < vis.length; j++) {
+      const a = vis[i], b = vis[j]
+      let dx = b.x - a.x, dy = b.y - a.y
+      let d2 = dx * dx + dy * dy || 0.01
+      const f = (1400 / d2) * alpha
+      const d = Math.sqrt(d2)
+      dx /= d; dy /= d
+      a.vx -= dx * f; a.vy -= dy * f
+      b.vx += dx * f; b.vy += dy * f
+    }
+  }
+  // 弹簧：引用次数越多拉得越近
+  links.forEach((l) => {
+    if (!visible(l.s) || !visible(l.t)) return
+    const dx = l.t.x - l.s.x, dy = l.t.y - l.s.y
+    const d = Math.sqrt(dx * dx + dy * dy) || 0.01
+    const target = linkDist * (1.15 - l.w * 0.08)
+    const f = ((d - target) / d) * 0.06 * alpha
+    l.s.vx += dx * f; l.s.vy += dy * f
+    l.t.vx -= dx * f; l.t.vy -= dy * f
+  })
+  // 向心 + 阻尼
+  vis.forEach((n) => {
+    n.vx -= n.x * 0.004 * alpha
+    n.vy -= n.y * 0.004 * alpha
+    if (n.fx !== null) { n.x = n.fx; n.y = n.fy; n.vx = n.vy = 0; return }
+    n.vx *= 0.82; n.vy *= 0.82
+    n.x += n.vx; n.y += n.vy
+  })
+  alpha = Math.max(alpha * 0.985, 0)
+}
+
+function render() {
+  vp.setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`)
+  links.forEach((l, i) => {
+    const el = linkEls[i]
+    el.classList.toggle('hidden', !visible(l.s) || !visible(l.t))
+    el.setAttribute('x1', l.s.x); el.setAttribute('y1', l.s.y)
+    el.setAttribute('x2', l.t.x); el.setAttribute('y2', l.t.y)
+  })
+  nodes.forEach((n, i) => {
+    const el = nodeEls[i]
+    el.classList.toggle('hidden', !visible(n))
+    el.setAttribute('transform', `translate(${n.x},${n.y})`)
+    // 缩小时只留研究的名字，资料名在悬停或放大后出现（避免满屏文字）
+    const focusSet = activeFocus()
+    const showLabel = n.type === 'research' || view.k > 1.15 || (focusSet && focusSet.has(n.id))
+    el.querySelector('text').style.opacity = showLabel ? '' : '0'
+  })
+}
+
+let userMoved = false
+let autoFitted = false
+function loop() {
+  if (alpha > 0.005) tick()
+  // 第一次基本稳定时自动适应一次画面（用户已经动过视图就不抢）
+  if (!autoFitted && alpha < 0.08) { autoFitted = true; if (!userMoved) fit() }
+  render()
+  requestAnimationFrame(loop)
+}
+
+function reheat(a = 0.6) { alpha = Math.max(alpha, a) }
+
+function activeFocus() {
+  const id = hoverId ?? selectedId
+  if (!id) return null
+  return new Set([id, ...neighbors[id]])
+}
+
+function paintFocus() {
+  const f = activeFocus()
+  const space = spaceSel.value
+  svg.classList.toggle('has-focus', Boolean(f) || Boolean(space))
+  nodes.forEach((n, i) => {
+    const inSpace = !space || n.space === space
+    nodeEls[i].classList.toggle('dim', f ? !f.has(n.id) : !inSpace)
+    nodeEls[i].classList.toggle('selected', n.id === selectedId)
+  })
+  links.forEach((l, i) => {
+    const hot = f && (l.s.id === (hoverId ?? selectedId) || l.t.id === (hoverId ?? selectedId))
+    const inSpace = !space || (l.s.space === space && l.t.space === space)
+    linkEls[i].classList.toggle('hot', Boolean(hot))
+    linkEls[i].classList.toggle('dim', f ? !hot : !inSpace)
+  })
+}
+
+/* 拖节点 */
+function dragNode(g, n) {
+  g.addEventListener('pointerdown', (e) => {
+    e.stopPropagation()
+    g.setPointerCapture(e.pointerId)
+    const start = { x: e.clientX, y: e.clientY }
+    let moved = false
+    const move = (ev) => {
+      if (Math.abs(ev.clientX - start.x) + Math.abs(ev.clientY - start.y) > 3) moved = true
+      const p = toWorld(ev.clientX, ev.clientY)
+      n.fx = p.x; n.fy = p.y
+      reheat(0.3)
+    }
+    const up = () => {
+      g.removeEventListener('pointermove', move)
+      g.removeEventListener('pointerup', up)
+      n.fx = n.fy = null
+      if (!moved) select(n.id)
+    }
+    g.addEventListener('pointermove', move)
+    g.addEventListener('pointerup', up)
+  })
+}
+
+function toWorld(cx, cy) {
+  const r = svg.getBoundingClientRect()
+  return { x: (cx - r.left - view.x) / view.k, y: (cy - r.top - view.y) / view.k }
+}
+
+/* 平移 */
+svg.addEventListener('pointerdown', (e) => {
+  if (e.target.closest('.node')) return
+  svg.setPointerCapture(e.pointerId)
+  svg.classList.add('panning')
+  const start = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y }
+  let moved = false
+  const move = (ev) => {
+    if (Math.abs(ev.clientX - start.x) + Math.abs(ev.clientY - start.y) > 3) moved = true
+    userMoved = true
+    view.x = start.vx + ev.clientX - start.x
+    view.y = start.vy + ev.clientY - start.y
+  }
+  const up = () => {
+    svg.classList.remove('panning')
+    svg.removeEventListener('pointermove', move)
+    svg.removeEventListener('pointerup', up)
+    if (!moved) select(null)
+  }
+  svg.addEventListener('pointermove', move)
+  svg.addEventListener('pointerup', up)
+})
+
+/* 缩放（以指针为中心） */
+function zoomAt(factor, cx, cy) {
+  userMoved = true
+  const r = svg.getBoundingClientRect()
+  const px = cx ?? r.left + r.width / 2, py = cy ?? r.top + r.height / 2
+  const k = Math.min(3, Math.max(0.35, view.k * factor))
+  const wx = (px - r.left - view.x) / view.k, wy = (py - r.top - view.y) / view.k
+  view.k = k
+  view.x = px - r.left - wx * k
+  view.y = py - r.top - wy * k
+}
+svg.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY) }, { passive: false })
+document.getElementById('z-in').onclick = () => zoomAt(1.25)
+document.getElementById('z-out').onclick = () => zoomAt(0.8)
+document.getElementById('z-fit').onclick = () => fit()
+
+function fit() {
+  const vis = nodes.filter(visible)
+  if (!vis.length) return
+  const r = svg.getBoundingClientRect()
+  const xs = vis.map((n) => n.x), ys = vis.map((n) => n.y)
+  const minX = Math.min(...xs) - 60, maxX = Math.max(...xs) + 160
+  const minY = Math.min(...ys) - 60, maxY = Math.max(...ys) + 60
+  const padLeft = 260, padRight = detail.classList.contains('open') ? 340 : 20
+  const w = r.width - padLeft - padRight, h = r.height
+  view.k = Math.min(1.6, Math.min(w / (maxX - minX), h / (maxY - minY)))
+  view.x = padLeft + (w - (maxX - minX) * view.k) / 2 - minX * view.k
+  view.y = (h - (maxY - minY) * view.k) / 2 - minY * view.k
+}
+function fitSoon() { setTimeout(fit, 30) }
+
+function centerOn(n) {
+  const r = svg.getBoundingClientRect()
+  view.x = (r.width - 340) / 2 - n.x * view.k
+  view.y = r.height / 2 - n.y * view.k
+}
+
+/* 详情面板 */
+function select(id) {
+  selectedId = id
+  paintFocus()
+  if (!id) { detail.classList.remove('open'); return }
+  const n = byId[id]
+  const rel = links.filter((l) => l.s.id === id || l.t.id === id)
+    .map((l) => ({ other: l.s.id === id ? l.t : l.s, w: l.w }))
+    .sort((a, b) => b.w - a.w)
+  const total = rel.reduce((s, r) => s + r.w, 0)
+  const space = n.space ? SPACES[n.space].name : '未归入空间'
+  let body = ''
+  if (n.type === 'research') {
+    body = `
+      <div class="stats"><span class="chip">${space}</span><span class="chip">${total} 处引用</span><span class="chip">${rel.length} 份来源</span></div>
+      <p class="quote">结论：百万级以内、已在用关系库的团队，pgvector 是更省事的起点；高并发过滤检索时再考虑 Qdrant。</p>
+      <h5>引用了这些来源</h5>
+      <div>${rel.map((r) => nbRow(r.other, r.w + ' 处')).join('')}</div>
+      <div class="actions"><button class="primary-btn">打开报告</button><button class="pill-btn" data-local>只看它的关系</button></div>`
+  } else {
+    body = `
+      <div class="stats"><span class="chip">${space}</span><span class="chip ${rel.length ? 'green' : ''}">${rel.length ? '被 ' + rel.length + ' 次研究引用' : '还没被引用'}</span></div>
+      <p class="muted" style="margin:0;font-size:13px;line-height:20px">${n.type === 'web' ? '公开网络来源，在研究里搜到并引用。' : '上传于 11 月 20 日，已建立检索索引，共 46 段。'}</p>
+      ${rel.length ? `<h5>被这些研究引用</h5><div>${rel.map((r) => nbRow(r.other, r.w + ' 处')).join('')}</div>` : '<p class="faint" style="margin:0;font-size:12.5px">可以把它加进研究空间，下次提问时优先检索。</p>'}
+      <div class="actions"><button class="primary-btn">${n.type === 'web' ? '打开原文 ↗' : '在资料库中查看'}</button>${rel.length ? '<button class="pill-btn" data-local>只看它的关系</button>' : ''}</div>`
+  }
+  detail.innerHTML = `
+    <button class="close" aria-label="关闭详情">✕</button>
+    <div class="kind"><span class="dot" style="background:${COLOR[n.type]}"></span>${TYPE_LABEL[n.type]}</div>
+    <h3>${n.label}</h3>${body}`
+  detail.classList.add('open')
+  detail.querySelector('.close').onclick = () => select(null)
+  detail.querySelectorAll('.nb').forEach((b) => b.onclick = () => { select(b.dataset.id); centerOn(byId[b.dataset.id]) })
+  const local = detail.querySelector('[data-local]')
+  if (local) local.onclick = () => { centerOn(n); view.k = Math.max(view.k, 1.3); centerOn(n) }
+}
+function nbRow(o, right) {
+  return `<button class="nb" data-id="${o.id}"><span class="dot" style="background:${COLOR[o.type]}"></span><span>${o.label}</span><em>${right}</em></button>`
+}
+
+/* 过滤 */
+document.querySelectorAll('.toggle-row').forEach((b) => b.onclick = () => {
+  const t = b.dataset.type
+  shown[t] = !shown[t]
+  b.setAttribute('aria-pressed', String(shown[t]))
+  if (selectedId && !visible(byId[selectedId])) select(null)
+  reheat()
+})
+const orphanBtn = document.getElementById('g-orphans')
+orphanBtn.onclick = () => { showOrphans = !showOrphans; orphanBtn.setAttribute('aria-pressed', String(showOrphans)); reheat() }
+spaceSel.onchange = applyFilters
+function applyFilters() { paintFocus() }
+document.getElementById('g-dist').oninput = (e) => { linkDist = Number(e.target.value); reheat(0.5) }
+document.getElementById('g-search').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return
+  const q = e.target.value.trim().toLowerCase()
+  const hit = nodes.find((n) => visible(n) && n.label.toLowerCase().includes(q))
+  if (hit) { select(hit.id); view.k = Math.max(view.k, 1.2); centerOn(hit) }
+})
+
+// 减少动态效果：直接算到稳定再画，不播放散开动画
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) { for (let i = 0; i < 400; i++) tick() }
+else { for (let i = 0; i < 160; i++) tick() }
+loop()
+fitSoon()
+
+/* ===================== 研究空间 ===================== */
+const GLYPH = {
+  vec: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#08875A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg>',
+  agent: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2F63D6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M12 7.5v4M12 11.5 6.5 16M12 11.5l5.5 4.5"/></svg>',
+  fe: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C2621A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M8 14l-2 2 2 2M16 14l2 2-2 2"/></svg>',
+}
+document.querySelector('#s-space .glyph').innerHTML = GLYPH.vec
+const FT = { pdf: ['#D9443B', 'PDF'], docx: ['#2F63D6', 'DOC'], md: ['#3A3F48', 'MD'], txt: ['#7D848F', 'TXT'], web: ['#E3E7ED', ''] }
+const grid = document.getElementById('spaces-grid')
+grid.innerHTML = Object.entries(SPACES).map(([key, s]) => `
+  <article class="space-card card" data-go="space" tabindex="0">
+    <header><span class="glyph">${GLYPH[key]}</span><h3>${s.name}</h3></header>
+    <p>${s.desc}</p>
+    <div style="display:flex;gap:6px"><span class="chip">${s.runs} 次研究</span><span class="chip">${s.files} 份资料</span></div>
+    <footer>
+      <span class="stack">${['pdf', 'docx', 'md', 'web'].slice(0, s.files > 3 ? 4 : 3).map((t) => `<span style="background:${FT[t][0]};${t === 'web' ? 'color:#5E6470' : ''}">${FT[t][1] || '◍'}</span>`).join('')}</span>
+      <time>更新于${s.when}</time>
+    </footer>
+  </article>`).join('') + `
+  <article class="space-card card new-space" tabindex="0">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    新建空间
+    <span class="faint" style="font-size:12px">也可以从一次研究「⋯ 移到空间」</span>
+  </article>`
+
+const rows = [
+  ['向量数据库怎么选：pgvector 还是 Qdrant', '17 处引用', '4 分 12 秒', '今天 10:24', 3],
+  ['百万级向量下 HNSW 参数怎么调', '11 处引用', '3 分 05 秒', '今天 09:02', 1],
+  ['pgvector 和 SQLite-vec 能不能共存', '9 处引用', '2 分 48 秒', '昨天', 1],
+  ['重排要不要上专门的模型', '6 处引用', '2 分 10 秒', '11月25日', 1],
+]
+document.getElementById('space-rows').innerHTML = rows.map(([q, c, t, w, rounds]) => `
+  <li><div class="t"><b>${q}</b><small><span>${c}</span><span>${t}</span></small></div>${rounds > 1 ? `<span class="chip">${rounds} 轮</span>` : ''}<time>${w}</time></li>`).join('')
+
+const files = [['pdf', '内部技术选型纪要.pdf', '被引 8 次'], ['pdf', 'Milvus 基准测试报告.pdf', '被引 5 次'], ['md', '检索层架构草图.md', '被引 3 次'], ['docx', 'BM25 与向量混合检索.docx', '被引 4 次'], ['web', 'pgvector README', '被引 6 次']]
+document.getElementById('space-files').innerHTML = files.map(([t, name, n]) => `
+  <div class="file">${fileIcon(t)}<span>${name}</span><em>${n}</em></div>`).join('')
+function fileIcon(t) {
+  if (t === 'web') return '<svg class="ft" viewBox="0 0 22 26"><circle cx="11" cy="13" r="9" fill="#E3E7ED"/><path d="M2 13h18M11 4c3 3 3 15 0 18M11 4c-3 3-3 15 0 18" fill="none" stroke="#9AA1AB" stroke-width="1"/></svg>'
+  const [c, label] = FT[t]
+  return `<svg class="ft" viewBox="0 0 22 26"><path d="M2 3a2 2 0 0 1 2-2h10l6 6v16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z" fill="#fff" stroke="#CDD2D9"/><path d="M14 1v4a2 2 0 0 0 2 2h4" fill="none" stroke="#CDD2D9"/><rect x="2" y="15" width="18" height="7" fill="${c}"/><text x="11" y="20.6" text-anchor="middle" font-size="5.6" font-weight="700" fill="#fff" font-family="sans-serif">${label}</text></svg>`
+}
+
+// 空间卡里的小关系图：只画本空间
+;(function mini() {
+  const m = document.getElementById('mini')
+  const sub = nodes.filter((n) => n.space === 'vec')
+  const W = 268, H = 150
+  const pos = {}
+  const rs = sub.filter((n) => n.type === 'research'), ss = sub.filter((n) => n.type !== 'research')
+  rs.forEach((n, i) => { pos[n.id] = [W / 2 + Math.cos(i / rs.length * 6.28) * 34, H / 2 + Math.sin(i / rs.length * 6.28) * 26] })
+  ss.forEach((n, i) => { pos[n.id] = [W / 2 + Math.cos(i / ss.length * 6.28 + .3) * 112, H / 2 + Math.sin(i / ss.length * 6.28 + .3) * 58] })
+  let html = ''
+  links.forEach((l) => { if (pos[l.s.id] && pos[l.t.id]) html += `<line x1="${pos[l.s.id][0]}" y1="${pos[l.s.id][1]}" x2="${pos[l.t.id][0]}" y2="${pos[l.t.id][1]}" stroke="#C9CDD4" stroke-width="1"/>` })
+  sub.forEach((n) => { html += `<circle cx="${pos[n.id][0]}" cy="${pos[n.id][1]}" r="${n.type === 'research' ? 6 : 4}" fill="${COLOR[n.type]}" stroke="#F4F5F7" stroke-width="1.5"/>` })
+  m.innerHTML = html
+})()
+
+/* ===================== 概览图表 ===================== */
+const tip = document.getElementById('tip')
+function showTip(e, html) { tip.innerHTML = html; tip.style.opacity = '1'; tip.style.left = e.clientX + 14 + 'px'; tip.style.top = e.clientY + 14 + 'px' }
+function hideTip() { tip.style.opacity = '0' }
+const days = Array.from({ length: 30 }, (_, i) => { const d = new Date(2026, 9, 31 + i); return `${d.getMonth() + 1}月${d.getDate()}日` })
+const runs = [0,1,0,2,1,0,0,1,2,1,0,3,1,0,0,1,0,2,1,1,0,0,2,1,3,1,0,1,2,1]
+const tin = runs.map((r, i) => r * (38 + (i * 7) % 23) * 1000)
+const tout = runs.map((r, i) => r * (12 + (i * 5) % 9) * 1000)
+
+function barChart(el, series, colors, fmt, labels) {
+  const W = el.clientWidth || 520, H = 200, pl = 34, pr = 6, pt = 8, pb = 24
+  const totals = series[0].map((_, i) => series.reduce((s, ser) => s + ser[i], 0))
+  const max = Math.max(...totals) * 1.15 || 1
+  const step = (W - pl - pr) / totals.length
+  const bw = Math.max(4, step - 4)
+  // 横轴日期至少隔 64px 标一个，窄了就隔得更开，避免文字叠在一起
+  const labelEvery = Math.max(1, Math.ceil(64 / step))
+  const y = (v) => pt + (H - pt - pb) * (1 - v / max)
+  let html = ''
+  const ticks = 4
+  for (let i = 0; i <= ticks; i++) {
+    const v = (max / ticks) * i
+    html += `<line class="gridline" x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}"/><g class="axis"><text x="${pl - 6}" y="${y(v) + 3.5}" text-anchor="end">${fmt(v, true)}</text></g>`
+  }
+  totals.forEach((_, i) => {
+    const x = pl + i * step + (step - bw) / 2
+    let acc = 0
+    series.forEach((ser, si) => {
+      const v = ser[i]
+      if (!v) return
+      const top = y(acc + v), bottom = y(acc)
+      const h = Math.max(0, bottom - top - (si > 0 ? 2 : 0))
+      const isTop = si === series.length - 1 || series.slice(si + 1).every((s2) => !s2[i])
+      const r = isTop ? Math.min(4, bw / 2, h) : 0
+      html += `<path class="bar" fill="${colors[si]}" d="M${x},${bottom - (si > 0 ? 2 : 0)} V${top + r} q0,-${r} ${r},-${r} H${x + bw - r} q${r},0 ${r},${r} V${bottom - (si > 0 ? 2 : 0)} Z"/>`
+      acc += v
+    })
+    if (i % labelEvery === 0) html += `<g class="axis"><text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${days[i]}</text></g>`
+    html += `<rect data-i="${i}" x="${pl + i * step}" y="${pt}" width="${step}" height="${H - pt - pb}" fill="transparent"/>`
+  })
+  el.innerHTML = html
+  el.querySelectorAll('rect[data-i]').forEach((r) => {
+    const i = Number(r.dataset.i)
+    r.addEventListener('pointermove', (e) => {
+      el.querySelectorAll('.bar').forEach((b) => (b.style.opacity = '.45'))
+      showTip(e, `<b>${days[i]}</b>` + series.map((ser, si) => `<div class="r"><i style="background:${colors[si]}"></i><span>${labels[si]}</span><span>${fmt(ser[i])}</span></div>`).join(''))
+    })
+    r.addEventListener('pointerleave', () => { el.querySelectorAll('.bar').forEach((b) => (b.style.opacity = '')); hideTip() })
+  })
+}
+function drawCharts() {
+  barChart(document.getElementById('ch-runs'), [runs], ['#08875A'], (v, axis) => (axis ? Math.round(v) : v + ' 次'), ['研究'])
+  barChart(document.getElementById('ch-tokens'), [tin, tout], ['#2F63D6', '#08875A'], (v, axis) => (axis ? Math.round(v / 10000) + '万' : (v / 10000).toFixed(1) + ' 万'), ['输入', '输出'])
+}
+const TOP_SOURCES = [['内部技术选型纪要.pdf', 18], ['pgvector README', 15], ['agent_nodes 设计说明.md', 12], ['Anthropic：构建高效的 Agent', 11], ['Milvus 基准测试报告.pdf', 9], ['Next.js 16 升级指南', 8]]
+document.getElementById('top-sources').innerHTML = TOP_SOURCES.map(([n, c], i) => `<div class="hbar"><span class="faint">${i + 1}</span><span>${n}</span><span class="track"><i style="width:${(c / TOP_SOURCES[0][1]) * 100}%"></i></span><em>${c}</em></div>`).join('')
+const slow = [['多智能体编排要不要上框架', '9 分 15 秒', '21.4 万', 23], ['向量数据库怎么选：pgvector 还是 Qdrant', '7 分 02 秒', '16.8 万', 17], ['长任务中断后怎么恢复', '6 分 40 秒', '15.1 万', 14], ['Critic 节点怎么判定引用存疑', '5 分 58 秒', '12.9 万', 12], ['Next.js 16 迁移要注意什么', '5 分 21 秒', '11.2 万', 15]]
+document.getElementById('slow-runs').innerHTML = slow.map(([q, t, tk, c]) => `<tr><td class="q">${q}</td><td class="num">${t}</td><td class="num">${tk}</td><td class="num">${c}</td></tr>`).join('')
+
+const obs = new ResizeObserver(() => { if (document.getElementById('s-overview').classList.contains('on')) drawCharts() })
+obs.observe(document.getElementById('s-overview'))
+
+/* ===================== 设计说明 ===================== */
+const NOTES = {
+  graph: [
+    ['是什么', ['研究和资料是节点，「这次研究引用了这份资料」是连线；引用次数越多，线越粗、靠得越近，节点越大', '颜色三类：研究（绿）、你的资料（蓝）、公开网络（橙），配色已过色盲区分校验；左上角可分别隐藏', '缩小时只显示研究的名字，放大或悬停时才显示资料名，避免满屏文字']]
+  , ['交互', ['拖节点、拖空白处平移、滚轮以指针为中心缩放，左下角放大 / 缩小 / 适应画面', '悬停或键盘聚焦一个节点：它和直接相连的节点亮起，其余变淡，连线变绿', '点节点：右侧详情（引用了哪些来源 / 被哪些研究引用），列表里点一项跳过去', '按研究空间筛：空间外的节点变淡；顶部搜索回车定位；「显示没被引用的资料」帮你发现闲置资料', '开了「减少动态效果」时直接画稳定后的图，不播放散开动画']]
+  , ['数据从哪来', ['研究 ↔ 资料的连线现在就有：报告的 citations（source_id、cite_count），资料的「被哪些研究引用」接口也已存在', '<span class="be">缺：一次取全量关系的接口</span>（逐份报告拉 citations 是 N+1），记为后端待办', '<span class="be">缺：研究空间分组</span>，依赖研究空间的后端', '公开网络来源现在不落库（联网搜索结果只在报告引用里有 url），图上按 url 合并成节点']],
+  ],
+  spaces: [
+    ['是什么', ['一个课题一个空间：空间里的研究、绑定的资料、这个课题的研究要求放在一起', '对应 Perplexity 的 Spaces、ChatGPT 的 Projects，但 Argus 多一层：提问时检索只在空间绑定的资料里找']]
+  , ['列表页', ['三列卡片：名称、两行说明、研究数与资料数（分开的两个胶囊，不用中点拼接）、资料类型叠放图标、更新时间', '最后一张虚线卡新建空间；已有研究可以从「⋯ 移到空间」归进来', '悬停卡片轻微上浮（与资料库空状态卡同一手感）']]
+  , ['要后端补的', ['<span class="be">新表 spaces、space_sources，reports 加 space_id</span>', '<span class="be">检索按空间资料过滤</span>（这正好补上研究页「你的资料和公开网络」那个点不动的范围下拉）', '按约定先写进 docs/TODO-backend.md，前端先做页面']],
+  ],
+  space: [
+    ['布局', ['左栏：空间名与说明、空间内提问框、研究 / 资料 / 结论三个标签页', '右栏：研究要求（每次研究都会带上）、空间资料（被引次数）、本空间的小关系图，点「在图谱中打开」跳到知识图谱并自动按空间筛']]
+  , ['提问框', ['底部胶囊说清这次研究的范围：「只用空间里的 5 份资料」（绿，表示可引用）、公开网络开关、按研究要求写', '用户一眼知道这次检索在哪里找，回应设计稿「范围下拉」的本意']]
+  , ['「结论」标签页', ['把空间里每次研究的核心结论收在一处，按时间排，后一次推翻前一次时标出来', '<span class="be">需要后端从报告里抽结论并存下来</span>，可以放第二期']],
+  ],
+  overview: [
+    ['看什么', ['四个数字：研究次数、平均用时、Token 用量（拆输入 / 输出）、引用数（存疑数用琥珀胶囊单列）', '两张柱状图：每天的研究次数；每天的 Token 用量（输入、输出堆叠，同一个单位所以共用一根轴，不做双轴）', '最常被引用的资料（横向条），用时最长的研究（表格）']]
+  , ['交互', ['右上角切换近 7 天 / 近 30 天 / 全部', '柱子悬停：同一天的数值浮层，其余柱子变淡；数字列用等宽数字对齐']]
+  , ['数据从哪来', ['现在就有：报告列表的 input_tokens、output_tokens、elapsed_ms、citation_count、created_at、truncated；资料被引次数', '前端可以先拉全量报告自己算；<span class="be">报告多了以后要一个后端汇总接口</span>', '存疑数要报告详情里的存疑标记，同样建议后端汇总', '可以顺带把没有入口的旧 /dashboard 页换成这个']],
+  ],
+}
+function renderNotes(name) {
+  document.getElementById('notes').innerHTML = NOTES[name].map(([h, items]) => `<section><h3>${h}</h3><ul>${items.map((t) => `<li>${t}</li>`).join('')}</ul></section>`).join('')
+  if (name === 'overview') requestAnimationFrame(drawCharts)
+}
+renderNotes('graph')
+go('graph')
+</script>
+</body>
+</html>
