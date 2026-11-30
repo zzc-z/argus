@@ -77,7 +77,7 @@
 | 本地跑起来、环境坑 | `docs/LOCAL-DEV.md` |
 | 目录结构与各页面数据来源 | `docs/STRUCTURE.md` |
 | 编码规范、token、图标 | `AGENTS.md`、`docs/CONVENTIONS.md`、`apps/web/CONTRIBUTING.md` |
-| 审查规则 | 根 `CLAUDE.md`、`.claude/rules/`（`web.md` W1/W2/W6 已于 2026-11-29 按改版后的写法更新） |
+| 编码约定 | 全局 `~/.claude/rules/`；argus 的结构事实见根 `CLAUDE.md` §6（2026-11-30 起不再在项目里配编码规则） |
 | W0 设计阶段方案（历史，已多处被推翻） | `prd/` |
 
 ## 验证与门禁

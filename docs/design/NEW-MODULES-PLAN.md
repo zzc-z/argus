@@ -6,9 +6,8 @@
 
 ## 0. 开工前必读（5 分钟）
 
-1. `.claude/skills/project-conventions/SKILL.md`（两套页面的写法、token、门禁）
-2. `.claude/rules/web.md`（W1 组件文件夹、W2 只用 Tailwind + token、W6 图标）
-3. 本文 §2「门禁会拦的写法」——Sonnet 最容易在这里来回返工
+1. 根 `CLAUDE.md` §6「前端」（组件文件夹、两套样式与 token、图标来源、验证命令）
+2. 本文 §2「门禁会拦的写法」——Sonnet 最容易在这里来回返工
 
 ## 1. 现状：哪些已经写好
 
@@ -225,8 +224,7 @@
 4. 文档：
    - `docs/STRUCTURE.md`：目录与各页面数据来源加上三个新页面
    - `docs/design/PROGRESS.md`：「下一步」第 5 项标 ✅，写明哪些是本地存储 / 即将支持
-   - `.claude/rules/web.md` W2 与 `project-conventions` skill 的改版页范围加上 `overview/` `graph/` `spaces/`
-     （`.claude/` 下的文件**要先问用户**，hook 会拦 Edit）
+   - 根 `CLAUDE.md` §6「前端」的改版页范围加上 `overview/` `graph/` `spaces/`
 5. 旧的 `/dashboard` 页（没有入口）要不要删 / 重定向到 `/overview`：**问用户，不要自己删**
 
 ## 3.5 空状态与边界状态（用户 2026-11-29 定稿）

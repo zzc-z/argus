@@ -15,7 +15,7 @@ argus/
 ├── packages/shared/      # 前后端共享 TS 类型（types/ + schemas/，实际使用很少）
 ├── docs/                 # 项目文档（13 份，见下表）
 ├── AGENTS.md             # agent 入口约定
-├── CLAUDE.md             # /code-review 的审查规则依据
+├── CLAUDE.md             # 项目事实（给 AI 读）
 ├── package.json          # 根 monorepo（pnpm workspace + turbo）
 ├── pnpm-workspace.yaml
 ├── turbo.json
