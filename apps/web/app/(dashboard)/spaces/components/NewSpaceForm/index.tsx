@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useTranslations } from 'use-intl'
 
 /**
  * 新建空间的表单：在「新建空间」虚线卡原位展开。名称必填。
@@ -19,10 +20,11 @@ export function NewSpaceForm({ onCreate, onCancel }: NewSpaceFormProps) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const trimmed = name.trim()
+  const t = useTranslations('spaces.newSpaceForm')
 
   return (
     <form
-      aria-label="新建空间"
+      aria-label={t('label')}
       onSubmit={(e) => {
         e.preventDefault()
         if (trimmed) onCreate({ name: trimmed, description: description.trim() })
@@ -35,16 +37,16 @@ export function NewSpaceForm({ onCreate, onCancel }: NewSpaceFormProps) {
         autoFocus
         required
         maxLength={NAME_MAX}
-        aria-label="空间名称"
-        placeholder="空间名称"
+        aria-label={t('name')}
+        placeholder={t('name')}
         value={name}
         onChange={(e) => setName(e.target.value)}
         className={FIELD}
       />
       <textarea
         maxLength={DESCRIPTION_MAX}
-        aria-label="空间说明"
-        placeholder="这个空间研究什么（可不填）"
+        aria-label={t('description')}
+        placeholder={t('descriptionPlaceholder')}
         rows={3}
         value={description}
         onChange={(e) => setDescription(e.target.value)}
@@ -56,14 +58,14 @@ export function NewSpaceForm({ onCreate, onCancel }: NewSpaceFormProps) {
           onClick={onCancel}
           className="h-8 rounded-pill bg-muted px-3.5 text-[13px] text-control focus-visible:outline-2 focus-visible:outline-evidence"
         >
-          取消
+          {t('cancel')}
         </button>
         <button
           type="submit"
           disabled={!trimmed}
           className="h-8 rounded-pill bg-btn-primary px-3.5 text-[13px] font-medium text-btn-primary-text shadow-btn-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-evidence disabled:opacity-60"
         >
-          创建
+          {t('create')}
         </button>
       </div>
     </form>

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { useTranslations } from 'use-intl'
 
 /**
  * 往空间里添加研究 / 资料的选择弹窗：搜索 + 复选 + 确认。
@@ -25,6 +26,7 @@ export interface ItemPickerProps {
 }
 
 export function ItemPicker({ title, items, emptyText, onAdd, onClose }: ItemPickerProps) {
+  const t = useTranslations('spaces.itemPicker')
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set())
@@ -49,8 +51,8 @@ export function ItemPicker({ title, items, emptyText, onAdd, onClose }: ItemPick
       <h2 className="m-0 text-[15px] font-semibold">{title}</h2>
       <input
         type="search"
-        aria-label="搜索"
-        placeholder="搜索"
+        aria-label={t('search')}
+        placeholder={t('search')}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         className="h-8 shrink-0 rounded-pill border-0 bg-muted px-3 text-[13px] text-title outline-none placeholder:text-body-tertiary focus-visible:ring-2 focus-visible:ring-evidence"
@@ -73,7 +75,7 @@ export function ItemPicker({ title, items, emptyText, onAdd, onClose }: ItemPick
       </ul>
       {matched.length === 0 ? (
         <p className="m-0 text-center text-[13px] text-body-tertiary">
-          {items.length === 0 ? emptyText : '没有匹配的项'}
+          {items.length === 0 ? emptyText : t('noMatch')}
         </p>
       ) : null}
       <div className="flex justify-end gap-1.5">
@@ -82,7 +84,7 @@ export function ItemPicker({ title, items, emptyText, onAdd, onClose }: ItemPick
           onClick={() => dialogRef.current?.close()}
           className="h-8 rounded-pill bg-muted px-3.5 text-[13px] text-control focus-visible:outline-2 focus-visible:outline-evidence"
         >
-          取消
+          {t('cancel')}
         </button>
         <button
           type="button"
@@ -93,7 +95,7 @@ export function ItemPicker({ title, items, emptyText, onAdd, onClose }: ItemPick
           }}
           className="h-8 rounded-pill bg-btn-primary px-3.5 text-[13px] font-medium text-btn-primary-text shadow-btn-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-evidence disabled:opacity-60"
         >
-          添加 {picked.size} 项
+          {t('add', { count: picked.size })}
         </button>
       </div>
     </dialog>

@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react'
 import type { Route } from 'next'
 import Link from 'next/link'
 import { useState, type ReactNode } from 'react'
+import { useTranslations } from 'use-intl'
 
 import type { SourceV } from '@/lib/api/sources'
 import type { Space } from '@/lib/research/spaces'
@@ -28,25 +29,25 @@ export interface SpaceSidebarProps {
 
 /** 右栏最多列几份资料。 */
 const SOURCE_PREVIEW = 5
+const NS = 'spaces.sidebar'
 const SIDE_BUTTON =
   'ml-auto rounded-md bg-transparent px-1.5 py-0.5 text-[12px] font-normal text-body-secondary no-underline hover:bg-muted hover:text-title focus-visible:outline-2 focus-visible:outline-evidence'
 
 export function SpaceSidebar({ space, sources, empty, onSaveInstructions, onAddSources }: SpaceSidebarProps) {
+  const t = useTranslations(NS)
   return (
-    <aside aria-label="空间设置与资料" className="flex flex-col gap-3.5">
+    <aside aria-label={t('label')} className="flex flex-col gap-3.5">
       <Instructions value={space.instructions} onSave={onSaveInstructions} />
       <SourceCard sources={sources} onAdd={onAddSources} />
-      <Card title="关系图">
+      <Card title={t('graphTitle')}>
         {empty ? (
-          <p className="m-0 text-[12.5px] leading-5 text-body-tertiary">
-            有了研究之后，可以在知识图谱里看研究和资料之间的引用关系。
-          </p>
+          <p className="m-0 text-[12.5px] leading-5 text-body-tertiary">{t('graphEmpty')}</p>
         ) : (
           <Link
             href={`/graph?space=${encodeURIComponent(space.id)}` as Route}
             className="flex h-9 items-center justify-center rounded-pill bg-muted text-[13px] text-control no-underline focus-visible:outline-2 focus-visible:outline-evidence"
           >
-            在知识图谱中打开
+            {t('openInGraph')}
           </Link>
         )}
       </Card>
@@ -72,14 +73,15 @@ function Card({ title, action, children }: { title: string; action?: ReactNode; 
 function Instructions({ value, onSave }: { value: string; onSave: (value: string) => void }) {
   /** null = 没在编辑。 */
   const [draft, setDraft] = useState<string | null>(null)
+  const t = useTranslations(NS)
 
   return (
     <Card
-      title="研究要求"
+      title={t('instructionsTitle')}
       action={
         draft === null ? (
           <button type="button" onClick={() => setDraft(value)} className={SIDE_BUTTON}>
-            编辑
+            {t('edit')}
           </button>
         ) : null
       }
@@ -88,7 +90,7 @@ function Instructions({ value, onSave }: { value: string; onSave: (value: string
         <p
           className={`m-0 text-[13px] leading-[21px] break-words whitespace-pre-wrap ${value ? 'text-body' : 'text-body-tertiary'}`}
         >
-          {value || '写下这个课题每次研究都要遵守的要求，比如结论先行、注明数据来源'}
+          {value || t('instructionsPlaceholder')}
         </p>
       ) : (
         <form
@@ -102,7 +104,7 @@ function Instructions({ value, onSave }: { value: string; onSave: (value: string
           <textarea
             rows={5}
             maxLength={2000}
-            aria-label="研究要求"
+            aria-label={t('instructionsTitle')}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             className="w-full resize-y rounded-lg border-0 bg-subtle px-2.5 py-1.5 text-[13px] leading-[21px] text-title shadow-[inset_0_0_0_0.5px_var(--ring)] outline-none focus-visible:ring-2 focus-visible:ring-evidence"
@@ -113,50 +115,49 @@ function Instructions({ value, onSave }: { value: string; onSave: (value: string
               onClick={() => setDraft(null)}
               className="h-7 rounded-pill bg-muted px-3 text-[12.5px] text-control focus-visible:outline-2 focus-visible:outline-evidence"
             >
-              取消
+              {t('cancel')}
             </button>
             <button
               type="submit"
               className="h-7 rounded-pill bg-btn-primary px-3 text-[12.5px] font-medium text-btn-primary-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-evidence"
             >
-              保存
+              {t('save')}
             </button>
           </div>
         </form>
       )}
-      <p className="mt-2.5 mb-0 text-[12px] text-body-tertiary">研究要求自动带进研究即将支持</p>
+      <p className="mt-2.5 mb-0 text-[12px] text-body-tertiary">{t('instructionsSoon')}</p>
     </Card>
   )
 }
 
 /** 空间资料：前几份 + 总数；一份都没有时给虚线的添加按钮。 */
 function SourceCard({ sources, onAdd }: { sources: readonly SourceV[] | null; onAdd: () => void }) {
+  const t = useTranslations(NS)
   const none = sources?.length === 0
   return (
     <Card
-      title="空间资料"
+      title={t('sourcesTitle')}
       action={
         none ? (
-          <span className="ml-auto text-[12px] text-body-secondary">0 份</span>
+          <span className="ml-auto text-[12px] text-body-secondary">{t('noSources')}</span>
         ) : (
           <button type="button" onClick={onAdd} className={SIDE_BUTTON}>
-            添加
+            {t('add')}
           </button>
         )
       }
     >
       {none ? (
         <>
-          <p className="m-0 text-[12.5px] leading-5 text-body-tertiary">
-            放进这个课题相关的资料。提问时优先从这里检索即将支持。
-          </p>
+          <p className="m-0 text-[12.5px] leading-5 text-body-tertiary">{t('sourcesEmpty')}</p>
           <button
             type="button"
             onClick={onAdd}
             className="mt-2.5 flex h-8 w-full items-center justify-center gap-1.5 rounded-[9px] border-[1.5px] border-dashed border-strong bg-transparent text-[12.5px] text-body-secondary hover:text-title focus-visible:outline-2 focus-visible:outline-evidence"
           >
             <Plus size={13} strokeWidth={2} aria-hidden="true" />
-            从资料库添加
+            {t('addFromLibrary')}
           </button>
         </>
       ) : (
@@ -175,6 +176,7 @@ function SourceCard({ sources, onAdd }: { sources: readonly SourceV[] | null; on
 function SourceListPreview({ sources }: { sources: readonly SourceV[] | null }) {
   // 骨架与整页骨架画的是同一份（`SpaceDetailSkeleton` 的 `SpaceSourcesSkeleton`），
   // 不用一行字——那会让这一小块与旁边的骨架不像同一个页面。
+  const t = useTranslations(NS)
   if (!sources) return <SpaceSourcesSkeleton />
   return (
     <>
@@ -186,7 +188,7 @@ function SourceListPreview({ sources }: { sources: readonly SourceV[] | null }) 
           </li>
         ))}
       </ul>
-      <p className="mt-1.5 mb-0 text-[12px] text-body-tertiary">共 {sources.length} 份</p>
+      <p className="mt-1.5 mb-0 text-[12px] text-body-tertiary">{t('total', { count: sources.length })}</p>
     </>
   )
 }

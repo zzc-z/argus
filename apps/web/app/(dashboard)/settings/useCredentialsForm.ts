@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useTranslations } from 'use-intl'
 
 import type { SaveBarKind } from '@/components/argus'
 import { saveCredentials, type CredentialsUpdate, type CredentialsV } from '@/lib/api/settings'
@@ -107,6 +108,7 @@ export function useCredentialsForm({
   credentials,
   onSaved,
 }: CredentialsFormOptions): CredentialsForm {
+  const t = useTranslations('settings')
   const [values, setValues] = useState<Record<string, string>>({})
   // null = 没浮出保存条；其余四种对应设计稿的四种结果。
   const [result, setResult] = useState<SaveBarKind | null>(null)
@@ -176,7 +178,7 @@ export function useCredentialsForm({
       onSaved()
     } catch (err) {
       // 保存失败要说出原因——保存条上直接显示它，改动还在，可以再试。
-      setFailureReason(err instanceof Error ? err.message : '保存失败')
+      setFailureReason(err instanceof Error ? err.message : t('saveFailed'))
       setResult('failed')
     } finally {
       setSaving(false)

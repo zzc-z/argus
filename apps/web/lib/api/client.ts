@@ -6,6 +6,8 @@
  * 后端一律回 401。这是跨域 + cookie 认证最容易踩的坑。
  */
 
+import { getApiTranslator } from '@/lib/i18n/translator'
+
 export const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE ?? 'http://localhost:8000'
 
@@ -56,7 +58,7 @@ const NETWORK_ERROR = 'NetworkError'
 /** `fetch` 连不上时抛 `TypeError`（各浏览器文字不同），换成中文说明，原始错误放进 `cause`；取消等原样抛出。 */
 function asNetworkError(err: unknown): never {
   if (!(err instanceof TypeError)) throw err
-  throw Object.assign(new Error('网络中断或服务暂时不可用', { cause: err }), { name: NETWORK_ERROR })
+  throw Object.assign(new Error(getApiTranslator()('client.network'), { cause: err }), { name: NETWORK_ERROR })
 }
 
 /**
@@ -73,8 +75,9 @@ export function isUnauthorized(err: unknown): boolean {
  */
 export function reasonOf(err: unknown): string {
   if (err instanceof ApiError) return err.message
-  if (!(err instanceof Error)) return `页面处理数据时出错：${String(err)}`
-  return err.name === NETWORK_ERROR ? err.message : `页面处理数据时出错：${err.message}`
+  const t = getApiTranslator()
+  if (!(err instanceof Error)) return t('client.localError', { message: String(err) })
+  return err.name === NETWORK_ERROR ? err.message : t('client.localError', { message: err.message })
 }
 
 /**
@@ -107,7 +110,7 @@ export async function apiFetch<T>(
   }).catch(asNetworkError)
 
   if (!res.ok) {
-    let message = `请求失败（${res.status}）`
+    let message = getApiTranslator()('client.requestFailed', { status: res.status })
     try {
       const body = (await res.json()) as ApiErrorBody
       message = detailText(body.detail) ?? message
@@ -201,7 +204,7 @@ async function consumeSse(
   onEvent: (event: SseEvent) => void,
 ): Promise<void> {
   if (!res.ok) {
-    let message = `请求失败（${res.status}）`
+    let message = getApiTranslator()('client.requestFailed', { status: res.status })
     try {
       const parsed = (await res.json()) as ApiErrorBody
       message = detailText(parsed.detail) ?? message
@@ -212,7 +215,7 @@ async function consumeSse(
   }
 
   if (!res.body) {
-    throw new ApiError(500, '浏览器不支持流式响应')
+    throw new ApiError(500, getApiTranslator()('client.noStream'))
   }
 
   const reader = res.body.getReader()

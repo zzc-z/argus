@@ -1,3 +1,7 @@
+'use client'
+
+import { useTranslations } from 'use-intl'
+
 import { LoaderFrame, SkeletonBar, SkeletonBlock, SkeletonToolbar } from '@/components/argus'
 
 /**
@@ -12,10 +16,11 @@ import { LoaderFrame, SkeletonBar, SkeletonBlock, SkeletonToolbar } from '@/comp
 const CARDS = ['w-2/3', 'w-1/2', 'w-3/5'] as const
 
 export function SpacesSkeleton() {
+  const t = useTranslations('spaces')
   return (
     <div className="flex min-h-full flex-col">
-      <SkeletonToolbar title="研究空间" search="搜索空间" add />
-      <LoaderFrame label="正在加载研究空间…" className="px-10 pt-1 pb-12">
+      <SkeletonToolbar title={t('list.title')} search={t('list.searchPlaceholder')} add />
+      <LoaderFrame label={t('skeleton.loadingSpaces')} className="px-10 pt-1 pb-12">
         <div className="mx-auto w-full max-w-[1040px]">
           <div className="mt-2 mb-3 flex h-[27px] items-center gap-2.5">
             <SkeletonBar className="h-4 w-28" />

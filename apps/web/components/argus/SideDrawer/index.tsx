@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Maximize2, Minimize2, X } from 'lucide-react'
+import { useTranslations } from 'use-intl'
 
 import { transition } from '@/lib/motion'
 
@@ -32,6 +33,8 @@ const FOCUSABLE =
  * - 内容区自己滚动，调用方只管往 children 里放内容
  */
 export function SideDrawer({ open, onClose, title, subtitle, headerExtra, children }: SideDrawerProps) {
+  const t = useTranslations('argus.drawer')
+  const tc = useTranslations('common')
   const [wide, setWide] = useState(false)
   const panelRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
@@ -111,7 +114,7 @@ export function SideDrawer({ open, onClose, title, subtitle, headerExtra, childr
                 type="button"
                 onClick={() => setWide((w) => !w)}
                 aria-pressed={wide}
-                aria-label="加宽"
+                aria-label={t('widen')}
                 className="flex h-7 w-7 items-center justify-center rounded-lg text-body-secondary transition-colors hover:bg-muted"
               >
                 {wide ? <Minimize2 aria-hidden="true" size={14} /> : <Maximize2 aria-hidden="true" size={14} />}
@@ -119,7 +122,7 @@ export function SideDrawer({ open, onClose, title, subtitle, headerExtra, childr
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="关闭"
+                aria-label={tc('close')}
                 className="flex h-7 w-7 items-center justify-center rounded-lg text-body-secondary transition-colors hover:bg-muted"
               >
                 <X aria-hidden="true" size={15} />

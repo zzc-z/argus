@@ -17,7 +17,12 @@ import { splitQuestion } from '@/lib/research/threads'
 
 export type NodeKind = 'research' | 'mine' | 'web'
 
-export const KIND_LABEL: Record<NodeKind, string> = { research: '研究', mine: '你的资料', web: '公开网络' }
+/** 三类节点的名称在字典 `graph.kinds` 里的 key，渲染处用 `useTranslations('graph')` 取。 */
+export const KIND_LABEL_KEY = {
+  research: 'kinds.research',
+  mine: 'kinds.mine',
+  web: 'kinds.web',
+} as const satisfies Record<NodeKind, string>
 
 /** 三类节点的色点（筛选面板与详情列表用，与画布的填充色同一套 token）。 */
 export const KIND_DOT: Record<NodeKind, string> = {

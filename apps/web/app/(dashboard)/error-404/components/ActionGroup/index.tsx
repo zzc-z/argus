@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import { useRouter } from 'next/navigation'
+import { useTranslations } from 'use-intl'
 import { IconSpan } from '@/components/common/IconSpan'
 import { KbdHint } from '@/components/common/KbdHint'
 import styles from './index.module.css'
@@ -25,6 +26,7 @@ export interface ActionGroupProps {
  * 只留「返回研究看板」（真实跳转）与「回到首页」。
  */
 export function ActionGroup({ onBackToDashboard }: ActionGroupProps) {
+  const t = useTranslations('errorPages.actions')
   const router = useRouter()
 
   const goDashboard = React.useCallback(() => {
@@ -43,7 +45,7 @@ export function ActionGroup({ onBackToDashboard }: ActionGroupProps) {
         className={`${styles.btn} ${styles.primary}`}
       >
         <IconSpan name="space_dashboard" size={18} />
-        <span className="font-headline-sm">返回研究看板</span>
+        <span className="font-headline-sm">{t('backToDashboard')}</span>
         <KbdHint tone="dark" className={styles.kbdOnDark}>
           ⌘H
         </KbdHint>
@@ -55,7 +57,7 @@ export function ActionGroup({ onBackToDashboard }: ActionGroupProps) {
         className={`${styles.btn} ${styles.secondary}`}
       >
         <IconSpan name="travel_explore" size={18} />
-        <span className="font-headline-sm">开始一次新的研究</span>
+        <span className="font-headline-sm">{t('newResearch')}</span>
       </button>
     </div>
   )

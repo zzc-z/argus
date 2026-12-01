@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import { useMemo } from 'react'
+import { useTranslations } from 'use-intl'
 
 import { PageLayout } from '@/components/common/PageLayout'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -37,6 +38,7 @@ import styles from './page.module.css'
  */
 export default function NotificationsPage() {
   const { extras, markedReadIds, markRead, markAllRead, dismissNotification } = useNotifications()
+  const t = useTranslations('notifications.page')
 
   // 已读状态存在 store 里（markedReadIds），条目的 unread 字段是推送时的快照，
   // 两者合并才是当前真实状态。
@@ -55,7 +57,7 @@ export default function NotificationsPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 pt-[8px] pb-2">
         <div className="flex flex-col">
           <div className="flex items-center gap-1 text-secondary font-label-sm text-label-sm mb-1">
-            <span>控制台</span>
+            <span>{t('console')}</span>
             <span className="material-symbols-outlined text-[14px]">chevron_right</span>
             <span className="text-primary font-code">/notifications</span>
             <span
@@ -63,19 +65,19 @@ export default function NotificationsPage() {
               id="realtime-stream-pill"
             >
               <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-              来源：浏览器本地存储
+              {t('sourcePill')}
             </span>
           </div>
           <div className="flex items-baseline gap-2">
             <h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight">
-              通知中心 / Notifications
+              {t('title')}
             </h1>
             <span className="font-label-md text-label-md text-secondary font-code">
-              [{unreadCount} 条未读]
+              {t('unread', { count: unreadCount })}
             </span>
           </div>
           <p className="font-body-sm text-body-sm text-secondary mt-1">
-            只列出其他页面在本次浏览中推送到本地的事件，后端不保存通知历史
+            {t('description')}
           </p>
         </div>
         <div className="flex items-center gap-1 self-start md:self-auto">
@@ -86,7 +88,7 @@ export default function NotificationsPage() {
             onClick={markAllRead}
           >
             <span className="material-symbols-outlined text-[16px] text-primary">done_all</span>
-            <span>全部标为已读</span>
+            <span>{t('markAllRead')}</span>
           </button>
         </div>
       </div>
@@ -96,14 +98,14 @@ export default function NotificationsPage() {
           {items.length === 0 ? (
             <EmptyState
               icon="notifications_off"
-              title="暂无通知事件"
-              description="后端目前没有通知服务——数据库里没有 notifications 表，也没有 /api/v1/notifications 接口，所以这里不会展示任何历史通知。通知中心只显示由其他页面在运行时推送到本浏览器的事件（写入 localStorage 的 argus:notifications-extra）；目前没有事件被推送，列表为空。"
+              title={t('emptyTitle')}
+              description={t('emptyDescription')}
             />
           ) : (
             <NotificationSection
               section={{
-                title: '推送事件 / Pushed Events',
-                count: `${items.length} 条`,
+                title: t('sectionTitle'),
+                count: t('sectionCount', { count: items.length }),
                 items,
               }}
               onMarkRead={markRead}

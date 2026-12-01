@@ -1,5 +1,7 @@
 'use client'
 
+import { useTranslations } from 'use-intl'
+
 /**
  * 新外壳的顶部工具栏。
  *
@@ -43,12 +45,13 @@ export function Toolbar({
   chevron = false,
   share = false,
   search = false,
-  searchPlaceholder = '搜索',
+  searchPlaceholder,
   addLabel = '',
   onAdd,
   onSearch,
   searchValue,
 }: ToolbarProps) {
+  const t = useTranslations('shell.toolbar')
   return (
     // sticky：面板自己滚（AppShell 的 overflow-y-auto），工具栏钉在面板顶部，
     // 内容在它下面滚走。z-10 保证它盖过滚上来的内容。
@@ -93,8 +96,8 @@ export function Toolbar({
           </svg>
           <input
             type="search"
-            placeholder={searchPlaceholder}
-            aria-label={searchPlaceholder}
+            placeholder={searchPlaceholder ?? t('search')}
+            aria-label={searchPlaceholder ?? t('search')}
             value={searchValue}
             onChange={(e) => onSearch?.(e.target.value)}
             className="min-w-0 flex-1 border-0 bg-transparent text-title outline-none placeholder:text-toolbar-search-text"
@@ -129,7 +132,7 @@ export function Toolbar({
           {share ? (
             <button
               type="button"
-              aria-label="分享"
+              aria-label={t('share')}
               className="flex h-7 w-8 items-center justify-center rounded-pill bg-transparent text-control"
             >
               <svg
@@ -151,7 +154,7 @@ export function Toolbar({
           {more ? (
             <button
               type="button"
-              aria-label="更多"
+              aria-label={t('more')}
               className="flex h-7 w-8 items-center justify-center rounded-pill bg-transparent text-control"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

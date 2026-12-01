@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { FileText } from 'lucide-react'
+import { useTranslations } from 'use-intl'
 
 import { Loader } from '@/components/argus/Loader'
 import { MarkdownBlocks } from '@/components/argus/MarkdownBlocks'
@@ -32,11 +33,13 @@ export interface SourcePreviewProps {
   webSummary?: { url: string | null; title?: string }
 }
 
-const TYPE_LABEL: Record<SourceTypeV, string> = {
-  pdf: 'PDF',
-  html: '网页',
-  text: '文本',
-  docx: 'Word',
+const PREVIEW_NS = 'argus.sourcePreview'
+
+const TYPE_LABEL: Record<SourceTypeV, 'type.pdf' | 'type.html' | 'type.text' | 'type.docx'> = {
+  pdf: 'type.pdf',
+  html: 'type.html',
+  text: 'type.text',
+  docx: 'type.docx',
 }
 
 /** 一页：整页文本、各切片在其中的区间、整页解析出的块（加载时解析一次，渲染时不重复解析）。 */
@@ -92,6 +95,7 @@ async function load(id: number, signal: AbortSignal): Promise<Outcome | null> {
  * 后端没有原文件接口，所以「原文件」入口是禁用的占位。
  */
 export function SourcePreview({ sourceId, highlightChunkId, open, onClose, webSummary }: SourcePreviewProps) {
+  const t = useTranslations(PREVIEW_NS)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
 
@@ -116,9 +120,13 @@ export function SourcePreview({ sourceId, highlightChunkId, open, onClose, webSu
   }, [open, highlightChunkId, pages])
 
   const source = outcome?.kind === 'ok' ? outcome.source : null
-  const title = source?.title ?? webSummary?.title ?? '资料预览'
+  const title = source?.title ?? webSummary?.title ?? t('fallbackTitle')
   const subtitle = source
-    ? `${TYPE_LABEL[source.source_type]} · ${source.chunk_count} 块 · ${source.char_count.toLocaleString('zh-CN')} 字`
+    ? t('subtitle', {
+        type: t(TYPE_LABEL[source.source_type]),
+        chunks: source.chunk_count,
+        chars: source.char_count,
+      })
     : undefined
 
   return (
@@ -142,11 +150,13 @@ interface ContentProps {
 }
 
 function Content({ outcome, loading, highlightChunkId }: ContentProps) {
-  if (loading) return <Loader label="加载中…" className="py-10 text-center" />
+  const t = useTranslations(PREVIEW_NS)
+  const tc = useTranslations('common')
+  if (loading) return <Loader label={tc('loading')} className="py-10 text-center" />
   if (outcome?.kind === 'error') {
     return (
       <p role="alert" className="m-0 py-10 text-center text-[13px] text-caution">
-        资料加载失败：{outcome.message}
+        {t('loadFailed', { message: outcome.message })}
       </p>
     )
   }
@@ -158,6 +168,7 @@ function Content({ outcome, loading, highlightChunkId }: ContentProps) {
 
 /** 「原文件」入口：后端没有下载接口，如实标「即将支持」，不画能点的假按钮。 */
 function OriginalFileSlot() {
+  const t = useTranslations(PREVIEW_NS)
   const noteId = useId()
   return (
     <div className="mb-4 flex items-center gap-2 text-[12.5px]">
@@ -168,19 +179,20 @@ function OriginalFileSlot() {
         className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg bg-subtle px-2.5 py-1 text-body-tertiary"
       >
         <FileText aria-hidden="true" size={13} />
-        原文件
+        {t('originalFile')}
       </button>
       <span id={noteId} className="text-body-tertiary">
-        即将支持（暂无原始文件下载）
+        {t('originalFileSoon')}
       </span>
     </div>
   )
 }
 
 function WebSummaryNote({ url }: { url: string | null }) {
+  const t = useTranslations(PREVIEW_NS)
   return (
     <div className="mb-4 rounded-row bg-subtle px-3 py-2.5 text-[12.5px] leading-5 text-body-secondary">
-      <p className="m-0">这是搜索引擎给的摘要，不是网页全文。</p>
+      <p className="m-0">{t('webSummary')}</p>
       {url ? (
         <a
           href={url}
@@ -188,7 +200,7 @@ function WebSummaryNote({ url }: { url: string | null }) {
           rel="noopener noreferrer"
           className="mt-1 inline-block font-medium text-evidence-text hover:underline"
         >
-          打开原网页 ↗
+          {t('openOriginal')}
         </a>
       ) : null}
     </div>
@@ -211,14 +223,15 @@ interface BodyProps {
 }
 
 function Body({ source, pages, highlightChunkId }: BodyProps) {
+  const t = useTranslations(PREVIEW_NS)
   if (source.status === 'failed') {
-    return <Notice title="这份资料处理失败" hint={source.error_message ?? '没有更多信息'} />
+    return <Notice title={t('failedTitle')} hint={source.error_message ?? t('noMoreInfo')} />
   }
   if (source.status !== 'indexed') {
-    return <Notice title="处理完才能预览" hint="资料还在处理中，稍后再打开" />
+    return <Notice title={t('processingTitle')} hint={t('processingHint')} />
   }
   if (pages.length === 0) {
-    return <Notice title="没有可显示的正文" />
+    return <Notice title={t('noBody')} />
   }
 
   const targetMissing =
@@ -229,7 +242,7 @@ function Body({ source, pages, highlightChunkId }: BodyProps) {
     <>
       {targetMissing ? (
         <output className="mb-4 block rounded-row bg-caution-bg px-3 py-2 text-[12.5px] text-caution">
-          引用的片段已不在这份资料里（资料可能被重新上传过），下面是当前版本的正文。
+          {t('targetMissing')}
         </output>
       ) : null}
       {pages.map((doc) => (
@@ -253,10 +266,11 @@ interface PageViewProps {
 function PageView({ doc, showPageTitle, highlightChunkId }: PageViewProps) {
   const span = highlightChunkId === undefined ? undefined : doc.spans.find((s) => s.chunkId === highlightChunkId)
   const highlight = span ? blockRangeOf(doc.text, doc.blocks, span) : null
+  const t = useTranslations(PREVIEW_NS)
   return (
     <section className="mb-6">
       {showPageTitle && doc.page !== null ? (
-        <h3 className="mt-0 mb-2 text-[12px] font-semibold text-body-tertiary">第 {doc.page} 页</h3>
+        <h3 className="mt-0 mb-2 text-[12px] font-semibold text-body-tertiary">{t('page', { page: doc.page })}</h3>
       ) : null}
       {/* 段落间距：MarkdownBlocks 的段落是 my-0（报告里另有排版），预览里自己补。 */}
       <div className="text-[14px] leading-7 break-words text-body [&>p]:my-3">

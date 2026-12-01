@@ -13,11 +13,13 @@
 import type { Route } from 'next'
 import { useParams, useRouter } from 'next/navigation'
 import { useEffect, useEffectEvent, useState } from 'react'
+import { useLocale, useTranslations } from 'use-intl'
 
 import { Toolbar } from '@/components/shell'
 import type { ReportSummaryV } from '@/lib/api/reports'
 import type { SourceV } from '@/lib/api/sources'
 import { useUser } from '@/lib/auth'
+import type { Locale } from '@/lib/i18n/config'
 import { setResearchDraft } from '@/lib/research/draft'
 import { claimReports, useSpaces, type Space, type SpacePatch } from '@/lib/research/spaces'
 import { readableQuestion } from '@/lib/research/threads'
@@ -33,6 +35,7 @@ import { itemsOfSpace, useSpaceData, type SpaceData } from '../lib/useSpaceData'
 
 /** 「添加已有研究」列最近多少份。 */
 const PICKER_REPORTS = 100
+const NS = 'spaces.detail'
 
 type Picking = 'reports' | 'sources' | null
 
@@ -57,6 +60,7 @@ function SpaceDetail({
   userId: number
 }) {
   const router = useRouter()
+  const t = useTranslations(NS)
   const { updateSpace } = useSpaces(userId)
   const onUpdate = (patch: SpacePatch) => updateSpace(space.id, patch)
   const { data, errorText } = useSpaceData()
@@ -91,7 +95,7 @@ function SpaceDetail({
 
   return (
     <div className="flex min-h-full flex-col">
-      <Toolbar crumb="研究空间" title={space.name} />
+      <Toolbar crumb={t('crumb')} title={space.name} />
       <div className="px-10 pt-1 pb-12">
         <div className="mx-auto grid w-full max-w-[1120px] grid-cols-[minmax(0,1fr)_300px] items-start gap-7">
           <div className="min-w-0">
@@ -140,12 +144,14 @@ function Picker({
   onUpdate: (patch: SpacePatch) => void
   onClose: () => void
 }) {
+  const t = useTranslations(NS)
+  const locale = useLocale()
   if (kind === 'reports') {
     return (
       <ItemPicker
-        title="添加已有研究"
-        emptyText="最近的研究都已经在这个空间里了"
-        items={reportItems(data.reports, space.reportIds)}
+        title={t('pickReportsTitle')}
+        emptyText={t('pickReportsEmpty')}
+        items={reportItems(data.reports, space.reportIds, locale)}
         onAdd={(ids) => onUpdate({ reportIds: [...new Set([...ids, ...space.reportIds])] })}
         onClose={onClose}
       />
@@ -153,8 +159,8 @@ function Picker({
   }
   return (
     <ItemPicker
-      title="添加资料"
-      emptyText="资料库里没有可添加的资料"
+      title={t('pickSourcesTitle')}
+      emptyText={t('pickSourcesEmpty')}
       items={sourceItems(data.sources, space.sourceIds)}
       onAdd={(ids) => onUpdate({ sourceIds: [...new Set([...space.sourceIds, ...ids])] })}
       onClose={onClose}
@@ -167,12 +173,12 @@ function without(ids: readonly number[], removed: readonly number[]): number[] {
   return ids.filter((v) => !gone.has(v))
 }
 
-function reportItems(reports: readonly ReportSummaryV[], owned: readonly number[]): PickerItem[] {
+function reportItems(reports: readonly ReportSummaryV[], owned: readonly number[], locale: Locale): PickerItem[] {
   const taken = new Set(owned)
   return reports.slice(0, PICKER_REPORTS).flatMap((r) =>
     taken.has(r.id)
       ? []
-      : [{ id: r.id, label: r.title ?? readableQuestion(r.question), meta: rowTimeOf(r.created_at) }],
+      : [{ id: r.id, label: r.title ?? readableQuestion(r.question), meta: rowTimeOf(r.created_at, locale) }],
   )
 }
 
@@ -184,9 +190,10 @@ function sourceItems(sources: readonly SourceV[], owned: readonly number[]): Pic
 }
 
 function NotFound() {
+  const t = useTranslations(NS)
   return (
     <div className="flex min-h-full flex-col">
-      <Toolbar crumb="研究空间" title="找不到这个空间" more={false} />
+      <Toolbar crumb={t('crumb')} title={t('notFoundTitle')} more={false} />
       <SpaceMissing />
     </div>
   )

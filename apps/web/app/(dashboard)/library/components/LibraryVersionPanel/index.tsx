@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useTranslations } from 'use-intl'
 
 import {
   fetchSourceCitations,
@@ -12,6 +13,8 @@ import { Loader } from '@/components/argus'
 import { ReportIcon, UploadIcon } from '../LibraryIcons'
 import { formatRelativeTime, type SourceGroup } from '../../lib/libraryTypes'
 import { BTN_SECONDARY_SHADOW, CARD_RING_SHADOW, FOCUS_RING } from '../../lib/styles'
+
+const NS = 'library.versionPanel'
 
 /**
  * 资料行展开后的详情面板。
@@ -45,9 +48,11 @@ export function LibraryVersionPanel({
   onUploadVersion,
   onPreview,
 }: LibraryVersionPanelProps) {
+  const t = useTranslations(NS)
   const [versions, setVersions] = useState<SourceVersionV[] | null>(null)
   const [citations, setCitations] = useState<SourceCitationV[] | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  // 存字典 key 而不是文案：切换语言时错误提示跟着换。
+  const [loadError, setLoadError] = useState<'versions' | 'citations' | null>(null)
 
   const primaryId = group.primary.id
 
@@ -62,7 +67,7 @@ export function LibraryVersionPanel({
         return data
       })
       .catch(() => {
-        if (!cancelled) setLoadError('版本清单加载失败')
+        if (!cancelled) setLoadError('versions')
       })
 
     void fetchSourceCitations(primaryId, controller.signal)
@@ -71,7 +76,7 @@ export function LibraryVersionPanel({
         return data
       })
       .catch(() => {
-        if (!cancelled) setLoadError('引用记录加载失败')
+        if (!cancelled) setLoadError('citations')
       })
 
     return () => {
@@ -82,17 +87,17 @@ export function LibraryVersionPanel({
 
   return (
     <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2.5">
-      <section aria-label="版本" className="rounded-[12px] bg-subtle px-3 pt-2.5 pb-2">
-        <h3 className="mb-1 text-[12px] font-semibold text-body-secondary">版本</h3>
+      <section aria-label={t('versions')} className="rounded-[12px] bg-subtle px-3 pt-2.5 pb-2">
+        <h3 className="mb-1 text-[12px] font-semibold text-body-secondary">{t('versions')}</h3>
 
         {loadError ? (
           <p role="alert" className="py-1 text-[12px] text-caution">
-            {loadError}
+            {t(`loadError.${loadError}`)}
           </p>
         ) : null}
 
         {versions === null && !loadError ? (
-          <Loader label="加载中…" className="py-1 text-[12px]" />
+          <Loader label={t('loading')} className="py-1 text-[12px]" />
         ) : null}
 
         {versions?.toSorted((a, b) => b.version_no - a.version_no).map((version) => (
@@ -108,11 +113,11 @@ export function LibraryVersionPanel({
 
         <label className="mt-1 flex h-7 w-fit cursor-pointer items-center gap-1.5 bg-transparent px-1 text-[12.5px] text-control has-focus-visible:outline-2 has-focus-visible:outline-evidence">
           <UploadIcon size={13} strokeWidth={2} />
-          上传新版本
+          {t('uploadVersion')}
           <input
             type="file"
             className="sr-only"
-            aria-label="上传新版本"
+            aria-label={t('uploadVersion')}
             onChange={(e) => {
               const file = e.target.files?.[0]
               e.target.value = ''
@@ -122,17 +127,17 @@ export function LibraryVersionPanel({
         </label>
       </section>
 
-      <section aria-label="引用它的研究" className="rounded-[12px] bg-subtle px-3 py-2.5">
+      <section aria-label={t('citedByResearch')} className="rounded-[12px] bg-subtle px-3 py-2.5">
         <h3 className="mb-1.5 text-[12px] font-semibold text-body-secondary">
-          引用它的研究
+          {t('citedByResearch')}
         </h3>
 
         {citations === null && !loadError ? (
-          <Loader label="加载中…" className="py-1 text-[12px]" />
+          <Loader label={t('loading')} className="py-1 text-[12px]" />
         ) : null}
 
         {citations?.length === 0 ? (
-          <p className="py-1 text-[12px] text-body-tertiary">还没有研究引用过它</p>
+          <p className="py-1 text-[12px] text-body-tertiary">{t('noCitations')}</p>
         ) : null}
 
         {citations?.map((citation) => (
@@ -158,13 +163,15 @@ function VersionRow({
   onActivate: (sourceId: number) => void
   onPreview: (sourceId: number) => void
 }) {
+  const t = useTranslations('library')
+  const uploadedAt = formatRelativeTime(version.created_at)
   const marker = version.is_active ? (
     <span className="h-4 w-4 shrink-0 rounded-full border-[5px] border-evidence bg-surface">
-      <span className="sr-only">当前生效</span>
+      <span className="sr-only">{t('versionPanel.active')}</span>
     </span>
   ) : (
     <span className="h-4 w-4 shrink-0 rounded-full border-[1.5px] border-strong bg-surface">
-      <span className="sr-only">未生效</span>
+      <span className="sr-only">{t('versionPanel.inactive')}</span>
     </span>
   )
   const cited = citationCount > 0
@@ -183,23 +190,27 @@ function VersionRow({
         </span>
         {version.is_active ? (
           <span className="rounded-pill bg-evidence-tint px-[7px] text-[12px] leading-[19px] font-semibold text-evidence-text">
-            生效中
+            {t('versionPanel.activeBadge')}
           </span>
         ) : null}
         <span className="text-[12.5px] text-body-secondary">
-          {formatRelativeTime(version.created_at)}上传
+          {t('versionPanel.uploadedAt', {
+            time: t(`relativeTime.${uploadedAt.key}`, { count: uploadedAt.count }),
+          })}
         </span>
         {version.is_active ? null : (
           <span className="text-[12.5px] text-body-tertiary">
-            {cited ? `被 ${citationCount} 份研究引用` : '还没被引用'}
+            {cited ? t('row.citedBy', { count: citationCount }) : t('row.notCited')}
           </span>
         )}
         <span className="flex-1" />
         {version.is_active && cited ? (
-          <span className="text-[12.5px] text-evidence-text">被 {citationCount} 份研究引用</span>
+          <span className="text-[12.5px] text-evidence-text">
+            {t('row.citedBy', { count: citationCount })}
+          </span>
         ) : null}
         {version.is_active && !cited ? (
-          <span className="text-[12.5px] text-body-tertiary">还没被引用</span>
+          <span className="text-[12.5px] text-body-tertiary">{t('row.notCited')}</span>
         ) : null}
         {/* 没建好索引的版本没有正文：按钮禁用，原因由右边 VersionAction 的文字说明。 */}
         <button
@@ -208,13 +219,13 @@ function VersionRow({
           disabled={version.status !== 'indexed'}
           className={`h-[26px] rounded-[7px] bg-transparent px-2 text-[12.5px] text-control disabled:cursor-not-allowed disabled:text-body-tertiary ${FOCUS_RING}`}
         >
-          预览这一版
+          {t('versionPanel.previewVersion')}
         </button>
         <VersionAction version={version} onActivate={onActivate} />
       </div>
       {highlighted && !version.is_active ? (
         <p className="m-0 pb-2 pl-[26px] text-[12px] text-evidence-text">
-          报告引用的是这一版（已归档）
+          {t('versionPanel.citedArchived')}
         </p>
       ) : null}
     </div>
@@ -235,8 +246,9 @@ function VersionAction({
   version: SourceVersionV
   onActivate: (sourceId: number) => void
 }) {
+  const t = useTranslations(NS)
   if (version.status !== 'indexed') {
-    const text = version.status === 'failed' ? '没能处理' : '还在处理'
+    const text = version.status === 'failed' ? t('failed') : t('stillProcessing')
     return <span className="text-[12.5px] text-body-tertiary">{text}</span>
   }
   if (version.is_active) {
@@ -248,13 +260,14 @@ function VersionAction({
       onClick={() => onActivate(version.id)}
       className={`h-[26px] rounded-[7px] bg-surface px-2.5 text-[12.5px] text-title ${BTN_SECONDARY_SHADOW} ${FOCUS_RING}`}
     >
-      设为生效版
+      {t('setActive')}
     </button>
   )
 }
 
 /** 「引用它的研究」里的一张卡。 */
 function CitationCard({ citation }: { citation: SourceCitationV }) {
+  const t = useTranslations(NS)
   return (
     <a
       href={`/report/${citation.report_id}`}
@@ -269,16 +282,16 @@ function CitationCard({ citation }: { citation: SourceCitationV }) {
         </span>
         <span className="mt-0.5 flex items-center gap-1.5 text-[12px] text-body-secondary">
           {citation.pages.length > 0 ? (
-            <span>引用了第 {citation.pages.join('、')} 页</span>
+            <span>{t('citedPages', { pages: citation.pages.join(t('pageSeparator')) })}</span>
           ) : (
-            <span>引用了 {citation.cite_count} 处</span>
+            <span>{t('citedTimes', { count: citation.cite_count })}</span>
           )}
           <span className="inline-flex h-[15px] min-w-[15px] items-center justify-center rounded-[4px] bg-evidence-tint text-[12px] leading-none font-semibold text-evidence-text">
             {citation.cite_count}
           </span>
         </span>
       </span>
-      <span className="whitespace-nowrap text-[12.5px] text-control">打开报告 ↗</span>
+      <span className="whitespace-nowrap text-[12.5px] text-control">{t('openReport')}</span>
     </a>
   )
 }

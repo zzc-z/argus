@@ -1,3 +1,7 @@
+'use client'
+
+import { useTranslations } from 'use-intl'
+
 import { SkeletonToolbar } from '@/components/argus'
 
 import { GhostGraph } from '../GhostGraph'
@@ -13,10 +17,11 @@ import { GraphStage } from '../GraphStage'
  * 不走 `LoaderFrame` 的延迟淡入：底图是页面加载态的一部分，延迟出现反而会闪一下空白。
  */
 export function GraphSkeleton() {
+  const t = useTranslations('graph')
   return (
     <div aria-busy="true" className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <SkeletonToolbar title="知识图谱" />
-      <output className="sr-only">正在打开知识图谱…</output>
+      <SkeletonToolbar title={t('page.title')} />
+      <output className="sr-only">{t('skeleton.opening')}</output>
       <GraphStage>
         <GhostGraph seed={23} count={34} />
       </GraphStage>

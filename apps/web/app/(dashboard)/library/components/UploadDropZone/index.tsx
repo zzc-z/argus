@@ -1,6 +1,8 @@
 'use client'
 
 import { useRef, useState, type ChangeEvent, type DragEvent } from 'react'
+import { useTranslations } from 'use-intl'
+
 import { FilePaper } from '../LibraryFileIcon'
 import { InfoIcon } from '../LibraryIcons'
 import { BTN_PRIMARY_SHADOW, FOCUS_RING } from '../../lib/styles'
@@ -32,6 +34,7 @@ function rejectedNames(files: File[]): string[] {
 }
 
 export function UploadDropZone({ onFilesSelected }: UploadDropZoneProps) {
+  const t = useTranslations('library.dropZone')
   const [dragOver, setDragOver] = useState(false)
   const [rejected, setRejected] = useState<string[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
@@ -106,13 +109,13 @@ export function UploadDropZone({ onFilesSelected }: UploadDropZoneProps) {
       </div>
 
       <div className="flex items-center gap-2.5 text-[15px] font-semibold">
-        把文件拖到这里，或
+        {t('dragHere')}
         <button
           type="button"
           onClick={onClick}
           className={`h-8 rounded-pill bg-btn-primary px-3.5 text-[13.5px] font-medium text-btn-primary-text ${BTN_PRIMARY_SHADOW} ${FOCUS_RING}`}
         >
-          选择文件
+          {t('chooseFiles')}
         </button>
         <input
           ref={inputRef}
@@ -124,18 +127,17 @@ export function UploadDropZone({ onFilesSelected }: UploadDropZoneProps) {
         />
       </div>
       <p className="mt-2 mb-0 text-[12.5px] leading-[18px] text-body-secondary">
-        PDF、Word（.docx）、网页（.html、.htm）、Markdown、纯文本，单个文件不超过 50MB
+        {t('formats')}
       </p>
       {/* 「扫描件暂不支持」对应后端 PdfParser——PDF 提不出文字时直接抛 ParseError，
           后端没有 OCR。「.doc」后端 415。 */}
       <p className="mt-1 mb-0 flex items-center gap-[5px] text-[12px] text-body-tertiary">
         <InfoIcon size={12} strokeWidth={2.2} />
-        扫描件 PDF 暂不支持；旧版 .doc 请先另存为 .docx
+        {t('scanNotice')}
       </p>
       {rejected.length > 0 ? (
         <p className="mt-2 mb-0 text-[12.5px] text-caution" role="alert">
-          不支持的文件类型：{rejected.join('、')}。仅支持 PDF / DOCX / Markdown / TXT /
-          HTML。（.doc 是 Word 旧版二进制格式，请另存为 .docx 或导出 PDF）
+          {t('rejected', { names: rejected.join(t('nameSeparator')) })}
         </p>
       ) : null}
     </div>

@@ -10,13 +10,15 @@
 
 import type { ReportSummaryV } from '@/lib/api/reports'
 import { formatMonthDay } from '@/lib/format/date'
+import type { Locale } from '@/lib/i18n/config'
 
 export type Range = '7d' | '30d' | 'all'
 
-export const RANGES: ReadonlyArray<{ value: Range; label: string; days: number | null }> = [
-  { value: '7d', label: '近 7 天', days: 7 },
-  { value: '30d', label: '近 30 天', days: 30 },
-  { value: 'all', label: '全部', days: null },
+/** 区间的文案在字典 `overview.ranges.<value>` 里。 */
+export const RANGES: ReadonlyArray<{ value: Range; days: number | null }> = [
+  { value: '7d', days: 7 },
+  { value: '30d', days: 30 },
+  { value: 'all', days: null },
 ]
 
 const DAY_MS = 86_400_000
@@ -104,15 +106,21 @@ export interface Bucket {
   outputTokens: number
 }
 
-function dayLabel(ms: number): string {
-  return formatMonthDay(new Date(ms))
+function dayLabel(ms: number, locale: Locale): string {
+  return formatMonthDay(new Date(ms), locale)
 }
 
 /**
  * 分桶：区间内每天一个（没有研究的天也占位，柱状图才是连续的时间轴）；
- * 「全部」跨度太长时改成每周一个（周一起）。
+ * 「全部」跨度太长时改成每周一个（周一起）。`weekOf` 把日期写成「某天那周」。
  */
-export function bucketsOf(reports: readonly ReportSummaryV[], range: Range, now: number): Bucket[] {
+export function bucketsOf(
+  reports: readonly ReportSummaryV[],
+  range: Range,
+  now: number,
+  locale: Locale,
+  weekOf: (day: string) => string,
+): Bucket[] {
   const { from } = rangeStart(range, now)
   const earliest = Math.min(now, ...reports.map(timeOf))
   const first = startOfDay(from ?? earliest)
@@ -128,7 +136,7 @@ export function bucketsOf(reports: readonly ReportSummaryV[], range: Range, now:
     const rs = byBucket.get(i) ?? []
     return {
       start,
-      label: weekly ? `${dayLabel(start)}那周` : dayLabel(start),
+      label: weekly ? weekOf(dayLabel(start, locale)) : dayLabel(start, locale),
       runs: rs.length,
       inputTokens: sum(rs.map((r) => r.input_tokens)),
       outputTokens: sum(rs.map((r) => r.output_tokens)),
@@ -154,17 +162,23 @@ export function axisTicks(maxValue: number): number[] {
 }
 
 /** 「3 分 42 秒」「48 秒」。 */
-export function durationText(ms: number): { value: string; unit: string }[] {
+export function durationText(ms: number, unit: { min: string; sec: string }): { value: string; unit: string }[] {
   const s = Math.round(ms / 1000)
-  if (s < 60) return [{ value: String(s), unit: '秒' }]
+  if (s < 60) return [{ value: String(s), unit: unit.sec }]
   return [
-    { value: String(Math.floor(s / 60)), unit: '分' },
-    { value: String(s % 60).padStart(2, '0'), unit: '秒' },
+    { value: String(Math.floor(s / 60)), unit: unit.min },
+    { value: String(s % 60).padStart(2, '0'), unit: unit.sec },
   ]
 }
 
-/** Token 数的中文写法：「186 万」「8,420」。 */
-export function tokenText(n: number): { value: string; unit: string } {
+const EN_COMPACT = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
+
+/**
+ * Token 数的写法：中文「186 万」「8,420」；英文「1.9M」「12.3K」「8,420」。
+ * 「万」是中文特有的数位，换语言不是换个词，所以按语言分支而不是查字典。
+ */
+export function tokenText(n: number, locale: Locale): { value: string; unit: string } {
+  if (locale === 'en') return { value: n >= 10_000 ? EN_COMPACT.format(n) : n.toLocaleString('en'), unit: '' }
   if (n >= 10_000) return { value: (n / 10_000).toFixed(n >= 1_000_000 ? 0 : 1), unit: '万' }
   return { value: n.toLocaleString('zh-CN'), unit: '' }
 }

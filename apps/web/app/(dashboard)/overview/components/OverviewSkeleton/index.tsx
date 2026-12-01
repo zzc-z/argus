@@ -1,3 +1,5 @@
+import { useTranslations } from 'use-intl'
+
 import { WarnIcon } from '@/components/argus'
 
 /**
@@ -22,11 +24,12 @@ export interface OverviewSkeletonProps {
   failure: { reason: string; onRetry: () => void } | null
 }
 
-const TILES = ['研究次数', '平均用时', 'Token 用量', '引用']
+/** 标题取 `overview.tiles.<key>` / `overview.charts.<title>`。 */
+const TILES = ['count', 'avgDuration', 'tokens', 'citations'] as const
 const CHARTS = [
-  { title: '每天的研究次数', step: 53 },
-  { title: '每天的 Token 用量', step: 37 },
-]
+  { title: 'runsTitle', step: 53 },
+  { title: 'tokensTitle', step: 37 },
+] as const
 const BARS = Array.from({ length: 24 }, (_, i) => i)
 /** 「最常被引用的资料」真实渲染 6 行（`TOP_N`），行高 33.5px。 */
 const TOP_ROWS = ['w-[58%]', 'w-[44%]', 'w-[66%]', 'w-[52%]', 'w-[72%]', 'w-[48%]'] as const
@@ -38,13 +41,14 @@ const CARD = 'rounded-card bg-surface px-4 pt-3.5 pb-4 shadow-[0_0_0_0.5px_var(-
 const CARD_CHART = 'rounded-card bg-surface px-4 pt-3.5 pb-3 shadow-[0_0_0_0.5px_var(--ring),var(--shadow-stack-list)]'
 
 export function OverviewSkeleton({ total, failure }: OverviewSkeletonProps) {
+  const t = useTranslations('overview')
   return (
     <>
       {failure ? <FailureBar reason={failure.reason} onRetry={failure.onRetry} /> : null}
       <div aria-hidden="true" className="grid grid-cols-4 gap-3.5">
         {TILES.map((title) => (
           <div key={title} className={CARD}>
-            <p className="m-0 text-[12.5px] font-medium text-body-secondary">{title}</p>
+            <p className="m-0 text-[12.5px] font-medium text-body-secondary">{t(`tiles.${title}`)}</p>
             {failure ? (
               <p className="mt-1.5 mb-0 text-[28px] leading-[34px] font-semibold text-disabled">—</p>
             ) : (
@@ -57,7 +61,7 @@ export function OverviewSkeleton({ total, failure }: OverviewSkeletonProps) {
       <div aria-hidden="true" className="grid grid-cols-2 gap-3.5">
         {CHARTS.map((chart) => (
           <div key={chart.title} className={`${CARD_CHART} flex h-[255px] flex-col`}>
-            <p className="mt-0 mb-2 text-[14px] leading-[21px] font-semibold text-disabled">{chart.title}</p>
+            <p className="mt-0 mb-2 text-[14px] leading-[21px] font-semibold text-disabled">{t(`charts.${chart.title}`)}</p>
             <div className="flex h-[200px] flex-1 items-end justify-around gap-1.5 border-b border-divider">
               {BARS.map((bar) => (
                 <span
@@ -73,7 +77,7 @@ export function OverviewSkeleton({ total, failure }: OverviewSkeletonProps) {
       {/* 底部两张排行卡：真实页面有，数据到达前也要占住位置（`page.tsx` 的 `Dashboard`）。 */}
       <div aria-hidden="true" className="grid grid-cols-2 gap-3.5">
         <div className={`${CARD_CHART} flex h-[275px] flex-col`}>
-          <p className="mt-0 mb-2 text-[14px] leading-[21px] font-semibold text-disabled">最常被引用的资料</p>
+          <p className="mt-0 mb-2 text-[14px] leading-[21px] font-semibold text-disabled">{t('dashboard.topSources')}</p>
           <div className="flex flex-col">
             {TOP_ROWS.map((w, i) => (
               <div key={i} className="grid h-[33.5px] grid-cols-[18px_minmax(0,1fr)_140px_36px] items-center gap-2.5 px-1">
@@ -86,7 +90,7 @@ export function OverviewSkeleton({ total, failure }: OverviewSkeletonProps) {
           </div>
         </div>
         <div className={`${CARD_CHART} flex h-[275px] flex-col`}>
-          <p className="mt-0 mb-2 text-[14px] leading-[21px] font-semibold text-disabled">用时最长的研究</p>
+          <p className="mt-0 mb-2 text-[14px] leading-[21px] font-semibold text-disabled">{t('dashboard.slowRuns')}</p>
           <div className="flex flex-col">
             <div className="h-[30.25px] border-b-[0.5px] border-divider" />
             {SLOW_ROWS.map((_, i) => (
@@ -97,7 +101,7 @@ export function OverviewSkeleton({ total, failure }: OverviewSkeletonProps) {
       </div>
       {failure ? null : (
         <output className="block text-center text-[13px] text-body-secondary">
-          {total === null ? '正在汇总研究…' : `正在汇总 ${total} 次研究…`}
+          {total === null ? t('skeleton.summarizing') : t('skeleton.summarizingCount', { total })}
         </output>
       )}
     </>
@@ -105,16 +109,17 @@ export function OverviewSkeleton({ total, failure }: OverviewSkeletonProps) {
 }
 
 function FailureBar({ reason, onRetry }: { reason: string; onRetry: () => void }) {
+  const t = useTranslations('overview.skeleton')
   return (
     <div role="alert" className="flex items-center gap-2.5 rounded-[12px] bg-caution-bg px-3.5 py-2.5 text-[13px] text-caution">
       <WarnIcon />
-      <span className="min-w-0 break-words">没能加载统计：{reason}。</span>
+      <span className="min-w-0 break-words">{t('failure', { reason })}</span>
       <button
         type="button"
         onClick={onRetry}
         className="ml-auto h-7 shrink-0 rounded-pill bg-surface px-3 text-[12.5px] font-medium focus-visible:outline-2 focus-visible:outline-evidence"
       >
-        重试
+        {t('retry')}
       </button>
     </div>
   )

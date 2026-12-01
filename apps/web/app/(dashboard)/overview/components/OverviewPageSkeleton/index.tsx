@@ -1,3 +1,7 @@
+'use client'
+
+import { useTranslations } from 'use-intl'
+
 import { SkeletonToolbar } from '@/components/argus'
 
 import { RANGES } from '../../lib/stats'
@@ -13,9 +17,10 @@ import { OverviewSkeleton } from '../OverviewSkeleton'
 const DEFAULT_RANGE = '30d'
 
 export function OverviewPageSkeleton() {
+  const t = useTranslations('overview')
   return (
     <div className="flex min-h-full flex-col">
-      <SkeletonToolbar title="概览" />
+      <SkeletonToolbar title={t('page.title')} />
       <div className="px-10 pt-1 pb-12">
         <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-3.5">
           <span aria-hidden="true" className="flex gap-0.5 self-end rounded-pill bg-muted p-[3px]">
@@ -28,7 +33,7 @@ export function OverviewPageSkeleton() {
                     : 'text-body-secondary'
                 }`}
               >
-                {r.label}
+                {t(`ranges.${r.value}`)}
               </span>
             ))}
           </span>

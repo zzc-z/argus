@@ -17,6 +17,7 @@
 
 import { useRouter } from 'next/navigation'
 import { use, useEffect, useRef, useState } from 'react'
+import { useLocale, useTranslations } from 'use-intl'
 
 import { ReportFeedback } from '@/components/argus/FeedbackButtons'
 import { Toolbar } from '@/components/shell/Toolbar'
@@ -24,11 +25,12 @@ import { fetchReport, type ReportCitationV, type ReportDetailV } from '@/lib/api
 import type { ReferenceV } from '@/lib/api/sse'
 import { fetchChunks } from '@/lib/api/sources'
 import { formatClockLoose, formatYearMonthDay } from '@/lib/format/date'
+import type { Locale } from '@/lib/i18n/config'
 
 import { CollapsibleComposer } from '../../explore/components/CollapsibleComposer'
 import { ReportBody, type DoubtInfo, type ReportCitation } from '../../explore/components/ReportBody'
 import { SourceList } from '../../explore/components/SourceList'
-import { SLASH_COMMANDS, type SlashCommand } from '../../explore/constants'
+import { slashCommands, type SlashCommand } from '../../explore/constants'
 import { formatDuration } from '../../explore/formatElapsed'
 
 import { ReportSkeleton } from './components/ReportSkeleton'
@@ -50,6 +52,7 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
   const { id } = use(params)
   const reportId = Number(id)
   const idValid = Number.isInteger(reportId) && reportId > 0
+  const t = useTranslations('research.reportPage')
 
   const [result, setResult] = useState<LoadResult | null>(null)
 
@@ -66,7 +69,8 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
         if (cancelled) return
         setResult({
           kind: 'error',
-          message: err instanceof Error ? err.message : '加载失败',
+          // 空串 = 没有具体原因，渲染时补兜底文案（effect 不依赖 t，切语言不重拉）。
+          message: err instanceof Error ? err.message : '',
           loadedFor: reportId,
         })
       }
@@ -78,11 +82,11 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
     }
   }, [reportId, idValid])
 
-  if (!idValid) return <PageState title="报告" text="报告编号无效" alert />
+  if (!idValid) return <PageState title={t('title')} text={t('invalidId')} alert />
   if (!result || result.loadedFor !== reportId) return <ReportSkeleton />
 
   if (result.kind === 'error') {
-    return <PageState title="报告" text={`报告加载失败：${result.message}`} alert />
+    return <PageState title={t('title')} text={t('loadFailed', { message: result.message || t('loadFailedFallback') })} alert />
   }
   return <ReportView report={result.report} />
 }
@@ -92,6 +96,8 @@ function ReportView({ report }: { report: ReportDetailV }) {
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const router = useRouter()
+  const t = useTranslations('research.reportPage')
+  const locale = useLocale()
   const [promptValue, setPromptValue] = useState('')
   const [copied, setCopied] = useState(false)
   const { bodies, loading, prefetch } = useChunkBodies()
@@ -118,6 +124,7 @@ function ReportView({ report }: { report: ReportDetailV }) {
   const handleSubmit = (value: string) => {
     const trimmed = value.trim()
     if (!trimmed) return
+    // 「追问：」是被解析的数据格式（lib/research/threads.ts 的 FOLLOW_UP_MARK），不随界面语言变。
     const next = `${report.question}\n\n追问：${trimmed}`
     router.push(`/explore?question=${encodeURIComponent(next)}&parent=${report.id}`)
   }
@@ -145,8 +152,11 @@ function ReportView({ report }: { report: ReportDetailV }) {
 
           <div className="mt-[18px] flex items-center gap-3 text-[12.5px] text-body-secondary">
             <span>
-              {formatDate(report.created_at)} 完成，{formatDuration(report.elapsed_ms)}
-              {report.truncated ? '，正文被截断' : ''}
+              {t('completed', {
+                date: formatDate(report.created_at, locale),
+                duration: formatDuration(report.elapsed_ms, locale),
+              })}
+              {report.truncated ? t('truncated') : ''}
             </span>
             <span className="flex-1" />
             <button
@@ -154,11 +164,11 @@ function ReportView({ report }: { report: ReportDetailV }) {
               onClick={handleCopy}
               className="h-7 cursor-pointer rounded-pill bg-toolbar-pill px-3 text-[12.5px] text-control shadow-toolbar-pill transition-opacity hover:opacity-85"
             >
-              {copied ? '已复制' : '复制 Markdown'}
+              {copied ? t('copied') : t('copyMarkdown')}
             </button>
           </div>
 
-          <article className="relative mt-[26px]" aria-label="研究报告">
+          <article className="relative mt-[26px]" aria-label={t('reportLabel')}>
             <ReportBody
               key={`body-${report.id}`}
               text={report.content}
@@ -181,7 +191,7 @@ function ReportView({ report }: { report: ReportDetailV }) {
         onChange={setPromptValue}
         onSubmit={handleSubmit}
         slashVisible={promptValue === '/'}
-        slashCommands={SLASH_COMMANDS}
+        slashCommands={slashCommands(locale)}
         onSlashSelect={(cmd: SlashCommand) => setPromptValue(`${cmd.template} `)}
         inputRef={inputRef}
         scrollRef={scrollRef}
@@ -245,8 +255,8 @@ function toReference(citation: ReportCitationV): ReferenceV {
 }
 
 /** ISO → `2026年11月28日 14:32`（本地时区）。非法时间戳原样返回。 */
-function formatDate(iso: string): string {
+function formatDate(iso: string, locale: Locale): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return `${formatYearMonthDay(d)} ${formatClockLoose(d)}`
+  return `${formatYearMonthDay(d, locale)} ${formatClockLoose(d, locale)}`
 }

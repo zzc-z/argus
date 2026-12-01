@@ -5,6 +5,7 @@ import { AnimatePresence, m } from 'motion/react'
 import type { Route } from 'next'
 import Link from 'next/link'
 import { useState } from 'react'
+import { useLocale, useTranslations } from 'use-intl'
 
 import { SessionMenu } from '@/components/argus/SessionMenu'
 import type { ReportSummaryV } from '@/lib/api/reports'
@@ -22,6 +23,8 @@ import { rowTimeOf } from '../../lib/dates'
 /** 「⋯」平时藏着，悬停整行、键盘聚焦时露出来。 */
 const MENU_REVEAL = 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100'
 
+const NAMESPACE = 'research.recordThread'
+
 export interface RecordThreadProps {
   thread: ResearchThread
   onDelete: (ids: number[]) => Promise<boolean>
@@ -30,6 +33,8 @@ export interface RecordThreadProps {
 }
 
 export function RecordThread({ thread, onDelete, onRename }: RecordThreadProps) {
+  const t = useTranslations(NAMESPACE)
+  const locale = useLocale()
   const [expanded, setExpanded] = useState(false)
   const [latest] = thread.rounds
   if (!latest) return null
@@ -54,10 +59,14 @@ export function RecordThread({ thread, onDelete, onRename }: RecordThreadProps) 
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
             aria-expanded={expanded}
-            aria-label={`${expanded ? '收起' : '展开'}这组的 ${thread.rounds.length} 轮`}
+            aria-label={
+              expanded
+                ? t('collapseRounds', { count: thread.rounds.length })
+                : t('expandRounds', { count: thread.rounds.length })
+            }
             className="flex h-6 shrink-0 items-center gap-0.5 rounded-pill bg-muted px-2 text-[12px] text-body-secondary transition-colors hover:text-title focus-visible:outline-2 focus-visible:outline-evidence"
           >
-            {thread.rounds.length} 轮
+            {t('rounds', { count: thread.rounds.length })}
             <ChevronDown
               size={12}
               strokeWidth={2.4}
@@ -67,11 +76,11 @@ export function RecordThread({ thread, onDelete, onRename }: RecordThreadProps) 
           </button>
         ) : null}
         <time dateTime={latest.report.created_at} className="w-[72px] shrink-0 text-right text-[12.5px] text-body-tertiary">
-          {rowTimeOf(latest.report.created_at)}
+          {rowTimeOf(latest.report.created_at, locale)}
         </time>
         <SessionMenu
           name={thread.root}
-          deleteTarget={multi ? `这组 ${thread.rounds.length} 轮研究` : '这次研究'}
+          deleteTarget={multi ? t('deleteGroup', { count: thread.rounds.length }) : t('deleteSingle')}
           onDelete={() => onDelete(thread.rounds.map((r) => r.report.id))}
           onRename={
             onRename && rootReportId != null ? (newName) => onRename(rootReportId, newName) : undefined
@@ -110,6 +119,8 @@ function RoundRow({
   onDelete: (ids: number[]) => Promise<boolean>
   onRename?: (reportId: number, title: string) => Promise<boolean>
 }) {
+  const t = useTranslations(NAMESPACE)
+  const locale = useLocale()
   return (
     <li className="group/row flex items-center gap-3 rounded-row px-2.5 py-2 transition-colors duration-150 hover:bg-subtle">
       <Link
@@ -122,11 +133,11 @@ function RoundRow({
       </Link>
       <Stats report={round.report} />
       <time dateTime={round.report.created_at} className="w-[72px] shrink-0 text-right text-[12px] text-body-tertiary">
-        {rowTimeOf(round.report.created_at)}
+        {rowTimeOf(round.report.created_at, locale)}
       </time>
       <SessionMenu
         name={round.title}
-        deleteTarget="这一轮研究"
+        deleteTarget={t('deleteRound')}
         onDelete={() => onDelete([round.report.id])}
         onRename={onRename ? (newName) => onRename(round.report.id, newName) : undefined}
         triggerClassName={MENU_REVEAL}
@@ -152,17 +163,20 @@ function RoundMeta({ round, showFollowUp }: { round: ThreadRound; showFollowUp: 
 
 /** 统计：引用数、用时、是否截断。不用中点拼接（设计规范），各自一段。 */
 function Stats({ report }: { report: ReportSummaryV }) {
+  const t = useTranslations(NAMESPACE)
+  const locale = useLocale()
   return (
     <span className="flex shrink-0 items-center gap-2 text-[12px] text-body-tertiary">
-      <span>{report.citation_count} 处引用</span>
-      <span>{formatDuration(report.elapsed_ms)}</span>
-      {report.truncated ? <span className="text-caution">正文被截断</span> : null}
+      <span>{t('citations', { count: report.citation_count })}</span>
+      <span>{formatDuration(report.elapsed_ms, locale)}</span>
+      {report.truncated ? <span className="text-caution">{t('truncated')}</span> : null}
     </span>
   )
 }
 
 function FollowUpTag() {
+  const t = useTranslations(NAMESPACE)
   return (
-    <span className="shrink-0 rounded-[5px] bg-muted px-1 text-[12px] leading-[18px] text-body-secondary">追问</span>
+    <span className="shrink-0 rounded-[5px] bg-muted px-1 text-[12px] leading-[18px] text-body-secondary">{t('followUp')}</span>
   )
 }

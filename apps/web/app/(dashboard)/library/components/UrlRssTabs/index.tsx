@@ -1,6 +1,8 @@
 'use client'
 
 import { useRef, useState, type KeyboardEvent } from 'react'
+import { useTranslations } from 'use-intl'
+
 import { LinkIcon } from '../LibraryIcons'
 import { BTN_SECONDARY, FOCUS_RING } from '../../lib/styles'
 
@@ -34,6 +36,7 @@ function deriveTitle(url: string): string {
 }
 
 export function UrlRssTabs({ onSubmit, error, submitting }: UrlRssTabsProps) {
+  const t = useTranslations('library.urlImport')
   const [urlValue, setUrlValue] = useState('')
   const [titleValue, setTitleValue] = useState('')
   // 用户手改过标题就别再自动覆盖——「以最后一次输入为准」优先于便利性。
@@ -60,9 +63,9 @@ export function UrlRssTabs({ onSubmit, error, submitting }: UrlRssTabsProps) {
   }
 
   return (
-    <section aria-label="从网址导入" className="flex flex-col gap-2">
+    <section aria-label={t('label')} className="flex flex-col gap-2">
       <div className="flex items-center gap-2.5">
-        <span className="shrink-0 text-[12.5px] font-semibold text-body-secondary">或从网址导入</span>
+        <span className="shrink-0 text-[12.5px] font-semibold text-body-secondary">{t('orImport')}</span>
         <label className="flex h-[34px] min-w-0 flex-1 items-center gap-2 rounded-row bg-surface px-2.5 shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_16%,transparent),inset_0_1px_2px_rgb(0_0_0/0.04)] focus-within:outline-2 focus-within:outline-evidence">
           <LinkIcon size={14} className="shrink-0 text-body-tertiary" />
           <input
@@ -71,8 +74,8 @@ export function UrlRssTabs({ onSubmit, error, submitting }: UrlRssTabsProps) {
             onChange={(e) => onUrlChange(e.target.value)}
             onKeyDown={onKeyDown}
             className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] text-title outline-none placeholder:text-body-tertiary"
-            placeholder="粘贴论文、新闻或研报页面的网址，会抓取并解析正文"
-            aria-label="网址"
+            placeholder={t('placeholder')}
+            aria-label={t('urlLabel')}
             data-testid="url-input"
           />
         </label>
@@ -83,13 +86,13 @@ export function UrlRssTabs({ onSubmit, error, submitting }: UrlRssTabsProps) {
           className={`h-[34px] shrink-0 rounded-row px-3.5 text-[13px] font-medium disabled:opacity-40 ${BTN_SECONDARY} ${FOCUS_RING}`}
           data-testid="url-submit"
         >
-          {submitting ? '提交中…' : '导入'}
+          {submitting ? t('submitting') : t('submit')}
         </button>
       </div>
       {urlValue.trim() ? (
         <label className="flex items-center gap-2.5">
           <span className="shrink-0 text-[12.5px] font-semibold text-body-secondary">
-            资料名称（默认取自网址，可改）
+            {t('titleHint')}
           </span>
           <span className="flex h-[34px] min-w-0 flex-1 items-center gap-2 rounded-row bg-surface px-2.5 shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_16%,transparent),inset_0_1px_2px_rgb(0_0_0/0.04)] focus-within:outline-2 focus-within:outline-evidence">
             <input
@@ -100,7 +103,7 @@ export function UrlRssTabs({ onSubmit, error, submitting }: UrlRssTabsProps) {
                 setTitleValue(e.target.value)
               }}
               className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] text-title outline-none placeholder:text-body-tertiary"
-              aria-label="资料名称"
+              aria-label={t('titleLabel')}
               data-testid="url-title"
             />
           </span>

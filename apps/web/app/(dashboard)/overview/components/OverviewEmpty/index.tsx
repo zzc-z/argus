@@ -5,9 +5,12 @@ import { m } from 'motion/react'
 import type { Route } from 'next'
 import Link from 'next/link'
 import { useEffect, useState, type ReactNode } from 'react'
+import { useTranslations } from 'use-intl'
 
 import { fetchCredentials } from '@/lib/api/settings'
 import { enterVariants, staggerContainer } from '@/lib/motion'
+
+const NS = 'overview.empty'
 
 /**
  * 概览空状态（第二版）：还没有研究时。上面是「开始使用」清单，下面用虚线框预告会统计什么。
@@ -30,17 +33,17 @@ interface Step {
 /** 清单里的按钮比页面上的胶囊按钮矮一档（画板 30px），单独写一份，不靠覆盖类名。 */
 const ACTION =
   'inline-flex h-[30px] shrink-0 items-center rounded-pill bg-btn-primary px-3 text-[13px] font-medium text-btn-primary-text no-underline shadow-btn-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-evidence'
-const PREVIEW_TILES = [
-  { title: '研究次数', note: '每完成一次研究算一次，追问也算' },
-  { title: '平均用时', note: '从提问到报告写完' },
-  { title: 'Token 用量', note: '分输入和输出，按你配置的模型计' },
-  { title: '引用', note: '报告里每个角标算一处' },
-]
+/** 标题取 `overview.tiles.<key>`，说明取 `overview.empty.preview.<key>`。 */
+const PREVIEW_TILES = ['count', 'avgDuration', 'tokens', 'citations'] as const
 const DASHED = 'rounded-card border-[1.5px] border-dashed border-strong px-4 pt-3.5 pb-4'
 
+type EmptyT = ReturnType<typeof useTranslations<'overview.empty'>>
+
 export function OverviewEmpty({ sourceTotal }: OverviewEmptyProps) {
+  const t = useTranslations(NS)
+  const tTiles = useTranslations('overview.tiles')
   const modelReady = useModelReady()
-  const steps = stepsOf(modelReady, sourceTotal)
+  const steps = stepsOf(t, modelReady, sourceTotal)
 
   return (
     <m.div variants={staggerContainer} initial="hidden" animate="visible">
@@ -51,25 +54,25 @@ export function OverviewEmpty({ sourceTotal }: OverviewEmptyProps) {
       >
         <div>
           <h1 id="overview-empty-title" className="m-0 text-[22px] leading-[30px] font-semibold tracking-[-0.01em] text-title">
-            这里会汇总你的每一次研究
+            {t('title')}
           </h1>
           <p className="mt-2 mb-0 max-w-[400px] text-[14px] leading-[22px] text-body-secondary">
-            用了多久、花了多少 Token、引用了哪些资料，做完第一次研究就开始统计。
+            {t('subtitle')}
           </p>
         </div>
         <Checklist steps={steps} />
       </m.section>
 
       <m.div variants={enterVariants}>
-        <h2 className="mt-6 mb-2.5 text-[13px] font-medium text-body-tertiary">会统计这些</h2>
+        <h2 className="mt-6 mb-2.5 text-[13px] font-medium text-body-tertiary">{t('previewHeading')}</h2>
         <div className="grid grid-cols-4 gap-3.5">
           {PREVIEW_TILES.map((tile) => (
-            <div key={tile.title} className={DASHED}>
-              <h3 className="m-0 text-[12.5px] font-medium text-body-secondary">{tile.title}</h3>
+            <div key={tile} className={DASHED}>
+              <h3 className="m-0 text-[12.5px] font-medium text-body-secondary">{tTiles(tile)}</h3>
               <p aria-hidden="true" className="mt-1.5 mb-0 text-[28px] leading-[34px] font-semibold text-disabled">
                 —
               </p>
-              <p className="mt-1 mb-0 text-[12px] text-body-tertiary">{tile.note}</p>
+              <p className="mt-1 mb-0 text-[12px] text-body-tertiary">{t(`preview.${tile}`)}</p>
             </div>
           ))}
         </div>
@@ -101,32 +104,32 @@ function useModelReady(): boolean | null {
 }
 
 /** 清单三项。这一屏只在没有研究时出现，所以第三项一定未完成。 */
-function stepsOf(modelReady: boolean | null, sourceTotal: number): Step[] {
+function stepsOf(t: EmptyT, modelReady: boolean | null, sourceTotal: number): Step[] {
   const hasSources = sourceTotal > 0
   return [
     {
-      title: '配置模型',
+      title: t('model'),
       done: modelReady === true,
-      note: modelReady === true ? 'Anthropic 密钥已配置' : null,
-      action: modelReady === false ? <ActionLink href="/settings">去设置</ActionLink> : null,
+      note: modelReady === true ? t('modelDone') : null,
+      action: modelReady === false ? <ActionLink href="/settings">{t('goSettings')}</ActionLink> : null,
     },
     {
-      title: '上传资料',
+      title: t('upload'),
       done: hasSources,
-      note: hasSources ? `资料库里有 ${sourceTotal} 份资料` : null,
+      note: hasSources ? t('uploadDone', { count: sourceTotal }) : null,
       action: hasSources ? (
         <Link href={'/library' as Route} className="text-[12px] text-body-secondary">
-          再传几份
+          {t('uploadMore')}
         </Link>
       ) : (
-        <ActionLink href="/library">去上传</ActionLink>
+        <ActionLink href="/library">{t('goUpload')}</ActionLink>
       ),
     },
     {
-      title: '完成第一次研究',
+      title: t('firstRun'),
       done: false,
-      note: '大约 3 到 5 分钟，可以离开页面再回来',
-      action: <ActionLink href="/explore">开始研究</ActionLink>,
+      note: t('firstRunNote'),
+      action: <ActionLink href="/explore">{t('startResearch')}</ActionLink>,
     },
   ]
 }
@@ -140,12 +143,13 @@ function ActionLink({ href, children }: { href: string; children: ReactNode }) {
 }
 
 function Checklist({ steps }: { steps: readonly Step[] }) {
+  const t = useTranslations(NS)
   return (
     <div className="rounded-card bg-surface p-3 shadow-[0_0_0_0.5px_var(--ring),var(--shadow-stack-hover)]">
       <div className="flex items-baseline px-1.5 pt-0.5 pb-2 text-[13px]">
-        <h2 className="m-0 text-[13px] font-semibold text-title">开始使用</h2>
+        <h2 className="m-0 text-[13px] font-semibold text-title">{t('checklistTitle')}</h2>
         <span className="ml-auto text-[12px] text-body-tertiary tabular-nums">
-          已完成 {steps.filter((s) => s.done).length} / {steps.length}
+          {t('progress', { done: steps.filter((s) => s.done).length, total: steps.length })}
         </span>
       </div>
       <ol className="m-0 list-none p-0">
@@ -155,7 +159,7 @@ function Checklist({ steps }: { steps: readonly Step[] }) {
             <div className="min-w-0">
               <p className={`m-0 text-[13px] ${step.done ? 'font-medium text-body-secondary' : 'font-semibold text-title'}`}>
                 {step.title}
-                {step.done ? <span className="sr-only">（已完成）</span> : null}
+                {step.done ? <span className="sr-only">{t('doneSr')}</span> : null}
               </p>
               {step.note ? <p className="mt-px mb-0 text-[12px] text-body-tertiary">{step.note}</p> : null}
             </div>
@@ -189,16 +193,17 @@ const EXAMPLE_BARS = [30, 55, 20, 70, 45, 85, 35, 60, 25, 75, 50, 90, 40, 65]
 const EXAMPLE_RANKS = [88, 64, 46, 30]
 
 function PreviewCharts() {
+  const t = useTranslations('overview')
   return (
     <div className="mt-3.5 grid grid-cols-2 gap-3.5">
-      <ExampleCard title="每天的研究次数">
+      <ExampleCard title={t('charts.runsTitle')}>
         <div aria-hidden="true" className="flex flex-1 items-end justify-around gap-1.5">
           {EXAMPLE_BARS.map((height) => (
             <span key={height} className="max-w-4 flex-1 rounded bg-muted" style={{ height: `${height}%` }} />
           ))}
         </div>
       </ExampleCard>
-      <ExampleCard title="最常被引用的资料">
+      <ExampleCard title={t('dashboard.topSources')}>
         <div aria-hidden="true" className="mt-2 flex flex-col gap-3.5">
           {EXAMPLE_RANKS.map((width) => (
             <div key={width} className="grid grid-cols-[110px_1fr] items-center gap-3">
@@ -213,12 +218,13 @@ function PreviewCharts() {
 }
 
 function ExampleCard({ title, children }: { title: string; children: ReactNode }) {
+  const t = useTranslations(NS)
   return (
-    <section aria-label={`${title}（示意）`} className={`${DASHED} relative flex h-[200px] flex-col`}>
+    <section aria-label={t('exampleLabel', { title })} className={`${DASHED} relative flex h-[200px] flex-col`}>
       <h3 className="mt-0 mb-2.5 text-[13px] font-medium text-body-secondary">{title}</h3>
       {children}
       <span className="absolute top-3 right-3.5 rounded-md bg-muted px-[7px] text-[12px] leading-5 text-body-tertiary">
-        示意
+        {t('example')}
       </span>
     </section>
   )

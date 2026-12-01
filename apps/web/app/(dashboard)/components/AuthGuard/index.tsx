@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useTranslations } from 'use-intl'
 
 import { PageSkeleton } from '@/app/(dashboard)/components/PageSkeleton'
 import { useUser } from '@/lib/auth'
@@ -115,6 +116,8 @@ function FullPageSkeleton() {
  * 他的 session 可能完全正常，只是这次请求没成功。
  */
 function Unreachable({ onRetry }: { onRetry: () => Promise<void> }) {
+  const t = useTranslations('shell.authGuard')
+  const tc = useTranslations('common')
   const [busy, setBusy] = React.useState(false)
 
   return (
@@ -132,10 +135,10 @@ function Unreachable({ onRetry }: { onRetry: () => Promise<void> }) {
       }}
     >
       <p style={{ fontSize: '1rem', color: 'var(--token-on-surface, #191c1d)' }}>
-        连不上服务端，暂时无法确认登录状态。
+        {t('unreachable')}
       </p>
       <p style={{ fontSize: '0.875rem', color: 'var(--token-secondary, #575e70)' }}>
-        这通常是后端正在重启或网络不通，不是登录失效——不必重新登录。
+        {t('unreachableHint')}
       </p>
       <button
         type="button"
@@ -154,7 +157,7 @@ function Unreachable({ onRetry }: { onRetry: () => Promise<void> }) {
           opacity: busy ? 0.6 : 1,
         }}
       >
-        {busy ? '重试中…' : '重试'}
+        {busy ? t('retrying') : tc('retry')}
       </button>
     </div>
   )

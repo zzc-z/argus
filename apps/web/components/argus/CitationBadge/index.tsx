@@ -3,6 +3,7 @@
 import { AnimatePresence, m } from 'motion/react'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { useTranslations } from 'use-intl'
 
 import { EASE } from '@/lib/motion'
 
@@ -61,6 +62,7 @@ export function CitationBadge({
   doubtful = false,
   onOpenChange,
 }: CitationBadgeProps) {
+  const tBadge = useTranslations('argus.citation')
   const [open, setOpen] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -145,7 +147,7 @@ export function CitationBadge({
         ref={buttonRef}
         type="button"
         onClick={onClick}
-        aria-label={`引用 ${n}`}
+        aria-label={tBadge('label', { n })}
         // oxlint-disable-next-line react-doctor/no-tiny-text -- 画板值：17px 角标里的数字就是 10.5px
         className={`inline-flex h-[17px] w-[17px] items-center justify-center rounded-cite p-0 text-[10.5px] leading-none font-semibold transition-[background-color,box-shadow] duration-(--dur-hover) ${tone}`}
       >

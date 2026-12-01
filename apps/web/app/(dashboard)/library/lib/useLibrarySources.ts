@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslations } from 'use-intl'
 
 import { isUnauthorized } from '@/lib/api/client'
 import { fetchSources, type SourceV } from '@/lib/api/sources'
@@ -27,6 +28,7 @@ async function loadSources(signal?: AbortSignal): Promise<SourceV[]> {
  * 两边同时打请求没有意义）。
  */
 export function useLibrarySources(paused: boolean) {
+  const t = useTranslations('library.page')
   // 存的是**后端对象**而非展示行：筛选与统计都要原始 status / source_type，
   // 映射后的展示态反推不回去。
   const [sources, setSources] = useState<SourceV[]>([])
@@ -55,7 +57,7 @@ export function useLibrarySources(paused: boolean) {
         // 整页换成登录入口）。列表页再弹一条「未登录」横幅，等于把同一件事
         // 说两遍，且它会盖在筛选栏上方、看起来像筛选坏了。
         if (!isUnauthorized(err)) {
-          setErrorText(err instanceof Error ? err.message : '加载资料失败')
+          setErrorText(err instanceof Error ? err.message : '')
         }
       } finally {
         if (!controller.signal.aborted) setLoading(false)
@@ -131,9 +133,11 @@ export function useLibrarySources(paused: boolean) {
       setSources(items)
       setErrorText(null)
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : '加载资料失败')
+      setErrorText(err instanceof Error ? err.message : '')
     }
   }
 
-  return { sources, loading, errorText, setErrorText, refresh }
+  // 空串表示「出错但没有可用的错误消息」，兜底文案在这里按当前语言取：
+  // 放进 effect 会让 effect 依赖 t，切换语言时白白重拉一次列表。
+  return { sources, loading, errorText: errorText === '' ? t('loadFailed') : errorText, setErrorText, refresh }
 }

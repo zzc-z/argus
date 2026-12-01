@@ -1,6 +1,7 @@
 'use client'
 
 import * as React from 'react'
+import { useTranslations } from 'use-intl'
 import { IconSpan } from '@/components/common/IconSpan'
 import type { NotificationWithMeta } from '../../mock'
 import styles from './index.module.css'
@@ -24,7 +25,9 @@ export interface NotificationItemProps {
  * 修复数据源 / 查看归档"都是指向不存在功能的死链接，已删除。
  */
 export function NotificationItem({ item, onMarkRead, onDismiss }: NotificationItemProps) {
+  const tTime = useTranslations('api.notifications')
   const compact = isCompact(item)
+  const timeDetail = item.justNow ? tTime('justNow') : item.timeDetail
   const containerClass = compact
     ? styles.compactContainer
     : item.unread
@@ -51,7 +54,7 @@ export function NotificationItem({ item, onMarkRead, onDismiss }: NotificationIt
           </div>
           <span className={`${styles.time}`}>
             {item.time}
-            {item.timeDetail && <span className={styles.timeDetail}> · {item.timeDetail}</span>}
+            {timeDetail && <span className={styles.timeDetail}> · {timeDetail}</span>}
           </span>
         </div>
 
@@ -140,6 +143,7 @@ function ChipsRow({
   sentiment: string
   sparkline?: string
 }) {
+  const t = useTranslations('notifications.item')
   return (
     <div className={styles.chipsRow}>
       <div className={styles.chipsLeft}>
@@ -151,7 +155,7 @@ function ChipsRow({
       </div>
       {sparkline && (
         <div className={styles.sparkWrap}>
-          <span className={`${styles.sparkLabel} font-code`}>波动:</span>
+          <span className={`${styles.sparkLabel} font-code`}>{t('trend')}</span>
           <svg className={styles.spark} viewBox="0 0 64 16" fill="none" aria-hidden="true">
             <path
               d={sparkline}
@@ -204,12 +208,13 @@ function BottomActions({
   onMarkRead: () => void
   onDismiss: () => void
 }) {
+  const t = useTranslations('notifications.item')
   return (
     <div className={styles.actions}>
       <div className={styles.actionsLeft} />
       <div className={styles.actionsRight}>
-        <IconAction icon="check_circle" title="标为已读" onClick={onMarkRead} hoverTone="primary" />
-        <IconAction icon="close" title="移除该事件" onClick={onDismiss} hoverTone="default" />
+        <IconAction icon="check_circle" title={t('markRead')} onClick={onMarkRead} hoverTone="primary" />
+        <IconAction icon="close" title={t('dismiss')} onClick={onDismiss} hoverTone="default" />
       </div>
     </div>
   )

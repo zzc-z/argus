@@ -3,6 +3,7 @@
 import { AnimatePresence, m } from 'motion/react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { useTranslations } from 'use-intl'
 
 import type { SourceStatusV } from '@/lib/api/sources'
 import { DURATION, EASE, collapseVariants, enterVariants } from '@/lib/motion'
@@ -19,6 +20,8 @@ import {
   type SourceGroup,
 } from '../../lib/libraryTypes'
 import { CHIP_RING_SHADOW, FOCUS_RING } from '../../lib/styles'
+
+const NS = 'library.row'
 
 /**
  * 资料库的一行（设计稿 `LibList.dc.html`）。
@@ -71,6 +74,7 @@ export function LibraryRow({
   onUploadVersion,
   onPreview,
 }: LibraryRowProps) {
+  const t = useTranslations('library')
   const [expanded, setExpanded] = useState(focused)
   const [highlightDone, setHighlightDone] = useState(false)
   // 行已经挂载后才被定位到（同页内参数变化）：初始值管不到，要在 focused 变真时补展开。
@@ -89,6 +93,7 @@ export function LibraryRow({
   const { primary } = group
   const toggle = () => setExpanded((v) => !v)
   const rowTone = toneOf(checked, focused && !highlightDone)
+  const updatedAt = formatRelativeTime(groupUpdatedAt(group))
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -118,7 +123,7 @@ export function LibraryRow({
       >
         <RowCheckbox
           checked={checked}
-          label={`选择 ${primary.title}`}
+          label={t('row.select', { title: primary.title })}
           onToggle={() => onToggleCheck(group.key)}
         />
 
@@ -136,13 +141,13 @@ export function LibraryRow({
         <LibraryStatus status={status} stage={processingVersion(group)?.status} />
 
         <span className="whitespace-nowrap text-[12.5px] text-body-tertiary">
-          {formatRelativeTime(groupUpdatedAt(group))}
+          {t(`relativeTime.${updatedAt.key}`, { count: updatedAt.count })}
         </span>
 
         <button
           ref={toggleRef}
           type="button"
-          aria-label="展开版本"
+          aria-label={t('row.expandVersions')}
           aria-expanded={expanded}
           onClick={toggle}
           className={`flex h-7 w-7 items-center justify-center rounded-[8px] bg-transparent text-body-secondary ${FOCUS_RING}`}
@@ -225,13 +230,13 @@ function RowCheckbox({
   )
 }
 
-/** 不能预览的状态 → 禁用「预览」时给用户看的原因。已建好索引的状态不在表里。 */
-const PREVIEW_BLOCKED: Partial<Record<SourceStatusV, string>> = {
-  pending: '处理完才能预览',
-  parsing: '处理完才能预览',
-  chunking: '处理完才能预览',
-  embedding: '处理完才能预览',
-  failed: '处理失败，没有可预览的正文',
+/** 不能预览的状态 → 禁用「预览」时给用户看的原因（字典 `library.row.previewBlocked.<key>`）。已建好索引的状态不在表里。 */
+const PREVIEW_BLOCKED: Partial<Record<SourceStatusV, 'processing' | 'failed'>> = {
+  pending: 'processing',
+  parsing: 'processing',
+  chunking: 'processing',
+  embedding: 'processing',
+  failed: 'failed',
 }
 
 /** 名称 + 版本徽章；下面一行是来源说明、「拆成 N 段」、版本数、失败原因。 */
@@ -246,10 +251,12 @@ function RowTitle({
   onToggleVersions: () => void
   onPreview: () => void
 }) {
+  const t = useTranslations(NS)
   const { primary } = group
   const reasonId = useId()
   // 预览看的是代表（生效）版本：它没建好索引就没有可看的正文。
-  const previewBlocked = PREVIEW_BLOCKED[primary.status] ?? null
+  const previewBlockedKey = PREVIEW_BLOCKED[primary.status]
+  const previewBlocked = previewBlockedKey ? t(`previewBlocked.${previewBlockedKey}`) : null
   const versionCount = group.versions.length
   // 后端 `error_message` 只在 `failed` 时有值。设计稿那句「有 [N] 段没能建立索引」
   // 的数字后端没有，只显示后端给的原因原文。
@@ -267,7 +274,7 @@ function RowTitle({
           aria-describedby={previewBlocked ? reasonId : undefined}
           className={`h-5 shrink-0 rounded-pill bg-muted px-2 text-[12px] font-medium text-control disabled:cursor-not-allowed disabled:text-body-tertiary ${FOCUS_RING}`}
         >
-          预览
+          {t('preview')}
         </button>
       </div>
       <div className="mt-1 flex items-center gap-2 text-[12.5px] text-body-secondary">
@@ -277,16 +284,16 @@ function RowTitle({
           </span>
         ) : null}
         <span className="min-w-0 truncate">
-          {primary.url ? `从网址导入 ${primary.url}` : '你上传的文件'}
+          {primary.url ? t('fromUrl', { url: primary.url }) : t('uploadedFile')}
         </span>
         {status === 'processing' ? (
-          <span className="whitespace-nowrap">完成后研究就能引用它</span>
+          <span className="whitespace-nowrap">{t('citableWhenDone')}</span>
         ) : null}
         {primary.chunk_count > 0 ? (
-          <span className={`whitespace-nowrap ${CHIP}`}>拆成 {primary.chunk_count} 段</span>
+          <span className={`whitespace-nowrap ${CHIP}`}>{t('chunks', { count: primary.chunk_count })}</span>
         ) : null}
         {versionCount > 1 ? (
-          <span className={`whitespace-nowrap ${CHIP}`}>{versionCount} 个版本</span>
+          <span className={`whitespace-nowrap ${CHIP}`}>{t('versions', { count: versionCount })}</span>
         ) : null}
         {failureReason ? <span className="truncate text-caution">{failureReason}</span> : null}
       </div>
@@ -299,8 +306,11 @@ function RowTitle({
  * 同一份资料有多个版本时它是展开按钮（带小箭头），否则只是标签。
  */
 function VersionPill({ group, onToggle }: { group: SourceGroup; onToggle: () => void }) {
+  const t = useTranslations(NS)
   const { primary } = group
-  const label = primary.is_active ? `v${primary.version_no} 生效` : `v${primary.version_no}`
+  const label = primary.is_active
+    ? t('activeVersion', { version: primary.version_no })
+    : `v${primary.version_no}`
   const tone = primary.is_active
     ? 'bg-evidence-tint font-semibold text-evidence-text'
     : 'bg-muted font-medium text-control'
@@ -339,14 +349,15 @@ function CitationCell({
   status: RowStatus
   onOpen: () => void
 }) {
+  const t = useTranslations(NS)
   const count = group.primary.citation_count
 
   if (status === 'processing') {
-    return <span className="text-[12.5px] text-body-tertiary">处理完才能被引用</span>
+    return <span className="text-[12.5px] text-body-tertiary">{t('citableAfterProcessing')}</span>
   }
 
   if (count === 0) {
-    return <span className="text-[12.5px] text-body-tertiary">还没被引用</span>
+    return <span className="text-[12.5px] text-body-tertiary">{t('notCited')}</span>
   }
 
   return (
@@ -359,7 +370,7 @@ function CitationCell({
         <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-cite bg-evidence">
           <ReportIcon size={10} strokeWidth={2.4} className="text-white" />
         </span>
-        <span className="truncate">被 {count} 份研究引用</span>
+        <span className="truncate">{t('citedBy', { count })}</span>
       </button>
     </div>
   )

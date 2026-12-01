@@ -27,6 +27,8 @@ export interface NotificationBase {
   time: string
   /** Optional fine-grained timestamp, e.g. "10:42". */
   timeDetail?: string
+  /** 前端刚推送的通知：「刚刚」在渲染时按当前语言取，不把文案存进 localStorage。 */
+  justNow?: boolean
   body: string
   /** Material Symbols icon ligature shown inside the left badge square. */
   icon: string

@@ -1,12 +1,15 @@
 'use client'
 
 import { m } from 'motion/react'
+import { useTranslations } from 'use-intl'
 
 import { enterVariants, staggerContainer } from '@/lib/motion'
 import { LibraryFileIcon } from '../LibraryFileIcon'
 import { CheckIcon, WarnIcon } from '../LibraryIcons'
 import { QUEUE_STEPS, type QueueRowItem, type StepState } from '../../lib/queueTypes'
 import { BTN_SECONDARY_SHADOW, FOCUS_RING } from '../../lib/styles'
+
+const NS = 'library.queue'
 
 /**
  * 处理队列（设计稿 `LibAdd.dc.html` 的队列块）。
@@ -30,18 +33,19 @@ export interface QueueMonitorProps {
 }
 
 export function QueueMonitor({ items, onFilesSelected, onViewInLibrary }: QueueMonitorProps) {
+  const t = useTranslations(NS)
   return (
-    <section aria-label="处理队列">
+    <section aria-label={t('title')}>
       <div className="flex items-baseline gap-2.5 px-0.5 pt-0.5 pb-2">
-        <h3 className="m-0 text-[13px] font-semibold">处理队列</h3>
-        <span className="text-[12.5px] text-body-secondary">{items.length} 份</span>
+        <h3 className="m-0 text-[13px] font-semibold">{t('title')}</h3>
+        <span className="text-[12.5px] text-body-secondary">{t('count', { count: items.length })}</span>
         <span className="flex-1" />
-        <span className="text-[12px] text-body-tertiary">关掉窗口也会继续处理</span>
+        <span className="text-[12px] text-body-tertiary">{t('keepsRunning')}</span>
       </div>
 
       {items.length === 0 ? (
         <p className="m-0 rounded-[12px] bg-surface px-3 py-4 text-center text-[12.5px] text-body-secondary shadow-[0_0_0_0.5px_var(--ring)]">
-          队列为空。拖入文件或粘贴网址后，进度会显示在这里。
+          {t('empty')}
         </p>
       ) : (
         <m.ul
@@ -73,6 +77,7 @@ function QueueRow({
   onFilesSelected: (files: File[]) => void
   onViewInLibrary: () => void
 }) {
+  const t = useTranslations(NS)
   return (
     <m.li
       variants={enterVariants}
@@ -86,18 +91,18 @@ function QueueRow({
           <div className="flex items-baseline gap-2">
             <span className="min-w-0 truncate text-[13.5px] font-semibold">{item.name}</span>
             {item.isUrl ? (
-              <span className="shrink-0 text-[12px] text-body-tertiary">从网址导入</span>
+              <span className="shrink-0 text-[12px] text-body-tertiary">{t('fromUrl')}</span>
             ) : null}
           </div>
           {item.done ? (
             <div className="mt-0.5 flex items-center gap-2 text-[12px] text-body-secondary">
-              研究时会检索这份资料
+              {t('willBeRetrieved')}
               <button
                 type="button"
                 onClick={onViewInLibrary}
                 className={`bg-transparent p-0 text-[12px] font-medium text-title ${FOCUS_RING}`}
               >
-                在资料库中查看
+                {t('viewInLibrary')}
               </button>
             </div>
           ) : null}
@@ -116,6 +121,8 @@ function QueueRow({
 
 /** 行尾：进行中的绿环 + 阶段名 / 完成的绿勾 / 失败的琥珀胶囊。 */
 function RowOutcome({ item }: { item: QueueRowItem }) {
+  const t = useTranslations(NS)
+  const stageText = t(`stage.${item.stage}`)
   if (item.done) {
     return (
       <span className="flex items-center gap-1.5 text-[13px] font-medium text-evidence-text">
@@ -125,7 +132,7 @@ function RowOutcome({ item }: { item: QueueRowItem }) {
         >
           <CheckIcon size={9} strokeWidth={3.6} className="text-white" />
         </span>
-        {item.stageLabel}
+        {stageText}
       </span>
     )
   }
@@ -134,7 +141,7 @@ function RowOutcome({ item }: { item: QueueRowItem }) {
     return (
       <span className="inline-flex items-center gap-[5px] rounded-pill bg-caution-bg py-0.5 pr-[9px] pl-[7px] text-[12.5px] font-medium text-caution">
         <WarnIcon size={12} strokeWidth={2.4} />
-        {item.stageLabel}
+        {stageText}
       </span>
     )
   }
@@ -145,7 +152,7 @@ function RowOutcome({ item }: { item: QueueRowItem }) {
         aria-hidden="true"
         className="h-3 w-3 rounded-full border-2 border-evidence shadow-[0_0_0_2px_var(--green-halo)]"
       />
-      {item.stageLabel}
+      {stageText}
     </span>
   )
 }
@@ -182,17 +189,11 @@ const STEP_TEXT: Record<StepState, string> = {
   todo: 'text-body-tertiary',
 }
 
-/** 读屏前缀：状态不只靠颜色。 */
-const STEP_SR: Record<StepState, string> = {
-  done: '已完成：',
-  active: '进行中：',
-  todo: '未开始：',
-}
-
 /** 四步阶段条：排队 → 解析正文 → 拆成段落 → 建立检索索引。 */
 function StageList({ steps }: { steps: StepState[] }) {
+  const t = useTranslations(NS)
   return (
-    <ol aria-label="处理阶段" className="m-0 mt-2 ml-[34px] flex list-none items-center gap-1.5 p-0 text-[12px]">
+    <ol aria-label={t('stagesLabel')} className="m-0 mt-2 ml-[34px] flex list-none items-center gap-1.5 p-0 text-[12px]">
       {QUEUE_STEPS.map((name, index) => {
         const state = steps[index] ?? 'todo'
         const previous = steps[index - 1]
@@ -205,8 +206,9 @@ function StageList({ steps }: { steps: StepState[] }) {
             ) : null}
             <span className={`flex items-center gap-[5px] ${STEP_TEXT[state]}`}>
               <StepDot state={state} />
-              <span className="sr-only">{STEP_SR[state]}</span>
-              {name}
+              {/* 读屏前缀：状态不只靠颜色。 */}
+              <span className="sr-only">{t(`stepState.${state}`)}</span>
+              {t(`steps.${name}`)}
             </span>
           </li>
         )
@@ -223,24 +225,25 @@ function FailureBox({
   item: QueueRowItem
   onFilesSelected: (files: File[]) => void
 }) {
+  const t = useTranslations(NS)
   return (
     <div
       role="alert"
       className="mt-[9px] ml-[34px] flex items-center gap-3 rounded-row bg-caution-bg px-3 py-2.5 shadow-[inset_0_0_0_0.5px_rgb(154_77_0/0.2)]"
     >
       <div className="min-w-0 flex-1 text-[12.5px] leading-[19px] font-semibold text-caution">
-        {item.error}
+        {item.error ?? t('ingestFailed')}
       </div>
       {item.isUrl ? null : (
         <label
           className={`flex h-7 shrink-0 cursor-pointer items-center rounded-[8px] bg-surface px-[11px] text-[12.5px] font-medium text-title has-focus-visible:outline-2 has-focus-visible:outline-evidence ${BTN_SECONDARY_SHADOW}`}
         >
-          重新选择文件
+          {t('reselectFile')}
           <input
             type="file"
             multiple
             className="sr-only"
-            aria-label="重新选择文件"
+            aria-label={t('reselectFile')}
             onChange={(e) => {
               const files = [...(e.target.files ?? [])]
               e.target.value = ''

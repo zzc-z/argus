@@ -18,10 +18,3 @@ export const ERROR_500_SUMMARY = '服务端在处理这次请求时出错'
 /** 给用户的一句话建议。 */
 export const ERROR_500_SUGGESTION =
   '稍后重试；若反复出现，把下方的 trace id 与路径反馈给维护者。'
-
-/** 错误标题。 */
-export const ERROR_500_TITLE = '服务端出错了'
-
-/** 错误副标题——说明发生了什么、影响什么。 */
-export const ERROR_500_SUBTITLE =
-  '这次请求在服务端处理时失败了。如果你在 /explore 发起了一次研究，那次研究没有完成——重新提问即可，不需要清理任何东西。'

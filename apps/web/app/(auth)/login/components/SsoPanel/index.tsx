@@ -1,6 +1,7 @@
 'use client'
 
 import * as React from 'react'
+import { useTranslations } from 'use-intl'
 import { IconSpan } from '@/components/common/IconSpan'
 import styles from './index.module.css'
 
@@ -9,6 +10,7 @@ import styles from './index.module.css'
  * Owns its own open/close state (UI-only).
  */
 export function SsoPanel() {
+  const t = useTranslations('auth.sso')
   const [open, setOpen] = React.useState(false)
   return (
     <div className={styles.root}>
@@ -26,7 +28,7 @@ export function SsoPanel() {
             size={16}
             className={`${styles.toggleIcon} text-outline group-hover:text-primary-container`}
           />
-          <span className={styles.toggleText}>使用 SAML 2.0 / Okta / Azure AD 专属企业通道</span>
+          <span className={styles.toggleText}>{t('toggle')}</span>
         </div>
         <IconSpan
           name="expand_more"
@@ -38,7 +40,7 @@ export function SsoPanel() {
       <div id="sso-panel" className={`${styles.panel} ${open ? '' : styles.panelHidden}`}>
         <div className={styles.panelHeader}>
           <label className={`${styles.panelLabel} font-label-sm`}>
-            企业专属接入域名 (SSO Subdomain)
+            {t('subdomainLabel')}
           </label>
           <span className={`${styles.panelBadge} font-label-sm font-mono`}>SAML 2.0 Ready</span>
         </div>
@@ -48,7 +50,7 @@ export function SsoPanel() {
             <span className={`${styles.suffix} font-code`}>.argus.internal</span>
           </div>
           <button type="button" className={`${styles.jumpBtn} font-body-sm`}>
-            <span>跳转认证</span>
+            <span>{t('jump')}</span>
             <IconSpan name="open_in_new" size={13} />
           </button>
         </div>

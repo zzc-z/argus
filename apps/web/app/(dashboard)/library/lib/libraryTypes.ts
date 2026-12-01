@@ -22,6 +22,7 @@
  */
 
 import type { SourceStatusV, SourceTypeV, SourceV } from '@/lib/api/sources'
+import type { library } from '@/lib/i18n/messages/zh-CN/library'
 
 /** 展示态。后端 6 态压成 3 态。 */
 export type RowStatus = 'ready' | 'processing' | 'failed'
@@ -32,13 +33,8 @@ export type StatusFilter = 'all' | RowStatus
 /** 排序方式。 */
 export type SortKey = 'recent' | 'oldest' | 'name'
 
-/** 分段控件的四项。 */
-export const STATUS_FILTERS: readonly { key: StatusFilter; label: string }[] = [
-  { key: 'all', label: '全部' },
-  { key: 'ready', label: '可引用' },
-  { key: 'processing', label: '处理中' },
-  { key: 'failed', label: '需要处理' },
-]
+/** 分段控件的四项。文案在字典 `library.filterBar.status.<key>`。 */
+export const STATUS_FILTERS: readonly StatusFilter[] = ['all', 'ready', 'processing', 'failed']
 
 /**
  * 类型筛选的 key。
@@ -54,23 +50,11 @@ export const STATUS_FILTERS: readonly { key: StatusFilter; label: string }[] = [
  */
 export type TypeFilterKey = 'all' | SourceTypeV | 'md' | 'url'
 
-/** 类型选择器的选项。 */
-export const TYPE_FILTERS: readonly { key: TypeFilterKey; label: string }[] = [
-  { key: 'all', label: '全部' },
-  { key: 'pdf', label: 'PDF' },
-  { key: 'docx', label: 'DOCX' },
-  { key: 'md', label: 'MD' },
-  { key: 'text', label: '纯文本' },
-  { key: 'html', label: '网页存档' },
-  { key: 'url', label: '网址导入' },
-]
+/** 类型选择器的选项。文案在字典 `library.filterBar.type.<key>`。 */
+export const TYPE_FILTERS: readonly TypeFilterKey[] = ['all', 'pdf', 'docx', 'md', 'text', 'html', 'url']
 
-/** 排序选择器的选项。 */
-export const SORT_OPTIONS: readonly { key: SortKey; label: string }[] = [
-  { key: 'recent', label: '最近更新' },
-  { key: 'oldest', label: '最早更新' },
-  { key: 'name', label: '名称' },
-]
+/** 排序选择器的选项。文案在字典 `library.filterBar.sort.<key>`。 */
+export const SORT_OPTIONS: readonly SortKey[] = ['recent', 'oldest', 'name']
 
 /** 摄取中的中间态。 */
 const PROCESSING: ReadonlySet<SourceStatusV> = new Set<SourceStatusV>([
@@ -79,19 +63,6 @@ const PROCESSING: ReadonlySet<SourceStatusV> = new Set<SourceStatusV>([
   'chunking',
   'embedding',
 ])
-
-/**
- * 阶段中文文案（列表行里的进度说明）。设计稿 LibList 的说法是「建立检索索引中」。
- * 添加资料弹窗的队列用另一套（「正在…」，见 `queueTypes.ts`）。
- */
-export const STAGE_LABEL: Record<SourceStatusV, string> = {
-  pending: '排队中',
-  parsing: '解析正文中',
-  chunking: '拆成段落中',
-  embedding: '建立检索索引中',
-  indexed: '可引用了',
-  failed: '没能处理',
-}
 
 /**
  * 四段进度条走到第几段（0 起）。不是终态时返回 -1。
@@ -256,15 +227,17 @@ export interface FileMeta {
   label: string
   /** 色带的 fill 类名（`fill-file-*`，用在 SVG 的 rect 上）。 */
   fillClass: string
-  /** 读屏标签，逐字取自设计稿 LibList 的 aria-label。 */
-  ariaLabel: string
+  /** 读屏标签的字典 key（`library.fileType.<key>`），中文逐字取自设计稿 LibList 的 aria-label。 */
+  ariaKey: FileAriaKey
 }
 
-const FILE_PDF: FileMeta = { label: 'PDF', fillClass: 'fill-file-pdf', ariaLabel: 'PDF 文件' }
-const FILE_DOCX: FileMeta = { label: 'DOCX', fillClass: 'fill-file-docx', ariaLabel: 'Word 文件' }
-const FILE_MD: FileMeta = { label: 'MD', fillClass: 'fill-file-md', ariaLabel: 'Markdown 文件' }
-const FILE_TXT: FileMeta = { label: 'TXT', fillClass: 'fill-file-txt', ariaLabel: '纯文本文件' }
-const FILE_HTML: FileMeta = { label: 'HTML', fillClass: 'fill-file-html', ariaLabel: '网页存档' }
+export type FileAriaKey = 'pdf' | 'docx' | 'md' | 'txt' | 'html'
+
+const FILE_PDF: FileMeta = { label: 'PDF', fillClass: 'fill-file-pdf', ariaKey: 'pdf' }
+const FILE_DOCX: FileMeta = { label: 'DOCX', fillClass: 'fill-file-docx', ariaKey: 'docx' }
+const FILE_MD: FileMeta = { label: 'MD', fillClass: 'fill-file-md', ariaKey: 'md' }
+const FILE_TXT: FileMeta = { label: 'TXT', fillClass: 'fill-file-txt', ariaKey: 'txt' }
+const FILE_HTML: FileMeta = { label: 'HTML', fillClass: 'fill-file-html', ariaKey: 'html' }
 
 const BY_EXTENSION: Record<string, FileMeta> = {
   pdf: FILE_PDF,
@@ -316,18 +289,24 @@ export function formatBytes(bytes: number | null): string | null {
  * 沿用既有实现（原来的 `lib/sourceTypes.ts`），口径不变——换写法只会让
  * 同一批资料在两个页面显示成两种时间。
  */
-export function formatRelativeTime(iso: string, now: Date = new Date()): string {
+export function formatRelativeTime(iso: string, now: Date = new Date()): RelativeTime {
   const then = new Date(iso)
-  if (Number.isNaN(then.getTime())) return '—'
+  if (Number.isNaN(then.getTime())) return { key: 'unknown', count: 0 }
   const seconds = Math.max(0, (now.getTime() - then.getTime()) / 1000)
-  if (seconds < 60) return '刚刚'
+  if (seconds < 60) return { key: 'justNow', count: 0 }
   const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes} 分钟前`
+  if (minutes < 60) return { key: 'minutes', count: minutes }
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours} 小时前`
+  if (hours < 24) return { key: 'hours', count: hours }
   const days = Math.floor(hours / 24)
-  if (days < 30) return `${days} 天前`
+  if (days < 30) return { key: 'days', count: days }
   const months = Math.floor(days / 30)
-  if (months < 12) return `${months} 个月前`
-  return `${Math.floor(months / 12)} 年前`
+  if (months < 12) return { key: 'months', count: months }
+  return { key: 'years', count: Math.floor(months / 12) }
+}
+
+/** 相对时间的字典 key（`library.relativeTime.<key>`）与数值，渲染处 `t(key, { count })`。 */
+export interface RelativeTime {
+  key: keyof typeof library.relativeTime
+  count: number
 }

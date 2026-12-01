@@ -17,18 +17,21 @@ import type { VectorIndexDiagnostic } from './view'
 /** 一项服务的状态：ok = 用你自己的密钥可用，shared = 用共享密钥可用，warn = 需要处理。 */
 export type ServiceState = 'ok' | 'shared' | 'warn'
 
+/** 状态一句话的字典 key（`settings.serviceStatus.*`）。 */
+export type ServiceLabelKey = 'own' | 'shared' | 'none' | 'indexWarn' | 'ownIndexOk' | 'sharedIndexOk'
+
 export interface ServiceSummary {
   state: ServiceState
-  label: string
+  labelKey: ServiceLabelKey
 }
 
 /** 一把密钥的来历。 */
 type KeyOrigin = 'own' | 'shared' | 'none'
 
 const ORIGIN_SUMMARY: Record<KeyOrigin, ServiceSummary> = {
-  own: { state: 'ok', label: '使用你的密钥' },
-  shared: { state: 'shared', label: '使用共享密钥' },
-  none: { state: 'warn', label: '未配置' },
+  own: { state: 'ok', labelKey: 'own' },
+  shared: { state: 'shared', labelKey: 'shared' },
+  none: { state: 'warn', labelKey: 'none' },
 }
 
 /**
@@ -71,7 +74,7 @@ export function indexHealth(diagnostic: VectorIndexDiagnostic | null): IndexHeal
 export function summarizeRetrieval(c: CredentialsV, health: IndexHealth): ServiceSummary {
   const origin = ORIGIN_SUMMARY[keyOrigin(c.embedding_api_key, c.masked_key_fields, 'embedding_api_key')]
   if (origin.state === 'warn') return origin
-  if (health.state === 'warn') return { state: 'warn', label: '索引有告警' }
+  if (health.state === 'warn') return { state: 'warn', labelKey: 'indexWarn' }
   if (health.state === 'unknown') return origin
-  return { state: origin.state, label: `${origin.label}，索引正常` }
+  return { state: origin.state, labelKey: origin.state === 'ok' ? 'ownIndexOk' : 'sharedIndexOk' }
 }

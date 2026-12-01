@@ -36,12 +36,12 @@ import {
   type SetStateAction,
 } from 'react'
 import { useSearchParams } from 'next/navigation'
+import { useLocale, useTranslations } from 'use-intl'
 
 import { InspectorDrawer } from './components/InspectorDrawer'
 import {
   buildCitationPayload,
   emptyInspectorPayload,
-  type InspectorPayload,
   type SourceTextState,
 } from './inspector'
 import type { DoubtInfo, ReportCitation } from './components/ReportBody'
@@ -69,7 +69,7 @@ import {
   HTTP_ERROR_CODES,
   HTTP_ERROR_FALLBACK,
   initialNodes,
-  SLASH_COMMANDS,
+  slashCommands,
   type AgentNode,
   type Citation,
   type NodeLifecycle,
@@ -106,7 +106,29 @@ type RunState = 'idle' | 'running' | 'completed'
  * 显示出来让用户能精确反馈问题，也让「连接中断」和「key 失效」在
  * 界面上可区分——两者的处置完全不同（等 vs 改配置）。
  */
-type ErrorInfo = ErrorEventV
+/**
+ * 前端自己产生的错误：存 key 与参数，渲染时由 `errorMessageOf` 按当前语言出文案，
+ * 切换语言后已显示的错误跟着变。后端下发的错误 message 原样显示，不带 local。
+ */
+type LocalError =
+  | { key: 'malformedEvent'; type: string; detail: string }
+  | { key: 'cancelFailed'; detail: string }
+  | { key: 'connectionFailed' }
+
+type ErrorInfo = ErrorEventV & { local?: LocalError }
+
+function errorMessageOf(info: ErrorInfo, t: ReturnType<typeof useTranslations<'research.explore'>>): string {
+  switch (info.local?.key) {
+    case 'malformedEvent':
+      return t('malformedEvent', { type: info.local.type, detail: info.local.detail })
+    case 'cancelFailed':
+      return t('cancelFailed', { detail: info.local.detail })
+    case 'connectionFailed':
+      return t('connectionFailed')
+    default:
+      return info.message
+  }
+}
 
 /**
  * 把一次工具调用的首帧转成 InspectorDrawer 要的展示态。
@@ -119,7 +141,8 @@ function toToolCall(v: ToolCallEventV): ToolCall {
     id: v.call_id,
     name: v.name,
     args: JSON.stringify(v.tool_input).slice(0, 120),
-    duration: '执行中…',
+    // 空串 = 还在执行，抽屉渲染时显示「执行中…」（按界面语言）。
+    duration: '',
     // start 帧还没有结果——ok 留 null 表示「还在跑」，不是「成功」。
     // 后端保证 start 先发，所以这里正常只会看到 start 帧；仍按帧里的
     // 值取，是为了让 end 帧先到时（理论情况）也不丢失败标记。
@@ -198,7 +221,7 @@ type RunHandlers = {
   setToolCalls: Dispatch<SetStateAction<ToolCall[]>>
   setCitations: Dispatch<SetStateAction<Citation[]>>
   setQuestion: Dispatch<SetStateAction<string>>
-  setInspectorPayload: Dispatch<SetStateAction<InspectorPayload>>
+  setInspectorCitation: Dispatch<SetStateAction<Citation | null>>
   /** 模型的思考摘要（按轮分组）。画板 CardV3 的「正在想」那一行。 */
   setThinking: Dispatch<SetStateAction<ThinkingState>>
   /** 作废在飞的原文请求并清空原文区。每轮开跑时调用。 */
@@ -267,8 +290,9 @@ function applyEvent(event: SseEvent, h: RunHandlers): void {
     // 严重得多。降级成一条错误信息，已有的内容照样能看。
     h.setErrorInfo({
       code: 'malformed_event',
-      message: `收到格式异常的事件帧（${event.type}），已忽略：${err instanceof Error ? err.message : String(err)}`,
+      message: '',
       retryable: true,
+      local: { key: 'malformedEvent', type: event.type, detail: err instanceof Error ? err.message : String(err) },
     })
   }
 }
@@ -439,29 +463,11 @@ function settleFaithfulness(h: RunHandlers): void {
  * 卡片文案用设计稿的原文（ResearchEmpty.dc.html），斜杠指令的 description
  * 是给键盘用户看的，两者措辞可以不同但指向同一个模板。
  */
-const TEMPLATES: ResearchTemplate[] = [
-  {
-    title: '深度检索',
-    description: '多来源交叉核对，写成完整报告，适合技术选型和行业调研',
-    prompt: '请围绕以下主题做深度检索，多来源交叉核对，写成完整报告：',
-    icon: LayersIcon,
-    preview: 'report',
-  },
-  {
-    title: '对照矩阵',
-    description: '把几个选项按你关心的维度并排比较，每格都标出处',
-    prompt: '请以对照矩阵的形式比较以下主题的关键参数，逐项给出差异并标明出处：',
-    icon: TableIcon,
-    preview: 'matrix',
-  },
-  {
-    title: '结论摘要',
-    description: '先给结论，再列支撑它的关键证据，适合快速汇报',
-    prompt: '请把以下主题压缩成核心结论摘要，不超过 5 条：',
-    icon: ListIcon,
-    preview: 'summary',
-  },
-]
+const TEMPLATES = [
+  { key: 'research', icon: LayersIcon, preview: 'report' },
+  { key: 'compare', icon: TableIcon, preview: 'matrix' },
+  { key: 'summarize', icon: ListIcon, preview: 'summary' },
+] as const
 
 /** 一次提问开始前把所有单次运行的产物清干净。 */
 function resetForRun(h: RunHandlers, question: string): void {
@@ -480,7 +486,7 @@ function resetForRun(h: RunHandlers, question: string): void {
   h.setThinking(new Map())
   // 检查器载荷也是单次运行的产物：上一轮点开的节点/引用带着旧 latency 与
   // 旧 chunk_id，留着会让用户对着上一轮的数据看这一轮的正文。
-  h.setInspectorPayload(emptyInspectorPayload())
+  h.setInspectorCitation(null)
   // 令牌自增作废旧请求：上一轮点开的原文属于上一轮的 chunk_id，
   // 而 chunk_id 是自增主键，新一轮很可能命中不同的 id。令牌拦的是
   // 「写进 state」，abort 拦的是「继续下载」——长文档的 payload 有十几 MB，
@@ -490,9 +496,42 @@ function resetForRun(h: RunHandlers, question: string): void {
 }
 
 
+/**
+ * 原文区的原始状态：只存数据。标题（第几页第几块）与兜底错误文案在渲染时
+ * 由 `toSourceTextView` 按当前语言生成，切换语言后已打开的原文区立即跟着变。
+ */
+type SourceTextRaw =
+  | { kind: 'none' }
+  | { kind: 'loading' }
+  | { kind: 'ready'; page: number | null; index: number; body: string; citation: Citation }
+  // 引用表里有、库里 id 对不上：资料多半被重新摄取过。
+  | { kind: 'gone' }
+  // message 为空串：抛出的不是 Error，没有可用的原因。
+  | { kind: 'error'; message: string }
+
+function toSourceTextView(raw: SourceTextRaw, t: ReturnType<typeof useTranslations<'research.explore'>>): SourceTextState {
+  switch (raw.kind) {
+    case 'ready': {
+      const title =
+        raw.page == null ? t('chunk', { index: raw.index }) : t('pageChunk', { page: raw.page, index: raw.index })
+      return { kind: 'ready', title, body: raw.body, citation: raw.citation }
+    }
+    case 'gone':
+      return { kind: 'error', message: t('chunkGone') }
+    case 'error':
+      return { kind: 'error', message: raw.message || t('unknownError') }
+    default:
+      return raw
+  }
+}
+
 export default function ExplorePage() {
+  const locale = useLocale()
+  const t = useTranslations('research.explore')
   const [inspectorOpen, setInspectorOpen] = useState(false)
-  const [inspectorPayload, setInspectorPayload] = useState<InspectorPayload>(emptyInspectorPayload)
+  // 只存点开的是哪条引用；标题与说明在渲染时按当前语言生成，切换语言后立即跟着变。
+  const [inspectorCitation, setInspectorCitation] = useState<Citation | null>(null)
+  const inspectorPayload = inspectorCitation ? buildCitationPayload(inspectorCitation, locale) : emptyInspectorPayload(locale)
 
   const [promptValue, setPromptValue] = useState('')
   // Popover 仅在输入恰好是单个 '/' 时显示；输入更多字符即隐藏。
@@ -575,7 +614,7 @@ export default function ExplorePage() {
   // 原文区：点角标后按 chunk_id 拉全文。三态而非 null——「不显示」与
   // 「加载中」「拉取失败」要显示的东西完全不同，合并成一个值就会把
   // 加载态画成空白、失败态画成「这段资料没有原文」。
-  const [sourceText, setSourceText] = useState<SourceTextState>({ kind: 'none' })
+  const [sourceText, setSourceText] = useState<SourceTextRaw>({ kind: 'none' })
   // 原文拉取的竞态令牌。每次点击自增，只有令牌等于当前值的那次响应才允许
   // 写 state——连点两个角标时，先发的请求完全可能后到，不拦住就会把
   // A 的原文画到 B 的编号下面。
@@ -616,7 +655,7 @@ export default function ExplorePage() {
       setToolCalls,
       setCitations,
       setThinking,
-      setInspectorPayload,
+      setInspectorCitation,
       setQuestion,
       invalidateSourceText: () => {
         sourceAbortRef.current?.abort()
@@ -651,8 +690,9 @@ export default function ExplorePage() {
       const mapped = status != null ? HTTP_ERROR_CODES[status] : undefined
       return {
         code: mapped?.code ?? HTTP_ERROR_FALLBACK.code,
-        message: err instanceof Error ? err.message : '连接失败',
+        message: err instanceof Error ? err.message : '',
         retryable: mapped?.retryable ?? HTTP_ERROR_FALLBACK.retryable,
+        ...(err instanceof Error ? {} : { local: { key: 'connectionFailed' } as const }),
       }
     })
     // 守卫与 resolve 分支对称：结论已经收到时不能因为连接随后出错就清空。
@@ -682,7 +722,7 @@ export default function ExplorePage() {
   const handleSelectCitation = useCallback(
     async (citation: Citation) => {
       setInspectorOpen(true)
-      setInspectorPayload(buildCitationPayload(citation))
+      setInspectorCitation(citation)
 
       const token = (sourceTextToken.current += 1)
       sourceAbortRef.current?.abort()
@@ -696,18 +736,14 @@ export default function ExplorePage() {
         if (!chunk) {
           // 列表里有但 id 对不上：引用表与库已经不一致（多半是重传过资料）。
           // 说「已被重新摄取」而不是「不存在」——后者听起来像数据丢了。
-          setSourceText({ kind: 'error', message: '该切片已不存在，资料可能已被重新摄取' })
+          setSourceText({ kind: 'gone' })
           return
         }
         // 两个都显示，不做取舍。PDF 的 page 是真实页码（parser.py:77 取
         // index+1），而 PDF 是这个功能的主要场景——把它改叫「第 N 段」会让
         // 用户拿着报告去找「第 3 页」时找不到。纯文本的 page 来自 \f 分页
         // （parser.py:137），叫「页」同样准确；HTML 的 page 为 null，只显示块号。
-        const label =
-          chunk.page != null
-            ? `第 ${chunk.page} 页 · 第 ${chunk.chunk_index + 1} 块`
-            : `第 ${chunk.chunk_index + 1} 块`
-        setSourceText({ kind: 'ready', title: label, body: chunk.content, citation })
+        setSourceText({ kind: 'ready', page: chunk.page, index: chunk.chunk_index + 1, body: chunk.content, citation })
         // 同一片原文也给来源卡用——角标悬停弹出的那张卡。
         setCitationBodies((prev) =>
           prev[citation.chunk_id] === chunk.content
@@ -717,10 +753,7 @@ export default function ExplorePage() {
       } catch (err) {
         if (sourceTextToken.current !== token) return
         if (err instanceof DOMException && err.name === 'AbortError') return
-        setSourceText({
-          kind: 'error',
-          message: err instanceof Error ? err.message : '未知错误',
-        })
+        setSourceText({ kind: 'error', message: err instanceof Error ? err.message : '' })
       }
     },
     [],
@@ -838,7 +871,7 @@ export default function ExplorePage() {
       setFaithfulness({ kind: 'idle' })
       setCitations([])
       setToolCalls([])
-      setInspectorPayload(emptyInspectorPayload())
+      setInspectorCitation(null)
       clearChunkCache()
       sourceAbortRef.current?.abort()
       sourceTextToken.current += 1
@@ -875,7 +908,7 @@ export default function ExplorePage() {
           credentials: 'include',
         })
         if (!response.ok) {
-          throw new Error(`取消失败：HTTP ${response.status}`)
+          throw new Error(`HTTP ${response.status}`)
         }
       } catch (err) {
         // **取消失败必须告诉用户**。
@@ -885,7 +918,8 @@ export default function ExplorePage() {
         // 提示，也查不出为什么新的一轮起不来。
         setErrorInfo({
           code: 'cancel_failed',
-          message: `没能取消这一轮研究（${err instanceof Error ? err.message : String(err)}）。它可能还在后台运行。`,
+          message: '',
+          local: { key: 'cancelFailed', detail: err instanceof Error ? err.message : String(err) },
           retryable: true,
         })
         return
@@ -982,11 +1016,20 @@ export default function ExplorePage() {
   const stepClock = runState === 'running' ? now : null
 
   /** 五步骤（设计稿的动作名，不是智能体名）。 */
-  const steps = toProgressSteps(nodes, stepClock)
+  const steps = toProgressSteps(nodes, stepClock, locale)
   /** 收起时显示的迷你进度条。 */
   const miniProgress = toMiniProgress(steps)
   /** 收起时显示的进度文案。 */
-  const miniText = toMiniText(steps)
+  const miniText = toMiniText(steps, locale)
+
+  /** 三张模板卡（按界面语言出文案）。 */
+  const templates: ResearchTemplate[] = TEMPLATES.map(({ key, icon, preview }) => ({
+    title: t(`templates.${key}.title`),
+    description: t(`templates.${key}.description`),
+    prompt: t(`templates.${key}.prompt`),
+    icon,
+    preview,
+  }))
 
   /**
    * 引用表 → 展示态。
@@ -1045,10 +1088,10 @@ export default function ExplorePage() {
     const { checked, supported, unsupported, skipped } = faithfulness.report
     if (skipped || checked === 0) return null
     return {
-      text: `${checked} 处引用里 ${supported} 处找到原文支持`,
+      text: t('faithfulnessSummary', { checked, supported }),
       doubtfulCount: unsupported.length,
     }
-  }, [faithfulness])
+  }, [faithfulness, t])
 
   /**
    * 上次研究的问题。
@@ -1066,12 +1109,12 @@ export default function ExplorePage() {
         steps={steps}
         miniProgress={miniProgress}
         miniText={miniText}
-        sourceText={toSourceText(citations.length, runState === 'running')}
-        timeText={summary ? formatDuration(summary.elapsed_ms) : undefined}
+        sourceText={toSourceText(citations.length, runState === 'running', locale)}
+        timeText={summary ? formatDuration(summary.elapsed_ms, locale) : undefined}
         nodes={nodes}
         toolCalls={toolCalls}
         citations={citations}
-        errorInfo={errorInfo}
+        errorInfo={errorInfo && { ...errorInfo, message: errorMessageOf(errorInfo, t) }}
         thinking={thinking}
         faithfulness={faithfulness}
         doubtful={doubtfulNumbers}
@@ -1083,8 +1126,8 @@ export default function ExplorePage() {
         faithfulnessSummary={faithfulnessSummary}
         promptValue={promptValue}
         slashVisible={slashVisible}
-        slashCommands={SLASH_COMMANDS}
-        templates={TEMPLATES}
+        slashCommands={slashCommands(locale)}
+        templates={templates}
         lastQuestion={lastQuestion}
         lastRun={lastRun}
         stickPaused={stick.paused}
@@ -1108,7 +1151,7 @@ export default function ExplorePage() {
         open={inspectorOpen}
         payload={inspectorPayload}
         toolCalls={toolCalls}
-        sourceText={sourceText}
+        sourceText={toSourceTextView(sourceText, t)}
         onClose={handleCloseInspector}
       />
 

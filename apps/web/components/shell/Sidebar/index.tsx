@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import type { FocusEvent, KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react'
+import { useTranslations } from 'use-intl'
 
 import { UserMenu } from '@/app/(dashboard)/components/UserMenu'
 import { useStoredString } from '@/lib/hooks/useStoredString'
@@ -104,10 +105,12 @@ const ICON_POP =
 const NEW_HOVER =
   'transition-[translate,scale,box-shadow] duration-150 hover:-translate-y-px hover:[box-shadow:var(--sidebar-new-shadow),var(--shadow-stack-hover)] active:translate-y-0 active:scale-[0.985] motion-reduce:transition-none motion-reduce:hover:translate-y-0'
 
-const NAV_ITEMS: ReadonlyArray<{ href: Route; icon: ReactNode; label: string }> = [
+type NavLabelKey = 'spaces' | 'graph' | 'library' | 'overview'
+
+const NAV_ITEMS: ReadonlyArray<{ href: Route; icon: ReactNode; labelKey: NavLabelKey }> = [
   {
     href: '/spaces',
-    label: '研究空间',
+    labelKey: 'spaces',
     icon: (
       <>
         <rect x="3.5" y="3.5" width="7" height="7" rx="2" />
@@ -119,7 +122,7 @@ const NAV_ITEMS: ReadonlyArray<{ href: Route; icon: ReactNode; label: string }> 
   },
   {
     href: '/graph',
-    label: '知识图谱',
+    labelKey: 'graph',
     icon: (
       <>
         <circle cx="6" cy="7" r="2.5" />
@@ -131,12 +134,12 @@ const NAV_ITEMS: ReadonlyArray<{ href: Route; icon: ReactNode; label: string }> 
   },
   {
     href: '/library',
-    label: '资料库',
+    labelKey: 'library',
     icon: <DatabasePaths />,
   },
   {
     href: '/overview',
-    label: '概览',
+    labelKey: 'overview',
     icon: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   },
 ]
@@ -231,9 +234,10 @@ function SidebarPanel({
   onToggle,
   toggleRef,
 }: SidebarPanelProps) {
+  const t = useTranslations('shell.nav')
   return (
     <aside
-      aria-label="主导航"
+      aria-label={t('mainNav')}
       className="flex h-full min-h-[600px] w-sidebar shrink-0 flex-col bg-window px-2.5 pt-4 pb-3 text-title"
     >
       {/* logo + 收起侧边栏（原画板这一行是 mac 窗口按钮，已去掉） */}
@@ -247,7 +251,7 @@ function SidebarPanel({
           ref={toggleRef}
           type="button"
           onClick={onToggle}
-          aria-label="收起侧边栏"
+          aria-label={t('collapse')}
           className={`flex h-7 w-7 items-center justify-center rounded-lg bg-transparent text-body-secondary transition-colors hover:text-title ${HOVER_BG} ${FOCUS_RING}`}
         >
           <PanelIcon />
@@ -266,7 +270,7 @@ function SidebarPanel({
         >
           <path d="M12 5v14M5 12h14" />
         </Icon>
-        新研究
+        {t('newResearch')}
         <span className="ml-auto flex gap-[3px]">
           <Kbd>⌘</Kbd>
           <Kbd>K</Kbd>
@@ -289,7 +293,7 @@ function SidebarPanel({
             >
               {item.icon}
             </Icon>
-            {item.label}
+            {t(item.labelKey)}
           </Link>
         ))}
       </nav>
@@ -358,6 +362,7 @@ function SidebarRail({
   onExpand: () => void
   expandRef: (el: HTMLButtonElement | null) => void
 }) {
+  const t = useTranslations('shell.nav')
   const [flyout, setFlyout] = useState<Flyout | null>(null)
   const closeTimer = useRef<number | undefined>(undefined)
   const asideRef = useRef<HTMLElement | null>(null)
@@ -475,7 +480,7 @@ function SidebarRail({
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-static-element-interactions -- 悬停 / 聚焦 / 点击 / Esc 的事件委托，真正可操作的是里面的链接与按钮
     <aside
       ref={asideRef}
-      aria-label="主导航"
+      aria-label={t('mainNav')}
       onPointerOver={onPointerOver}
       onPointerLeave={scheduleClose}
       onFocus={onFocus}
@@ -489,9 +494,9 @@ function SidebarRail({
         ref={expandRef}
         type="button"
         onClick={onExpand}
-        aria-label="展开侧边栏"
+        aria-label={t('expand')}
         aria-expanded={false}
-        title="展开侧边栏"
+        title={t('expand')}
         className={`${RAIL_BUTTON} mb-3 text-body-secondary hover:text-title`}
       >
         <PanelIcon />
@@ -499,7 +504,7 @@ function SidebarRail({
 
       <Link
         href="/explore"
-        aria-label="新研究"
+        aria-label={t('newResearch')}
         data-flyout-trigger="new"
         className={`${RAIL_BUTTON} mb-2 bg-sidebar-new text-title shadow-sidebar-new`}
       >
@@ -510,7 +515,7 @@ function SidebarRail({
       {flyout?.id === 'new' ? (
         <FlyoutBox flyout={flyout}>
           <Link href="/explore" className={FLYOUT_ITEM}>
-            新研究
+            {t('newResearch')}
             <span className="ml-auto flex gap-[3px]">
               <Kbd>⌘</Kbd>
               <Kbd>K</Kbd>
@@ -524,7 +529,7 @@ function SidebarRail({
           <Fragment key={item.href}>
             <Link
               href={item.href}
-              aria-label={item.label}
+              aria-label={t(item.labelKey)}
               aria-current={isActive(pathname, item.href) ? 'page' : undefined}
               data-flyout-trigger={item.href}
               className={`${RAIL_BUTTON} text-body-secondary hover:text-title ${ROW_ACTIVE}`}
@@ -536,7 +541,7 @@ function SidebarRail({
             {flyout?.id === item.href ? (
               <FlyoutBox flyout={flyout}>
                 <Link href={item.href} className={FLYOUT_ITEM}>
-                  {item.label}
+                  {t(item.labelKey)}
                 </Link>
               </FlyoutBox>
             ) : null}
@@ -546,7 +551,7 @@ function SidebarRail({
         {/* 最近研究：图标进研究记录页（与展开态「查找」同一去处），flyout 是最近研究列表 */}
         <Link
           href="/reports"
-          aria-label="最近研究"
+          aria-label={t('recent')}
           aria-current={isActive(pathname, '/reports') ? 'page' : undefined}
           data-flyout-trigger="recent"
           className={`${RAIL_BUTTON} text-body-secondary hover:text-title ${ROW_ACTIVE}`}
@@ -567,7 +572,7 @@ function SidebarRail({
                 />
               </div>
             ) : (
-              <p className="m-0 px-3 py-2 text-[13.5px] text-body-tertiary">还没有研究记录</p>
+              <p className="m-0 px-3 py-2 text-[13.5px] text-body-tertiary">{t('noHistory')}</p>
             )}
           </FlyoutBox>
         ) : null}
@@ -576,7 +581,7 @@ function SidebarRail({
       {/* 账户：flyout 里是底栏同一个账户菜单组件，贴着图标底边向上长 */}
       <button
         type="button"
-        aria-label="账户"
+        aria-label={t('account')}
         aria-haspopup="true"
         aria-expanded={flyout?.id === 'account'}
         data-flyout-trigger="account"

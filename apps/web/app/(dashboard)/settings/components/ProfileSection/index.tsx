@@ -1,5 +1,7 @@
 'use client'
 
+import { useTranslations } from 'use-intl'
+
 import type { CurrentUser } from '@/lib/auth'
 
 /**
@@ -25,11 +27,12 @@ export interface ProfileSectionProps {
 }
 
 export function ProfileSection({ user }: ProfileSectionProps) {
-  const name = displayNameOf(user)
+  const t = useTranslations('settings.profile')
+  const name = displayNameOf(user) ?? t('unnamed')
 
   return (
     <section
-      aria-label="个人资料"
+      aria-label={t('ariaLabel')}
       className="flex flex-col items-center px-0 pb-[26px] pt-3.5 text-center"
     >
       <span
@@ -48,19 +51,19 @@ export function ProfileSection({ user }: ProfileSectionProps) {
         {name}
       </span>
       <span className="text-toolbar-search-text mt-1 text-[12.5px] leading-[18px]">
-        头像和名字暂时不能在这里修改，开放后点头像或名字即可编辑
+        {t('readonlyNote')}
       </span>
     </section>
   )
 }
 
 /** 展示名。都没有时用邮箱，再没有就写「未命名用户」。 */
-function displayNameOf(user: CurrentUser | null): string {
+function displayNameOf(user: CurrentUser | null): string | null {
   const displayName = user?.display_name?.trim() ?? ''
   if (displayName.length > 0) return displayName
   const email = user?.email?.trim() ?? ''
   if (email.length > 0) return email
-  return '未命名用户'
+  return null
 }
 
 /** 头像地址只认 http/https——`javascript:` 之类的协议不能进 `<img src>`。 */

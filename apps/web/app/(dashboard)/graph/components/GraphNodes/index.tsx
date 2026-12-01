@@ -1,6 +1,7 @@
 import type { PointerEvent as ReactPointerEvent } from 'react'
+import { useTranslations } from 'use-intl'
 
-import { KIND_LABEL, radiusOf, type GraphNode, type NodeKind } from '../../lib/build'
+import { KIND_LABEL_KEY, radiusOf, type GraphNode, type NodeKind } from '../../lib/build'
 
 /**
  * 图谱的节点层。节点可点、可拖、可键盘聚焦（回车 / 空格选中）。
@@ -61,13 +62,14 @@ interface NodeMarkProps extends Pick<GraphNodesProps, 'onHover' | 'onSelect' | '
 }
 
 function NodeMark({ node, x, y, selected, dim, showLabel, onHover, onSelect, onDragStart }: NodeMarkProps) {
+  const t = useTranslations('graph')
   return (
     <g
       transform={`translate(${x},${y})`}
       tabIndex={0}
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- SVG 里不能放 <button>，节点用 role=button + 键盘处理
       role="button"
-      aria-label={`${KIND_LABEL[node.kind]}：${node.label}`}
+      aria-label={t('nodes.label', { kind: t(KIND_LABEL_KEY[node.kind]), label: node.label })}
       aria-pressed={selected}
       onPointerDown={(e) => onDragStart(node, e)}
       onPointerEnter={() => onHover(node.id)}

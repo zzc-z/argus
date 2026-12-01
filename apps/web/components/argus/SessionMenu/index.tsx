@@ -4,6 +4,7 @@ import { MoreHorizontal, PenLine, Pin, PinOff, Trash2 } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { useTranslations } from 'use-intl'
 
 import { EASE, popoverVariants } from '@/lib/motion'
 
@@ -27,6 +28,8 @@ import { EASE, popoverVariants } from '@/lib/motion'
 const MENU_WIDTH = 208
 const GAP = 6
 const VIEWPORT_MARGIN = 8
+
+const MENU_NS = 'argus.sessionMenu'
 
 export interface SessionMenuProps {
   /** 会话名，拼进按钮的读屏名。 */
@@ -60,8 +63,9 @@ export function SessionMenu({
   onTogglePin,
   onRename,
   triggerClassName = '',
-  deleteHint = '报告与它的引用记录会一起删除，不能恢复。',
+  deleteHint,
 }: SessionMenuProps) {
+  const t = useTranslations(MENU_NS)
   const [open, setOpen] = useState(false)
   const [step, setStep] = useState<Step>('menu')
   const [busy, setBusy] = useState(false)
@@ -165,7 +169,7 @@ export function SessionMenu({
         <button
           ref={triggerRef}
           type="button"
-          aria-label={`「${name}」的更多操作`}
+          aria-label={t('moreActions', { name })}
           aria-expanded={open}
           onClick={() => (open ? close(false) : setOpen(true))}
           className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-body-secondary transition-colors hover:bg-[color-mix(in_srgb,var(--text-title)_8%,transparent)] hover:text-title focus-visible:outline-2 focus-visible:outline-evidence ${
@@ -181,7 +185,7 @@ export function SessionMenu({
             <m.dialog
               open
               ref={panelRef}
-              aria-label={`「${name}」的操作`}
+              aria-label={t('actions', { name })}
               variants={popoverVariants}
               initial="hidden"
               animate="visible"
@@ -208,7 +212,7 @@ export function SessionMenu({
               ) : (
                 <ConfirmPanel
                   target={deleteTarget}
-                  hint={deleteHint}
+                  hint={deleteHint ?? t('defaultDeleteHint')}
                   busy={busy}
                   failed={failed}
                   onCancel={() => close(true)}
@@ -244,6 +248,8 @@ function MenuPanel({
   onRename?: () => void
   onDelete: () => void
 }) {
+  const t = useTranslations(MENU_NS)
+  const tc = useTranslations('common')
   return (
     <div className="flex flex-col">
       {onTogglePin ? (
@@ -253,18 +259,18 @@ function MenuPanel({
           ) : (
             <Pin size={14} strokeWidth={1.9} aria-hidden="true" />
           )}
-          {pinned ? '取消置顶' : '置顶'}
+          {pinned ? t('unpin') : t('pin')}
         </button>
       ) : null}
       {onRename ? (
         <button type="button" onClick={onRename} className={`${ITEM} hover:bg-muted`}>
           <PenLine size={14} strokeWidth={1.9} aria-hidden="true" />
-          重命名
+          {t('rename')}
         </button>
       ) : null}
       <button type="button" onClick={onDelete} className={`${ITEM} text-caution hover:bg-caution-bg`}>
         <Trash2 size={14} strokeWidth={1.9} aria-hidden="true" />
-        删除
+        {tc('delete')}
       </button>
     </div>
   )
@@ -288,6 +294,7 @@ function RenameField({
   onCancel: () => void
   onSubmit: (value: string) => void
 }) {
+  const t = useTranslations(MENU_NS)
   const [value, setValue] = useState(initial)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -305,7 +312,7 @@ function RenameField({
         type="text"
         value={value}
         disabled={busy}
-        aria-label="新的标题"
+        aria-label={t('newTitle')}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
@@ -320,7 +327,7 @@ function RenameField({
       />
       {failed ? (
         <span role="alert" className="text-[12px] leading-4 text-caution">
-          改名失败，请再试
+          {t('renameFailed')}
         </span>
       ) : null}
     </span>
@@ -342,13 +349,15 @@ function ConfirmPanel({
   onCancel: () => void
   onConfirm: () => void
 }) {
+  const t = useTranslations(MENU_NS)
+  const tc = useTranslations('common')
   return (
     <div className="px-2 pt-1.5 pb-1">
-      <p className="m-0 text-[13px] font-semibold">删除{target}？</p>
+      <p className="m-0 text-[13px] font-semibold">{t('confirmDelete', { target })}</p>
       <p className="mt-1 mb-0 text-[12.5px] leading-[19px] text-body-secondary">{hint}</p>
       {failed ? (
         <p role="alert" className="mt-1.5 mb-0 text-[12.5px] text-caution">
-          没能删除，请再试一次
+          {t('deleteFailed')}
         </p>
       ) : null}
       <div className="mt-2.5 flex justify-end gap-1.5">
@@ -357,7 +366,7 @@ function ConfirmPanel({
           onClick={onCancel}
           className="h-7 rounded-pill bg-muted px-3 text-[12.5px] text-control focus-visible:outline-2 focus-visible:outline-evidence"
         >
-          取消
+          {tc('cancel')}
         </button>
         <button
           type="button"
@@ -365,7 +374,7 @@ function ConfirmPanel({
           disabled={busy}
           className="h-7 rounded-pill bg-btn-primary px-3 text-[12.5px] font-medium text-btn-primary-text disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-evidence"
         >
-          {busy ? '正在删除…' : '删除'}
+          {busy ? t('deleting') : tc('delete')}
         </button>
       </div>
     </div>

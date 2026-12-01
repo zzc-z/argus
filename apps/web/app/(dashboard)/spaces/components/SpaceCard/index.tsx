@@ -4,6 +4,7 @@ import { Boxes } from 'lucide-react'
 import { m } from 'motion/react'
 import type { Route } from 'next'
 import Link from 'next/link'
+import { useLocale, useTranslations } from 'use-intl'
 
 import { SessionMenu } from '@/components/argus/SessionMenu'
 import { enterVariants } from '@/lib/motion'
@@ -27,6 +28,8 @@ export interface SpaceCardProps {
 const CHIP = 'inline-flex h-6 items-center rounded-pill bg-muted px-2.5 text-[12px] whitespace-nowrap text-body-secondary'
 
 export function SpaceCard({ space, counts, onRemove }: SpaceCardProps) {
+  const t = useTranslations('spaces.card')
+  const locale = useLocale()
   return (
     <m.li variants={enterVariants} className="flex">
       <div className="relative flex w-full transition-transform duration-[250ms] ease-[cubic-bezier(.34,1.56,.64,1)] hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0">
@@ -43,19 +46,19 @@ export function SpaceCard({ space, counts, onRemove }: SpaceCardProps) {
           <span className="line-clamp-2 text-[13px] leading-5 break-words text-body-secondary">{space.description}</span>
           {counts ? (
             <span className="flex gap-1.5">
-              <span className={CHIP}>{counts.reports} 次研究</span>
-              <span className={CHIP}>{counts.sources} 份资料</span>
+              <span className={CHIP}>{t('reports', { count: counts.reports })}</span>
+              <span className={CHIP}>{t('sources', { count: counts.sources })}</span>
             </span>
           ) : null}
           <span className="mt-auto self-end text-[12px] text-body-tertiary">
-            更新于 {rowTimeOf(new Date(space.updatedAt).toISOString())}
+            {t('updatedAt', { time: rowTimeOf(new Date(space.updatedAt).toISOString(), locale) })}
           </span>
         </Link>
         <div className="absolute top-5 right-3">
           <SessionMenu
             name={space.name}
-            deleteTarget="这个空间"
-            deleteHint="只删空间本身，里面的研究和资料不会删。"
+            deleteTarget={t('deleteTarget')}
+            deleteHint={t('deleteHint')}
             onDelete={() => {
               onRemove(space.id)
               return Promise.resolve(true)

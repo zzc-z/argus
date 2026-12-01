@@ -3,12 +3,14 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useLayoutEffect, useRef, useState } from 'react'
+import { useLocale, useTranslations } from 'use-intl'
 
 import { FeedbackButtons, type FeedbackVote } from '@/components/argus/FeedbackButtons'
 import { MarkdownBlocks } from '@/components/argus/MarkdownBlocks'
 import { SourceIcon } from '@/components/argus/SourceIcon'
 import type { ReferenceV } from '@/lib/api/sse'
 import { formatCalendarDate } from '@/lib/format/date'
+import type { Locale } from '@/lib/i18n/config'
 import { parseBlocks } from '@/lib/markdown/parse'
 import { safeHttpUrl } from '@/lib/safeUrl'
 
@@ -71,15 +73,17 @@ const CARD =
  * 向量+BM25）与 `app/services/web_sources.py` 的「网页搜索」（公开来源不是
  * 召回来的，是搜到的）。漏一档就漏一档——不补的话卡片底部直接透出内部术语。
  */
-const RECALL_TEXT: Record<string, string> = {
-  '向量+BM25': '按语义和关键词匹配到',
-  向量: '按语义匹配到',
-  BM25: '按关键词匹配到',
-  网页搜索: '从公开网络搜到',
+// 键是后端下发的召回标签（数据，不翻译）；值是字典 research.sourcePopover.recall.* 的 key。
+const RECALL_KEY: Record<string, 'hybrid' | 'vector' | 'bm25' | 'web'> = {
+  '向量+BM25': 'hybrid',
+  向量: 'vector',
+  BM25: 'bm25',
+  网页搜索: 'web',
 }
 
-/** 存疑理由缺失时的说明（画板原文）。 */
-const DOUBT_FALLBACK = '引用的原文没有直接支撑这句话。可以打开原文核对，或把这句改写得更谨慎。'
+const NAMESPACE = 'research.sourcePopover'
+
+type PopoverTranslator = ReturnType<typeof useTranslations<typeof NAMESPACE>>
 
 /**
  * 引文正文：按 Markdown 渲染，不是源码。
@@ -140,6 +144,7 @@ const SCROLLBAR_THIN = 'scrollbar-thin'
  * 在绘制前测一次。
  */
 function QuoteArea({ text, loading }: { text: string; loading: boolean }) {
+  const t = useTranslations(NAMESPACE)
   const bodyRef = useRef<HTMLDivElement>(null)
   const [hasBelow, setHasBelow] = useState(false)
 
@@ -169,7 +174,7 @@ function QuoteArea({ text, loading }: { text: string; loading: boolean }) {
         }`}
       >
         {loading ? (
-          <span className="text-control">正在取回原文…</span>
+          <span className="text-control">{t('loading')}</span>
         ) : (
           <QuoteBody text={text} />
         )}
@@ -189,6 +194,8 @@ export function SourcePopover({
   onVote,
   onPreview,
 }: SourcePopoverProps) {
+  const t = useTranslations(NAMESPACE)
+  const locale = useLocale()
   const safeHref = safeHttpUrl(href)
   if (doubtReason !== undefined) {
     return <DoubtCard citation={citation} reason={doubtReason} href={safeHref} onPreview={onPreview} />
@@ -209,15 +216,15 @@ export function SourcePopover({
             publicSource ? 'bg-evidence-tint text-evidence-text' : 'bg-muted text-body-secondary'
           }`}
         >
-          {publicSource ? '公开网络' : '你的资料'}
+          {publicSource ? t('publicWeb') : t('yourDocuments')}
         </span>
         {onVote ? (
-          <FeedbackButtons value={vote} onChange={onVote} subject="这条来源" />
+          <FeedbackButtons value={vote} onChange={onVote} subject={t('feedbackSubject')} />
         ) : null}
       </div>
 
       <div className="mt-2 mb-1.5 text-[14px] font-semibold">
-        <TitleText text={titleLine(citation)} href={publicSource ? safeHref : null} />
+        <TitleText text={titleLine(citation, t)} href={publicSource ? safeHref : null} />
       </div>
 
       <QuoteArea text={quote} loading={Boolean(loading)} />
@@ -226,7 +233,7 @@ export function SourcePopover({
 
       <div className="mt-2.5 flex items-center justify-between gap-3 text-[12px] text-body-tertiary">
         <span className="min-w-0 truncate">
-          {[RECALL_TEXT[citation.recall] ?? citation.recall, dateLineOf(citation)]
+          {[recallText(citation.recall, t), dateLineOf(citation, t, locale)]
             .filter(Boolean)
             .join(' · ')}
         </span>
@@ -253,17 +260,18 @@ function DoubtCard({
   href: string | null
   onPreview: (() => void) | undefined
 }) {
+  const t = useTranslations(NAMESPACE)
   const publicSource = isPublicSource(citation)
-  const page = pageText(citation)
+  const page = pageText(citation, t)
   const toLibrary = citationTargetOf(citation).kind === 'library'
 
   return (
     <div role="tooltip" id={`cite-card-${citation.n}`} className={`${CARD} w-[360px]`}>
       <div className="flex items-center gap-2 text-[12px] font-semibold text-caution">
         <WarnIcon size={13} strokeWidth={2.4} />
-        这处引用存疑
+        {t('doubtTitle')}
         <span className="ml-auto shrink-0 rounded-[6px] bg-evidence-tint px-[7px] text-[12px] leading-5 font-medium text-evidence-text">
-          {publicSource ? '公开网络' : '你的资料'}
+          {publicSource ? t('publicWeb') : t('yourDocuments')}
         </span>
       </div>
 
@@ -273,9 +281,9 @@ function DoubtCard({
         ) : (
           <TitleText text={citation.title} href={publicSource ? href : null} />
         )}
-        {publicSource ? '' : `，${page}`}
+        {publicSource ? '' : t('pageSuffix', { page })}
       </div>
-      <div className="mt-1 text-control">{reason || DOUBT_FALLBACK}</div>
+      <div className="mt-1 text-control">{reason || t('doubtFallback')}</div>
 
       {onPreview || href ? (
         <div className="mt-2.5 flex items-center justify-end gap-3 text-[12px]">
@@ -305,6 +313,7 @@ export function CitationNameLink({
   text: string
   className?: string
 }) {
+  const t = useTranslations(NAMESPACE)
   const pathname = usePathname()
   const target = citationTargetOf(citation)
   const linkClass = `${className} rounded-[3px] text-inherit no-underline hover:underline focus-visible:outline-2 focus-visible:outline-evidence`
@@ -316,7 +325,7 @@ export function CitationNameLink({
         href={target.href}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`在新标签打开 ${text}`}
+        aria-label={t('openInNewTab', { name: text })}
         className={linkClass}
       >
         {text}
@@ -332,7 +341,7 @@ export function CitationNameLink({
       }}
       target={newTab ? '_blank' : undefined}
       rel={newTab ? 'noopener noreferrer' : undefined}
-      aria-label={`在资料库中查看 ${text}${newTab ? '（新标签）' : ''}`}
+      aria-label={newTab ? t('viewInLibraryNewTab', { name: text }) : t('viewInLibrary', { name: text })}
       className={linkClass}
     >
       {text}
@@ -356,18 +365,20 @@ function TitleText({ text, href }: { text: string; href: string | null }) {
 }
 
 function PreviewButton({ onClick }: { onClick: () => void }) {
+  const t = useTranslations(NAMESPACE)
   return (
     <button
       type="button"
       onClick={onClick}
       className="cursor-pointer rounded-[3px] border-0 bg-transparent p-0 text-[12px] text-title hover:underline focus-visible:outline-2 focus-visible:outline-evidence"
     >
-      预览全文
+      {t('preview')}
     </button>
   )
 }
 
 function OpenLink({ href }: { href: string }) {
+  const t = useTranslations(NAMESPACE)
   return (
     <a
       href={href}
@@ -375,7 +386,7 @@ function OpenLink({ href }: { href: string }) {
       rel="noreferrer noopener"
       className="text-title no-underline hover:underline"
     >
-      打开原文 ↗
+      {t('openOriginal')}
     </a>
   )
 }
@@ -408,23 +419,29 @@ function headerLabel(citation: ReferenceV): string {
 }
 
 /** 标题行：公开来源是网页标题；私有资料文件名已在来源行，这里写页码 / 段落。 */
-function titleLine(citation: ReferenceV): string {
-  return isPublicSource(citation) ? citation.title : pageText(citation)
+function titleLine(citation: ReferenceV, t: PopoverTranslator): string {
+  return isPublicSource(citation) ? citation.title : pageText(citation, t)
 }
 
 /** 「第 4 页」；没有页码（纯文本 / Markdown）退回「第 N 段」。 */
-function pageText(citation: ReferenceV): string {
-  return citation.page != null ? `第 ${citation.page} 页` : `第 ${citation.chunk_index + 1} 段`
+function pageText(citation: ReferenceV, t: PopoverTranslator): string {
+  return citation.page != null ? t('page', { page: citation.page }) : t('paragraph', { index: citation.chunk_index + 1 })
+}
+
+/** 召回方式 → 画板的说法；认不出的原样带出。 */
+function recallText(recall: string, t: PopoverTranslator): string {
+  const key = RECALL_KEY[recall]
+  return key ? t(`recall.${key}`) : recall
 }
 
 /**
  * 日期行：公开网页是发布日期，用户资料是上传时间；字段缺失返回空串（不显示，不拿别的时间顶替）。
  * 字段是后端 BE-4 要补的可选字段，现在拿不到就是空串。
  */
-function dateLineOf(citation: ReferenceV): string {
+function dateLineOf(citation: ReferenceV, t: PopoverTranslator, locale: Locale): string {
   if (isPublicSource(citation)) {
-    return citation.published_at ? `发布于 ${formatCalendarDate(citation.published_at)}` : ''
+    return citation.published_at ? t('publishedAt', { date: formatCalendarDate(citation.published_at, locale) }) : ''
   }
-  return citation.uploaded_at ? `上传于 ${formatCalendarDate(citation.uploaded_at)}` : ''
+  return citation.uploaded_at ? t('uploadedAt', { date: formatCalendarDate(citation.uploaded_at, locale) }) : ''
 }
 

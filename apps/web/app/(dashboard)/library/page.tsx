@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
 import { Suspense, useState } from 'react'
+import { useTranslations } from 'use-intl'
 import { SourcePreview } from '@/components/argus'
 import { Toolbar } from '@/components/shell'
 import {
@@ -70,6 +71,7 @@ export default function LibraryPage() {
 }
 
 function LibraryScreen() {
+  const t = useTranslations('library.page')
   // `?source=<id>`：从报告等处跳来时定位到这份资料。参数保留在 URL 里，不清。
   const searchParams = useSearchParams()
   const sourceParam = searchParams.get('source')
@@ -214,7 +216,7 @@ function LibraryScreen() {
       }
     }
     /* oxlint-enable eslint/no-await-in-loop, react-doctor/async-await-in-loop */
-    setErrorText(failed === 0 ? null : `${failed} 份删除失败，其余已删除`)
+    setErrorText(failed === 0 ? null : t('deleteFailed', { failed }))
     clearSelection()
     await refresh()
   }
@@ -226,7 +228,7 @@ function LibraryScreen() {
     } catch (err) {
       // 失败要说出来——「点了没反应」会让用户以为按钮坏了，
       // 而实际是后端拒绝了或网络挂了。
-      setErrorText(err instanceof Error ? err.message : '切换生效版本失败')
+      setErrorText(err instanceof Error ? err.message : t('activateFailed'))
       return
     }
     await refresh()
@@ -245,7 +247,7 @@ function LibraryScreen() {
       setPendingVersion({ versionId: created.id, title: created.title })
       await refresh()
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : '上传新版本失败')
+      setErrorText(err instanceof Error ? err.message : t('uploadVersionFailed'))
     }
   }
 
@@ -259,7 +261,7 @@ function LibraryScreen() {
       try {
         await uploadSource(file)
       } catch (err) {
-        setErrorText(err instanceof Error ? err.message : '上传失败')
+        setErrorText(err instanceof Error ? err.message : t('uploadFailed'))
       }
     }
     /* oxlint-enable eslint/no-await-in-loop, react-doctor/async-await-in-loop */
@@ -274,17 +276,17 @@ function LibraryScreen() {
   return (
     <div className="flex min-h-full flex-col">
       <Toolbar
-        title="资料库"
+        title={t('title')}
         search
-        searchPlaceholder="搜索资料名称"
+        searchPlaceholder={t('searchPlaceholder')}
         searchValue={search}
-        addLabel="添加资料"
+        addLabel={t('add')}
         onAdd={openDialog}
         onSearch={changeSearch}
       />
 
       {/* 定位结果的读屏播报。区域常驻、只换文字，读屏才会可靠地念出来。 */}
-      <output className="sr-only">{focus ? `已定位到 ${focus.title}` : ''}</output>
+      <output className="sr-only">{focus ? t('located', { title: focus.title }) : ''}</output>
 
       <LibraryBody
         sources={sources}
@@ -293,7 +295,7 @@ function LibraryScreen() {
         pageCount={pageCount}
         onPageChange={changePage}
         loading={loading}
-        errorText={errorText ?? (sourceMissing ? SOURCE_MISSING_TEXT : null)}
+        errorText={errorText ?? (sourceMissing ? t('sourceMissing') : null)}
         focus={focus}
         selectedKeys={selectedKeys}
         statusFilter={statusFilter}
@@ -485,6 +487,7 @@ function ListBody({
   onUploadVersion: (sourceId: number, file: File) => void
   onPreview: (sourceId: number) => void
 }) {
+  const t = useTranslations('library.page')
   if (loading) {
     return <LibraryListSkeleton />
   }
@@ -494,14 +497,14 @@ function ListBody({
        「上传资料」的建议——用户已经有资料了，他需要的是清筛选。 */
     return (
       <p className="mt-8 text-center text-[13px] text-body-secondary">
-        没有符合筛选条件的资料。放宽类型或状态条件即可看到更多。
+        {t('noMatch')}
       </p>
     )
   }
 
   return (
     <ul
-      aria-label="资料列表"
+      aria-label={t('listLabel')}
       data-selecting={selectedKeys.size > 0}
       className={`group/list m-0 mt-3.5 list-none rounded-card bg-surface p-1 ${LIST_SHADOW}`}
     >
@@ -525,6 +528,3 @@ function ListBody({
     </ul>
   )
 }
-
-/** 被引用的资料找不到时的提示（写在现有错误提示的位置）。 */
-const SOURCE_MISSING_TEXT = '被引用的这份资料已不在资料库（可能已删除）'

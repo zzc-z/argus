@@ -2,6 +2,7 @@
 
 import { m } from 'motion/react'
 import { useState, type ReactNode } from 'react'
+import { useTranslations } from 'use-intl'
 
 import { enterVariants, staggerContainer } from '@/lib/motion'
 
@@ -68,6 +69,8 @@ export interface ProgressCardProps {
   defaultExpanded?: boolean
 }
 
+const PROGRESS_NS = 'argus.progress'
+
 const NO_SOURCES: ProgressSource[] = []
 
 export function ProgressCard({
@@ -82,13 +85,14 @@ export function ProgressCard({
   detail,
   defaultExpanded = true,
 }: ProgressCardProps) {
+  const t = useTranslations(PROGRESS_NS)
   const [expanded, setExpanded] = useState(defaultExpanded)
   const running = phase === 'running'
   const showMini = running && !expanded && miniProgress != null
 
   return (
     <section
-      aria-label="研究进度"
+      aria-label={t('ariaLabel')}
       className="rounded-panel bg-card p-1.5 text-title shadow-card backdrop-blur-[24px] backdrop-saturate-[1.6]"
     >
       <button
@@ -99,7 +103,7 @@ export function ProgressCard({
       >
         {running ? <RunningBadge /> : <DoneBadge />}
         <span className="text-[14px] font-semibold whitespace-nowrap">
-          {running ? (title ?? '正在核对证据') : '研究完成'}
+          {running ? (title ?? t('checking')) : t('done')}
         </span>
 
         {sourceText ? <SourcePill text={sourceText} sources={sources} /> : null}
@@ -109,7 +113,7 @@ export function ProgressCard({
 
         <span className="flex-1" />
         <span className="flex items-center gap-1 text-[12.5px] whitespace-nowrap text-body-secondary">
-          {toggleText(running, expanded)}
+          {t(toggleKey(running, expanded))}
           <svg
             width="14"
             height="14"
@@ -159,9 +163,11 @@ export function ProgressCard({
   )
 }
 
-function toggleText(running: boolean, expanded: boolean): string {
-  if (running) return expanded ? '收起过程' : '展开过程'
-  return expanded ? '收起' : '回看过程'
+type ToggleKey = 'collapseProcess' | 'expandProcess' | 'collapse' | 'review'
+
+function toggleKey(running: boolean, expanded: boolean): ToggleKey {
+  if (running) return expanded ? 'collapseProcess' : 'expandProcess'
+  return expanded ? 'collapse' : 'review'
 }
 
 /** 勾（画板原样 path）。 */
@@ -257,11 +263,12 @@ const SEGMENT: Record<StepStatus, string> = {
 }
 
 function MiniProgress({ segments, text }: { segments: StepStatus[]; text?: string }) {
+  const t = useTranslations(PROGRESS_NS)
   const doneCount = segments.filter((s) => s === 'done').length
   const keys = segments.map((s, i) => `${i}-${s}`)
   return (
     <>
-      <span className="sr-only">{`第 ${Math.min(doneCount + 1, segments.length)} 步，共 ${segments.length} 步`}</span>
+      <span className="sr-only">{t('stepOf', { current: Math.min(doneCount + 1, segments.length), total: segments.length })}</span>
       <span aria-hidden="true" className="ml-1 flex items-center gap-[3px]">
         {segments.map((status, i) => (
           <span key={keys[i]} className={`h-1 w-4 rounded-[2px] ${SEGMENT[status]}`} />
@@ -291,6 +298,7 @@ const TIME_BY_STATUS: Record<StepStatus, string> = {
 }
 
 function StepRow({ step }: { step: ProgressStep }) {
+  const t = useTranslations(PROGRESS_NS)
   return (
     <div
       className={`group relative flex h-[30px] items-center gap-[9px] rounded-row px-2.5 text-[13px] ${ROW_BY_STATUS[step.status]}`}
@@ -302,20 +310,12 @@ function StepRow({ step }: { step: ProgressStep }) {
           放在行右侧而不是下方：折叠区 overflow-hidden，放下方会裁掉最后一行的提示。 */}
       {step.who ? (
         <span className="pointer-events-none absolute top-1/2 left-full z-20 ml-2 -translate-y-1/2 rounded-[6px] bg-btn-primary px-2 py-1 text-[12px] font-normal whitespace-nowrap text-btn-primary-text opacity-0 transition-opacity duration-(--dur-hover) group-hover:opacity-100">
-          负责：{step.who}
+          {t('owner', { who: step.who })}
         </span>
       ) : null}
       {step.time ? <span className={`whitespace-nowrap ${TIME_BY_STATUS[step.status]}`}>{step.time}</span> : null}
     </div>
   )
-}
-
-const INDICATOR_LABEL: Record<StepStatus, string> = {
-  done: '已完成',
-  active: '进行中',
-  parallel: '同时进行中',
-  pending: '未开始',
-  failed: '失败',
 }
 
 const INDICATOR_SHAPE: Record<StepStatus, string> = {
@@ -327,6 +327,7 @@ const INDICATOR_SHAPE: Record<StepStatus, string> = {
 }
 
 function StepIndicator({ status }: { status: StepStatus }) {
+  const t = useTranslations('argus.progress.status')
   return (
     <>
       <span aria-hidden="true" className={`h-4 w-4 shrink-0 rounded-full ${INDICATOR_SHAPE[status]}`}>
@@ -346,7 +347,7 @@ function StepIndicator({ status }: { status: StepStatus }) {
           </svg>
         ) : null}
       </span>
-      <span className="sr-only">{INDICATOR_LABEL[status]}</span>
+      <span className="sr-only">{t(status)}</span>
     </>
   )
 }

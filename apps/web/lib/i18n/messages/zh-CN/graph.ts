@@ -1,0 +1,91 @@
+export const graph = {
+  kinds: {
+    research: '研究',
+    mine: '你的资料',
+    web: '公开网络',
+  },
+  page: {
+    title: '知识图谱',
+    searchPlaceholder: '定位研究或资料',
+  },
+  skeleton: {
+    opening: '正在打开知识图谱…',
+  },
+  scope: {
+    note: '图上是最近 {limit} 次研究引用的资料。',
+    failed: '有 {count} 次研究没取到，图上缺它们的引用。',
+    retry: '重试',
+  },
+  emptySpace: {
+    title: '「{name}」里还没有研究和资料',
+    text: '往空间里放进资料、或在空间里提问后，这里会高亮它们之间的关系。',
+    open: '打开这个空间',
+  },
+  notices: {
+    nothingVisible: '当前筛选下没有可显示的节点',
+    showAll: '恢复全部显示',
+    noHitTitle: '没有找到包含「{query}」的研究或资料',
+    noHitHint: '换个关键词试试，或者检查左侧的显示开关。',
+    idleNodes: '没被引用的资料',
+    listSeparator: '、',
+    hidden: '{names}被隐藏了。',
+    hiddenAll: '{names}都被隐藏了。',
+  },
+  nodes: {
+    label: '{kind}：{label}',
+  },
+  view: {
+    title: '研究与资料的引用关系图',
+  },
+  zoom: {
+    zoomIn: '放大',
+    zoomOut: '缩小',
+    fit: '适应画面',
+    hint: '拖动节点调整位置，拖动空白处平移，滚轮缩放，点节点看详情',
+  },
+  detail: {
+    label: '节点详情',
+    close: '关闭详情',
+    citations: '{count} 处引用',
+    sources: '{count} 份来源',
+    citedSources: '引用了这些来源',
+    citedBy: '被 {count} 次研究引用',
+    notCited: '还没被引用',
+    registeredAt: '登记于 {date}',
+    uploadedAt: '上传于 {date}',
+    citingResearch: '被这些研究引用',
+    weight: '{count} 处',
+    openReport: '打开报告',
+    viewInLibrary: '在资料库中查看',
+    openOriginal: '打开原文 ↗',
+  },
+  progress: {
+    title: '正在整理引用关系',
+    done: '已读完 {done} / {total} 次研究的引用',
+  },
+  idleBanner: {
+    text: '资料库里的 {count} 份资料还没被任何研究用到',
+    action: '用它们做一次研究',
+  },
+  emptyCard: {
+    title: '做完第一次研究，这里就会长出关系图',
+    text: '每次研究和它引用的资料会连成一张网：哪些资料最常被用到、哪些从没被用过，一眼就能看出来。',
+    startResearch: '开始一次研究',
+    upload: '去资料库上传',
+  },
+  filters: {
+    show: '显示',
+    space: '研究空间',
+    allSpaces: '全部空间',
+    showIdle: '显示没被引用的资料',
+    linkDistance: '连线长度',
+  },
+  failureCard: {
+    title: '没能画出关系图',
+    retry: '重试',
+    showPartial: '先看已取到的',
+    reasonOnly: '{reason}。',
+    allFailed: '{failed} 次研究的引用都没取回来：{reason}。',
+    someFailed: '有 {failed} 次研究的引用没取回来（{reason}）。已经取到的 {loaded} 次可以先看。',
+  },
+}

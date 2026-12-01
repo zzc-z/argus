@@ -1,3 +1,7 @@
+'use client'
+
+import { useTranslations } from 'use-intl'
+
 import { LoaderFrame, SkeletonBar, SkeletonBlock, SkeletonToolbar } from '@/components/argus'
 
 /**
@@ -17,10 +21,11 @@ const CARD = 'rounded-card bg-surface shadow-[0_0_0_0.5px_var(--ring),var(--shad
 
 /** 整页：工具栏 + 两栏。给 `loading.tsx` 与 AuthGuard 用。 */
 export function SpaceDetailSkeleton() {
+  const t = useTranslations('spaces.skeleton')
   return (
     <div className="flex min-h-full flex-col">
       <SkeletonToolbar />
-      <LoaderFrame label="正在加载研究空间…" className="px-10 pt-1 pb-12">
+      <LoaderFrame label={t('loadingSpaces')} className="px-10 pt-1 pb-12">
         <div className="mx-auto grid w-full max-w-[1120px] grid-cols-[minmax(0,1fr)_300px] items-start gap-7">
           <div className="min-w-0">
             <div className="mt-1.5 flex h-9 items-center">
@@ -70,8 +75,9 @@ export function SpaceRowsSkeleton({ label }: { label: string }) {
 
 /** 侧栏「资料」卡里的前几条（`SpaceSidebar` 数据未到时）。 */
 export function SpaceSourcesSkeleton() {
+  const t = useTranslations('spaces.skeleton')
   return (
-    <LoaderFrame label="正在加载资料…">
+    <LoaderFrame label={t('loadingSources')}>
       <SourceLines />
     </LoaderFrame>
   )

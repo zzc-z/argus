@@ -1,3 +1,7 @@
+'use client'
+
+import { useTranslations } from 'use-intl'
+
 import { LoaderFrame, SkeletonBar, SkeletonBlock, SkeletonToolbar } from '@/components/argus'
 
 /**
@@ -27,9 +31,10 @@ const CARD_SHADOW =
 
 /** 整页：工具栏 + 页面框 + 个人资料与服务配置。给 `loading.tsx` 与 AuthGuard 用。 */
 export function SettingsSkeleton() {
+  const t = useTranslations('settings')
   return (
     <div className="flex min-h-full flex-col">
-      <SkeletonToolbar title="设置" />
+      <SkeletonToolbar title={t('title')} />
       <div className="w-full px-12 pt-2 pb-[120px]">
         <div className="mx-auto flex max-w-[760px] flex-col">
           <SettingsServicesSkeleton withProfile />
@@ -44,18 +49,32 @@ export function SettingsSkeleton() {
  * 个人资料位放在同一个 `LoaderFrame` 里，整页时只有一处播报、一起淡入。
  */
 export function SettingsServicesSkeleton({ withProfile = false }: { withProfile?: boolean }) {
+  const t = useTranslations('settings.skeleton')
   return (
-    <LoaderFrame label={withProfile ? '正在加载设置…' : '正在加载服务配置…'}>
+    <LoaderFrame label={withProfile ? t('loadingSettings') : t('loadingServices')}>
       {withProfile ? (
-        <div className="flex h-[178px] flex-col items-center justify-center">
-          <SkeletonBlock className="h-[76px] w-[76px] rounded-full" />
-          <div className="mt-3.5 flex h-[26px] items-center">
-            <SkeletonBar className="h-4 w-28" />
+        <>
+          <div className="flex h-[178px] flex-col items-center justify-center">
+            <SkeletonBlock className="h-[76px] w-[76px] rounded-full" />
+            <div className="mt-3.5 flex h-[26px] items-center">
+              <SkeletonBar className="h-4 w-28" />
+            </div>
+            <div className="mt-1 flex h-[18px] items-center">
+              <SkeletonBar className="h-2.5 w-40" />
+            </div>
           </div>
-          <div className="mt-1 flex h-[18px] items-center">
-            <SkeletonBar className="h-2.5 w-40" />
+          {/* 界面偏好：header + 一行（roomy，62px），下面留 28px。 */}
+          <div className="mb-7">
+            <div className="flex h-[51.3px] items-center gap-3 px-1 pb-2.5">
+              <SkeletonBlock className="h-[30px] w-[30px] rounded-[9px]" />
+              <div className="flex flex-1 flex-col gap-2">
+                <SkeletonBar className="h-3.5 w-20" />
+                <SkeletonBar className="h-2.5 w-48" />
+              </div>
+            </div>
+            <div className={`h-[62px] rounded-card bg-surface ${CARD_SHADOW}`} />
           </div>
-        </div>
+        </>
       ) : null}
 
       {/* 服务状态卡：标题行 36px + 三格 62px = 111px。 */}

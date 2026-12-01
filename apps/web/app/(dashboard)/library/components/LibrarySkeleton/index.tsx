@@ -1,3 +1,7 @@
+'use client'
+
+import { useTranslations } from 'use-intl'
+
 import { LoaderFrame, SkeletonBar, SkeletonBlock, SkeletonToolbar } from '@/components/argus'
 
 /**
@@ -16,9 +20,10 @@ const ROWS = ['w-[46%]', 'w-[62%]', 'w-[38%]', 'w-[55%]', 'w-[48%]', 'w-[70%]'] 
 
 /** 整页：工具栏 + 页面框 + 筛选条与列表。给 `loading.tsx` 与 AuthGuard 用。 */
 export function LibrarySkeleton() {
+  const t = useTranslations('library.page')
   return (
     <div className="flex min-h-full flex-col">
-      <SkeletonToolbar title="资料库" search="搜索资料名称" add />
+      <SkeletonToolbar title={t('title')} search={t('searchPlaceholder')} add />
       <div className="px-10 pt-2.5 pb-8">
         <div className="mx-auto w-full max-w-[1080px]">
           <LibraryListSkeleton withFilters />
@@ -33,8 +38,9 @@ export function LibrarySkeleton() {
  * 筛选条放在同一个 `LoaderFrame` 里，整页时只有一处播报、一起淡入。
  */
 export function LibraryListSkeleton({ withFilters = false }: { withFilters?: boolean }) {
+  const t = useTranslations('library.page')
   return (
-    <LoaderFrame label="正在加载资料库…">
+    <LoaderFrame label={t('loading')}>
           {withFilters ? (
             <div className="flex items-center gap-2.5">
               <SkeletonBlock className="h-8 w-[300px] rounded-[9px]" />

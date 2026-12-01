@@ -1,5 +1,7 @@
 'use client'
 
+import { useTranslations } from 'use-intl'
+
 /**
  * 研究页的操作行。
  *
@@ -22,19 +24,20 @@ export function ResearchActions({
   onNewSession,
   onToggleInspector,
 }: ResearchActionsProps) {
+  const t = useTranslations('research.actions')
   return (
     <div className="flex items-center gap-2 px-12 pt-3">
       {hasRun ? (
         <button
           type="button"
           onClick={onNewSession}
-          aria-label="停掉当前这一轮，回到空白会话"
+          aria-label={t('newSessionLabel')}
           className="flex h-7 items-center gap-1.5 rounded-pill px-2.5 text-[12.5px] text-body-secondary transition-colors hover:bg-muted"
         >
           <span aria-hidden="true" className="text-[14px] leading-none">
             +
           </span>
-          新建会话
+          {t('newSession')}
         </button>
       ) : null}
       <button
@@ -43,7 +46,7 @@ export function ResearchActions({
         aria-pressed={inspectorOpen}
         className="flex h-7 items-center rounded-pill px-2.5 text-[12.5px] text-body-secondary transition-colors hover:bg-muted"
       >
-        {inspectorOpen ? '隐藏详情' : '查看详情'}
+        {inspectorOpen ? t('hideDetails') : t('showDetails')}
       </button>
     </div>
   )

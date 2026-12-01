@@ -1,3 +1,5 @@
+import { useTranslations } from 'use-intl'
+
 import type { SourceV } from '@/lib/api/sources'
 import { GlobeIcon } from '../LibraryIcons'
 import { fileMeta, type FileMeta } from '../../lib/libraryTypes'
@@ -110,12 +112,13 @@ export function LibraryFileIcon({
   globeSize = 24,
   globeIconSize = 14,
 }: LibraryFileIconProps) {
+  const t = useTranslations('library.fileType')
   // 网址建源的资料带 `url`；上传的 .html 文件不带。后端 `SourceCreate`
   // 只收 `url` 时才会填上它，所以这是区分「网址导入」与「网页存档」的唯一依据。
   if (source.url) {
-    return <UrlGlobe size={globeSize} iconSize={globeIconSize} ariaLabel="网址导入" />
+    return <UrlGlobe size={globeSize} iconSize={globeIconSize} ariaLabel={t('url')} />
   }
 
   const meta: FileMeta = fileMeta(source)
-  return <FilePaper label={meta.label} fillClass={meta.fillClass} width={22} ariaLabel={meta.ariaLabel} />
+  return <FilePaper label={meta.label} fillClass={meta.fillClass} width={22} ariaLabel={t(meta.ariaKey)} />
 }

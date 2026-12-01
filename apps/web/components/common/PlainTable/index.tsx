@@ -1,6 +1,7 @@
 'use client'
 
 import * as React from 'react'
+import { useTranslations } from 'use-intl'
 import { cn } from '@/lib/utils'
 import type { PlainTableColumnDef, PlainTableProps } from './types'
 import styles from './index.module.css'
@@ -20,6 +21,7 @@ export function PlainTable<TData>({
   selection,
   className,
 }: PlainTableProps<TData>) {
+  const t = useTranslations('argus.table')
   const masterRef = React.useRef<HTMLInputElement>(null)
 
   React.useEffect(() => {
@@ -48,7 +50,7 @@ export function PlainTable<TData>({
                 <input
                   ref={masterRef}
                   type="checkbox"
-                  aria-label="全选"
+                  aria-label={t('selectAll')}
                   checked={selection.allSelected}
                   onChange={selection.onToggleAll}
                   className={styles.checkbox}
@@ -87,7 +89,7 @@ export function PlainTable<TData>({
                   <td className={styles.tdCheck}>
                     <input
                       type="checkbox"
-                      aria-label="选择行"
+                      aria-label={t('selectRow')}
                       checked={checked}
                       onChange={() => selection.onToggle(id)}
                       className={styles.checkbox}

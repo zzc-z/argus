@@ -1,13 +1,12 @@
 import * as React from 'react'
+import { useTranslations } from 'use-intl'
 import { LiveTerminal } from '../LiveTerminal'
 import { StatusDot, type StatusDotColor } from '@/components/common/StatusDot'
 import styles from './index.module.css'
 
 type AgentCard = {
   index: string
-  title: string
-  desc: string
-  meta: string
+  id: 'search' | 'verify' | 'report'
   state: 'idle' | 'running' | 'queued'
   highlight?: boolean
 }
@@ -15,32 +14,26 @@ type AgentCard = {
 const AGENTS: AgentCard[] = [
   {
     index: '01.',
-    title: '搜索探针',
-    desc: 'ArXiv + SEC 深度检索',
-    meta: '42 篇论文已解析',
+    id: 'search',
     state: 'idle',
   },
   {
     index: '02.',
-    title: '交叉验证',
-    desc: '证据链一致性核对',
-    meta: '置信度: 98.4%',
+    id: 'verify',
     state: 'running',
     highlight: true,
   },
   {
     index: '03.',
-    title: '研报生成',
-    desc: '结论与决策矩阵拟合',
-    meta: '排队待汇总',
+    id: 'report',
     state: 'queued',
   },
 ]
 
 const METRICS = [
-  { value: '10x', label: '文献提取提速', accent: false },
-  { value: '0%', label: '外部数据外流', accent: true },
-  { value: '40k+', label: '研究员已接入', accent: false },
+  { value: '10x', label: 'speedup', accent: false },
+  { value: '0%', label: 'leakage', accent: true },
+  { value: '40k+', label: 'researchers', accent: false },
 ] as const
 
 /**
@@ -48,6 +41,7 @@ const METRICS = [
  * agent-node cards, embedded live terminal, and a 3-up metric bar.
  */
 export function DagCardGrid() {
+  const t = useTranslations('auth.dag')
   return (
     <div className={styles.shell}>
       <div className={styles.window}>
@@ -63,8 +57,8 @@ export function DagCardGrid() {
             </span>
           </div>
           <div className={styles.windowRight}>
-            <span className={`${styles.collaborators} font-code`}>5 智能体协作中</span>
-            <span className={`${styles.latency} font-code`}>7ms 流式响应</span>
+            <span className={`${styles.collaborators} font-code`}>{t('collaborators')}</span>
+            <span className={`${styles.latency} font-code`}>{t('latency')}</span>
           </div>
         </div>
 
@@ -88,7 +82,7 @@ export function DagCardGrid() {
               >
                 {m.value}
               </div>
-              <div className={`${styles.metricLabel} font-code`}>{m.label}</div>
+              <div className={`${styles.metricLabel} font-code`}>{t(`metrics.${m.label}`)}</div>
             </div>
           ))}
         </div>
@@ -98,30 +92,31 @@ export function DagCardGrid() {
 }
 
 function AgentCardItem({ agent }: { agent: AgentCard }) {
+  const t = useTranslations('auth.dag')
   // 显式标注 StatusDotColor：三元推导出的类型本就是它的三个成员之一，
   // 但 TS 会推成 string 联合，加标注才能传给 StatusDot 的 color prop。
   const dotColor: StatusDotColor =
     agent.state === 'running' ? 'purple' : agent.state === 'idle' ? 'emerald' : 'amber'
   return (
     <div className={`${styles.card} ${agent.highlight ? styles.cardHighlight : ''}`}>
-      {agent.state === 'running' && <span className={styles.runningBadge}>运行中</span>}
+      {agent.state === 'running' && <span className={styles.runningBadge}>{t('running')}</span>}
       <div className={styles.cardTop}>
         <span
           className={`${styles.cardIndex} font-code font-semibold ${
             agent.highlight ? styles.cardIndexActive : styles.cardIndexMuted
           }`}
         >
-          {agent.index} {agent.title}
+          {agent.index} {t(`agents.${agent.id}.title`)}
         </span>
         <StatusDot color={dotColor} ping={agent.state === 'running'} />
       </div>
       <p
         className={`${styles.cardDesc} font-medium ${agent.highlight ? styles.cardDescActive : ''}`}
       >
-        {agent.desc}
+        {t(`agents.${agent.id}.desc`)}
       </p>
       <p className={`${styles.cardMeta} font-code ${agent.highlight ? styles.cardMetaActive : ''}`}>
-        {agent.meta}
+        {t(`agents.${agent.id}.meta`)}
       </p>
     </div>
   )

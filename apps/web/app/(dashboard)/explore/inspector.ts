@@ -5,7 +5,15 @@
  * （同一文件里混着导出普通函数时，改一行就整页重载）。
  */
 
+import { createTranslator } from 'use-intl/core'
+
+import type { Locale } from '@/lib/i18n/config'
+import { MESSAGES } from '@/lib/i18n/messages'
 import type { Citation } from './constants'
+
+function inspectorTranslator(locale: Locale) {
+  return createTranslator({ locale, messages: MESSAGES[locale], namespace: 'research.inspector' })
+}
 
 export interface InspectorPayload {
   title: string
@@ -40,20 +48,24 @@ type SourceTextSettled =
 export type SourceTextState = SourceTextPending | SourceTextSettled
 
 /** 尚未点开任何东西时的空载荷。没有默认快照——那只能编。 */
-export function emptyInspectorPayload(): InspectorPayload {
+export function emptyInspectorPayload(locale: Locale): InspectorPayload {
+  const t = inspectorTranslator(locale)
   return {
-    title: '详情',
+    title: t('emptyTitle'),
     meta: '',
-    jsonText: JSON.stringify({ hint: '点正文里的引用角标，这里会显示它的出处与原文' }, null, 2),
+    jsonText: JSON.stringify({ hint: t('emptyHint') }, null, 2),
     dotState: 'default',
   }
 }
 
 /** 从点开的引用角标构造载荷。 */
-export function buildCitationPayload(citation: Citation): InspectorPayload {
+export function buildCitationPayload(citation: Citation, locale: Locale): InspectorPayload {
+  const t = inspectorTranslator(locale)
   return {
-    title: `引用 [${citation.n}] 的出处`,
-    meta: citation.url ? `召回方式 ${citation.recall} · 公开来源` : `召回方式 ${citation.recall}`,
+    title: t('citationTitle', { n: citation.n }),
+    meta: citation.url
+      ? t('recallPublic', { recall: citation.recall })
+      : t('recall', { recall: citation.recall }),
     dotState: 'active',
     jsonText: JSON.stringify(
       {
@@ -61,7 +73,7 @@ export function buildCitationPayload(citation: Citation): InspectorPayload {
         source_id: citation.source_id,
         chunk_id: citation.chunk_id,
         // 后端下发的 chunk_index 是 0-based，展示时人读的是「第 n+1 块」。
-        chunk_label: `第 ${citation.chunk_index + 1} 块`,
+        chunk_label: t('chunkLabel', { index: citation.chunk_index + 1 }),
         // 纯文本按 \f 分页时 page 也有值，所以它不是「PDF 专属」——
         // 原文区优先用 page，这里保留原值供排查时对照。
         page: citation.page,

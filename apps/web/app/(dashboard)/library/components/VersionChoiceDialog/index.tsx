@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { useTranslations } from 'use-intl'
 
 import { fetchSource } from '@/lib/api/sources'
 
@@ -76,6 +77,7 @@ export function VersionChoiceDialog({
   onSettled: () => void
   onDismiss: () => void
 }) {
+  const t = useTranslations('library.versionChoice')
   const busyRef = useRef(false)
   const [progress, setProgress] = useState<{ id: number; state: VersionProgress; reason: string }>({
     id: -1,
@@ -102,6 +104,8 @@ export function VersionChoiceDialog({
   // 进度属于哪一个版本要对上——连续上传两个版本时，上一个的结果不能
   // 套到这一个头上。
   const state: VersionProgress = progress.id === pending.versionId ? progress.state : 'processing'
+  // 三种进度下弹窗说的话（字典 `library.versionChoice.message.<key>`）；失败时有无原因各一句。
+  const messageKey = state === 'failed' && progress.reason ? 'failedWithReason' : state
 
   const activate = async () => {
     // 双击会发两次 PATCH——第二个会 409（版本已经生效）。这里挡一下。
@@ -120,10 +124,10 @@ export function VersionChoiceDialog({
       className="fixed top-1/2 left-1/2 m-0 w-[360px] -translate-x-1/2 -translate-y-1/2 rounded-[16px] border-0 bg-panel/95 px-5 py-4 shadow-popover backdrop-blur-[40px]"
     >
       <h2 id="version-choice-title" className="m-0 text-[15px] font-semibold">
-        新版本已上传
+        {t('title')}
       </h2>
       <p aria-live="polite" className="mt-1.5 mb-0 text-[13px] leading-[19px] text-body-secondary">
-        {VERSION_MESSAGE[state](pending.title, progress.reason)}
+        {t(`message.${messageKey}`, { title: pending.title, reason: progress.reason })}
       </p>
       <div className="mt-4 flex justify-end gap-2">
         <button
@@ -131,7 +135,7 @@ export function VersionChoiceDialog({
           onClick={onDismiss}
           className="h-8 rounded-pill bg-black/[0.05] px-3.5 text-[13px] text-title"
         >
-          {state === 'failed' ? '知道了' : '先放着'}
+          {state === 'failed' ? t('gotIt') : t('later')}
         </button>
         {state === 'failed' ? null : (
           <button
@@ -140,22 +144,10 @@ export function VersionChoiceDialog({
             disabled={state !== 'indexed'}
             className="h-8 rounded-pill bg-btn-primary px-4 text-[13px] font-medium text-btn-primary-text disabled:opacity-40"
           >
-            设为生效版
+            {t('setActive')}
           </button>
         )}
       </div>
     </dialog>
   )
-}
-
-/** 三种进度下弹窗说的话。查表而不是嵌套三元。 */
-const VERSION_MESSAGE: Record<VersionProgress, (title: string, reason: string) => string> = {
-  processing: (title) =>
-    `「${title}」的新版本正在建立检索索引，建好后就能设为生效版。也可以先放着，之后在版本列表里切换。`,
-  indexed: (title) =>
-    `「${title}」的新版本已经建好检索索引。要现在就设为生效版吗？设了之后，研究就会检索新版本。`,
-  failed: (title, reason) =>
-    reason
-      ? `「${title}」的新版本没能处理成功：${reason}。生效版仍是原来那一版。`
-      : `「${title}」的新版本没能处理成功。生效版仍是原来那一版。`,
 }

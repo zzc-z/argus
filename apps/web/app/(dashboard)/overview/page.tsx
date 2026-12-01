@@ -16,6 +16,7 @@ import type { Route } from 'next'
 import Link from 'next/link'
 import { LazyMotion, m, useAnimate } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLocale, useTranslations } from 'use-intl'
 
 import { Toolbar } from '@/components/shell'
 import { PILL_GHOST, PILL_PRIMARY } from '@/components/shell/styles'
@@ -49,12 +50,15 @@ const SLOW_N = 5
 /** 区间里的研究不超过这么多次时，不做对比，提示再多做几次。 */
 const SPARSE_MAX = 2
 
+type TilesT = ReturnType<typeof useTranslations<'overview.tiles'>>
+
 interface Data extends AllReportsV {
   sources: SourceV[]
   sourceTotal: number
 }
 
 export default function OverviewPage() {
+  const t = useTranslations('overview.page')
   const { data, total, reason, retry } = useOverviewData()
   const [range, setRange] = useState<Range>('30d')
   // 打开页面的时刻只取一次，渲染之间不漂移；区间与分桶用 `endOf` 在它之上校正。
@@ -74,15 +78,13 @@ export default function OverviewPage() {
 
   return (
     <div className="flex min-h-full flex-col">
-      <Toolbar title="概览" />
+      <Toolbar title={t('title')} />
       <div className="px-10 pt-1 pb-12">
         <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-3.5">
           {data && empty ? <OverviewEmpty sourceTotal={data.sourceTotal} /> : null}
           {empty ? null : <RangeSwitch value={range} onChange={setRange} />}
           {data?.truncated ? (
-            <p className="m-0 text-[12px] text-body-tertiary">
-              研究超过 {ALL_REPORTS_CAP} 份，这里的统计只算了最近的 {ALL_REPORTS_CAP} 份。
-            </p>
+            <p className="m-0 text-[12px] text-body-tertiary">{t('truncated', { cap: ALL_REPORTS_CAP })}</p>
           ) : null}
           {data && !empty ? (
             <div ref={scope}>
@@ -142,10 +144,11 @@ function useOverviewData() {
 const loadLayoutFeatures = () => import('./lib/motionFeatures').then((mod) => mod.default)
 
 function RangeSwitch({ value, onChange }: { value: Range; onChange: (r: Range) => void }) {
+  const t = useTranslations('overview')
   return (
     <LazyMotion features={loadLayoutFeatures}>
       <fieldset className="m-0 flex min-w-0 gap-0.5 self-end rounded-pill border-0 bg-muted p-[3px]">
-        <legend className="sr-only">时间范围</legend>
+        <legend className="sr-only">{t('page.rangeLegend')}</legend>
         {RANGES.map((r) => (
           <button
             key={r.value}
@@ -162,7 +165,7 @@ function RangeSwitch({ value, onChange }: { value: Range; onChange: (r: Range) =
                 className="absolute inset-0 rounded-pill bg-surface shadow-[0_0_0_0.5px_var(--ring),0_1px_2px_rgb(0_0_0/6%)]"
               />
             ) : null}
-            <span className="relative">{r.label}</span>
+            <span className="relative">{t(`ranges.${r.value}`)}</span>
           </button>
         ))}
       </fieldset>
@@ -181,6 +184,9 @@ function Dashboard({
   now: number
   onRange: (r: Range) => void
 }) {
+  const t = useTranslations('overview.dashboard')
+  const tCharts = useTranslations('overview.charts')
+  const locale = useLocale()
   const { from, prevFrom } = rangeStart(range, now)
   const current = between(data.reports, from, now + 1)
   const previous = from !== null && prevFrom !== null ? between(data.reports, prevFrom, from) : null
@@ -195,16 +201,16 @@ function Dashboard({
   return (
     <m.div variants={staggerContainer} initial="hidden" animate="visible" className="flex flex-col gap-3.5">
       {tiles}
-      <Charts buckets={bucketsOf(current, range, now)} />
+      <Charts buckets={bucketsOf(current, range, now, locale, (day) => tCharts('weekOf', { day }))} />
       {current.length <= SPARSE_MAX ? (
-        <p className="m-0 text-center text-[12px] text-body-tertiary">再做几次研究，趋势和排行才看得出来</p>
+        <p className="m-0 text-center text-[12px] text-body-tertiary">{t('sparse')}</p>
       ) : null}
       <div className="grid grid-cols-2 gap-3.5">
-        <Card title="最常被引用的资料" legend={<span>全部时间，被几份研究引用</span>}>
+        <Card title={t('topSources')} legend={<span>{t('topSourcesLegend')}</span>}>
           {/* 资料的 `citation_count` 是累计值，拿不到按时间段的——如实标「全部时间」。 */}
           <TopSources sources={data.sources} />
         </Card>
-        <Card title="用时最长的研究">
+        <Card title={t('slowRuns')}>
           <SlowRuns reports={current} />
         </Card>
       </div>
@@ -223,64 +229,74 @@ function Tiles({
   current: readonly ReportSummaryV[]
   previousCount: number | null
 }) {
+  const t = useTranslations('overview.tiles')
+  const tOverview = useTranslations('overview')
+  const locale = useLocale()
+  const units = useUnits()
   const totals = totalsOf(current)
   const cited = data.sources.filter((s) => s.citation_count > 0).length
+  const span = tOverview(`previousRanges.${range}`)
   return (
     <div className="grid grid-cols-4 gap-3.5">
       <Tile
-        title="研究次数"
-        value={[{ value: String(totals.count), unit: '次' }]}
-        note={countNote(totals.count, data.reports.length, previousCount, range)}
+        title={t('count')}
+        value={[{ value: String(totals.count), unit: t('countUnit') }]}
+        note={countNote(t, totals.count, data.reports.length, previousCount, span)}
       />
       <Tile
-        title="平均用时"
-        value={totals.count ? durationText(totals.avgMs) : [{ value: '—', unit: '' }]}
-        note={durationNote(totals.count, totals.maxMs)}
+        title={t('avgDuration')}
+        value={totals.count ? durationText(totals.avgMs, units) : [{ value: '—', unit: '' }]}
+        note={durationNote(t, totals.count, joinParts(durationText(totals.maxMs, units)))}
       />
       <Tile
-        title="Token 用量"
-        value={[tokenText(totals.inputTokens + totals.outputTokens)]}
-        note={`输入 ${joinParts([tokenText(totals.inputTokens)])}，输出 ${joinParts([tokenText(totals.outputTokens)])}`}
+        title={t('tokens')}
+        value={[tokenText(totals.inputTokens + totals.outputTokens, locale)]}
+        note={t('tokensNote', {
+          input: joinParts([tokenText(totals.inputTokens, locale)]),
+          output: joinParts([tokenText(totals.outputTokens, locale)]),
+        })}
       />
       <Tile
-        title="引用"
-        value={[{ value: String(totals.citations), unit: '处' }]}
-        note={`全部时间里有 ${cited} 份资料被引用过`}
+        title={t('citations')}
+        value={[{ value: String(totals.citations), unit: t('citationsUnit') }]}
+        note={t('citationsNote', { count: cited })}
       />
     </div>
   )
 }
 
 function Charts({ buckets }: { buckets: Bucket[] }) {
+  const t = useTranslations('overview.charts')
+  const locale = useLocale()
   return (
     <div className="grid grid-cols-2 gap-3.5">
-      <Card title="每天的研究次数">
+      <Card title={t('runsTitle')}>
         <BarChart
-          label="每天的研究次数柱状图"
+          label={t('runsLabel')}
           data={buckets.map((b) => ({ label: b.label, values: [b.runs] }))}
-          series={[{ name: '研究', fillClass: 'fill-evidence', swatchClass: 'bg-evidence' }]}
-          format={(v) => `${v} 次`}
+          series={[{ name: t('runsSeries'), fillClass: 'fill-evidence', swatchClass: 'bg-evidence' }]}
+          format={(v) => t('runsValue', { count: v })}
           axisFormat={String}
         />
       </Card>
       <Card
-        title="每天的 Token 用量"
+        title={t('tokensTitle')}
         legend={
           <>
-            <Swatch className="bg-file-docx">输入</Swatch>
-            <Swatch className="bg-evidence">输出</Swatch>
+            <Swatch className="bg-file-docx">{t('input')}</Swatch>
+            <Swatch className="bg-evidence">{t('output')}</Swatch>
           </>
         }
       >
         <BarChart
-          label="每天输入与输出 Token 的堆叠柱状图"
+          label={t('tokensLabel')}
           data={buckets.map((b) => ({ label: b.label, values: [b.inputTokens, b.outputTokens] }))}
           series={[
-            { name: '输入', fillClass: 'fill-file-docx', swatchClass: 'bg-file-docx' },
-            { name: '输出', fillClass: 'fill-evidence', swatchClass: 'bg-evidence' },
+            { name: t('input'), fillClass: 'fill-file-docx', swatchClass: 'bg-file-docx' },
+            { name: t('output'), fillClass: 'fill-evidence', swatchClass: 'bg-evidence' },
           ]}
-          format={(v) => joinParts([tokenText(v)])}
-          axisFormat={(v) => joinParts([tokenText(v)]).replace(' ', '')}
+          format={(v) => joinParts([tokenText(v, locale)])}
+          axisFormat={(v) => joinParts([tokenText(v, locale)]).replace(' ', '')}
         />
       </Card>
     </div>
@@ -299,22 +315,25 @@ function RangeEmpty({
   latest: ReportSummaryV | undefined
   onRange: (r: Range) => void
 }) {
-  const label = RANGES.find((r) => r.value === range)?.label ?? ''
+  const t = useTranslations('overview.rangeEmpty')
+  const tOverview = useTranslations('overview')
+  const locale = useLocale()
+  const label = tOverview(`ranges.${range}`)
   const wider: Range = range === '7d' ? '30d' : 'all'
-  const widerLabel = range === '7d' ? '看近 30 天' : '看全部'
+  const widerLabel = range === '7d' ? t('widen30d') : t('widenAll')
   return (
     <m.div variants={staggerContainer} initial="hidden" animate="visible" className="flex flex-col gap-3.5">
       {tiles}
       <div className="grid grid-cols-2 gap-3.5">
-        <EmptyChart title="每天的研究次数" message={`${label}没有研究`} detail={latest ? `上一次是 ${formatMonthDaySpaced(latest.created_at)}` : ''} />
-        <EmptyChart title="每天的 Token 用量" message={`${label}没有用量`} detail="" />
+        <EmptyChart title={tOverview('charts.runsTitle')} message={t('noRuns', { range: label })} detail={latest ? t('lastRun', { date: formatMonthDaySpaced(latest.created_at, locale) }) : ''} />
+        <EmptyChart title={tOverview('charts.tokensTitle')} message={t('noUsage', { range: label })} detail="" />
       </div>
       <div className="mt-1.5 flex justify-center gap-2">
         <button type="button" onClick={() => onRange(wider)} className={PILL_GHOST}>
           {widerLabel}
         </button>
         <Link href={'/explore' as Route} className={PILL_PRIMARY}>
-          开始一次研究
+          {t('start')}
         </Link>
       </div>
     </m.div>
@@ -373,11 +392,12 @@ function Swatch({ className, children }: { className: string; children: ReactNod
 }
 
 function TopSources({ sources }: { sources: SourceV[] }) {
+  const t = useTranslations('overview.topSources')
   const top = sources
     .filter((s) => s.citation_count > 0)
     .toSorted((a, b) => b.citation_count - a.citation_count)
     .slice(0, TOP_N)
-  if (top.length === 0) return <Quiet>还没有资料被研究引用过</Quiet>
+  if (top.length === 0) return <Quiet>{t('empty')}</Quiet>
   const max = top[0]?.citation_count ?? 1
   return (
     <ol className="m-0 list-none p-0">
@@ -396,16 +416,19 @@ function TopSources({ sources }: { sources: SourceV[] }) {
 }
 
 function SlowRuns({ reports }: { reports: ReportSummaryV[] }) {
+  const t = useTranslations('overview.slowRuns')
+  const locale = useLocale()
+  const units = useUnits()
   const slow = reports.toSorted((a, b) => b.elapsed_ms - a.elapsed_ms).slice(0, SLOW_N)
-  if (slow.length === 0) return <Quiet>这段时间没有研究</Quiet>
+  if (slow.length === 0) return <Quiet>{t('empty')}</Quiet>
   return (
     <table className="w-full border-collapse text-[13px]">
       <thead>
         <tr className="text-[12px] text-body-tertiary">
-          <th className="border-b-[0.5px] border-divider px-2 py-1.5 text-left font-medium">问题</th>
-          <th className="border-b-[0.5px] border-divider px-2 py-1.5 text-right font-medium">用时</th>
-          <th className="border-b-[0.5px] border-divider px-2 py-1.5 text-right font-medium">Token</th>
-          <th className="border-b-[0.5px] border-divider px-2 py-1.5 text-right font-medium">引用</th>
+          <th className="border-b-[0.5px] border-divider px-2 py-1.5 text-left font-medium">{t('question')}</th>
+          <th className="border-b-[0.5px] border-divider px-2 py-1.5 text-right font-medium">{t('duration')}</th>
+          <th className="border-b-[0.5px] border-divider px-2 py-1.5 text-right font-medium">{t('token')}</th>
+          <th className="border-b-[0.5px] border-divider px-2 py-1.5 text-right font-medium">{t('citations')}</th>
         </tr>
       </thead>
       <tbody>
@@ -416,8 +439,8 @@ function SlowRuns({ reports }: { reports: ReportSummaryV[] }) {
                 {r.title ?? readableQuestion(r.question)}
               </Link>
             </td>
-            <td className="px-2 text-right tabular-nums">{joinParts(durationText(r.elapsed_ms))}</td>
-            <td className="px-2 text-right tabular-nums">{joinParts([tokenText(r.input_tokens + r.output_tokens)])}</td>
+            <td className="px-2 text-right tabular-nums">{joinParts(durationText(r.elapsed_ms, units))}</td>
+            <td className="px-2 text-right tabular-nums">{joinParts([tokenText(r.input_tokens + r.output_tokens, locale)])}</td>
             <td className="px-2 text-right tabular-nums">{r.citation_count}</td>
           </tr>
         ))}
@@ -430,34 +453,35 @@ function Quiet({ children }: { children: ReactNode }) {
   return <p className="my-8 text-center text-[13px] text-body-tertiary">{children}</p>
 }
 
+/** 时长的单位词（分 / 秒），交给 `durationText`。 */
+function useUnits(): { min: string; sec: string } {
+  const t = useTranslations('overview.units')
+  return { min: t('min'), sec: t('sec') }
+}
+
 function joinParts(parts: { value: string; unit: string }[]): string {
   return parts.map((p) => (p.unit ? `${p.value} ${p.unit}` : p.value)).join(' ')
 }
 
 /** 研究次数卡的小字。很少的时候对比没有意义，改成说明现状。 */
-function countNote(count: number, allCount: number, prev: number | null, range: Range): string {
-  if (count === 0) return `${previousSpan(range)}有 ${prev ?? 0} 次`
-  if (count === 1) return allCount === 1 ? '第一次研究' : '这段时间只有这一次'
-  if (count <= SPARSE_MAX) return `这段时间只有 ${count} 次`
-  return compareText(count, prev, range)
+/** `span` 是上一个同长区间的说法：「上个 7 天」「上个 30 天」。 */
+function countNote(t: TilesT, count: number, allCount: number, prev: number | null, span: string): string {
+  if (count === 0) return t('previousCount', { span, count: prev ?? 0 })
+  if (count === 1) return allCount === 1 ? t('firstRun') : t('onlyOneInRange')
+  if (count <= SPARSE_MAX) return t('onlyFewInRange', { count })
+  return compareText(t, count, prev, span)
 }
 
-function durationNote(count: number, maxMs: number): string {
-  if (count === 0) return '这段时间没有研究'
-  if (count === 1) return '只有这一次'
-  return `最长 ${joinParts(durationText(maxMs))}`
-}
-
-/** 「上个 7 天」「上个 30 天」。 */
-function previousSpan(range: Range): string {
-  return RANGES.find((r) => r.value === range)?.label.replace('近', '上个') ?? ''
+function durationNote(t: TilesT, count: number, longest: string): string {
+  if (count === 0) return t('noRunsInRange')
+  if (count === 1) return t('onlyOne')
+  return t('longest', { duration: longest })
 }
 
 /** 「比上个 30 天多 9 次」；「全部」没有可比的上一段。 */
-function compareText(count: number, prev: number | null, range: Range): string {
-  if (prev === null) return '自开始使用以来'
-  const span = previousSpan(range)
+function compareText(t: TilesT, count: number, prev: number | null, span: string): string {
+  if (prev === null) return t('sinceStart')
   const diff = count - prev
-  if (diff === 0) return `与${span}持平`
-  return `比${span}${diff > 0 ? '多' : '少'} ${Math.abs(diff)} 次`
+  if (diff === 0) return t('same', { span })
+  return t(diff > 0 ? 'more' : 'less', { span, count: Math.abs(diff) })
 }

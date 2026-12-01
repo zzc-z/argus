@@ -2,6 +2,7 @@
 
 import { Plus } from 'lucide-react'
 import { m } from 'motion/react'
+import { useTranslations } from 'use-intl'
 
 import { PILL_PRIMARY } from '@/components/shell/styles'
 import { enterVariants, staggerContainer } from '@/lib/motion'
@@ -17,16 +18,17 @@ export interface SpacesEmptyProps {
 }
 
 const STEPS = [
-  { number: 1, title: '放进资料', text: '从资料库挑出这个课题相关的几份' },
-  { number: 2, title: '写下研究要求', text: '比如结论先行、数据注明来源' },
-  { number: 3, title: '在空间里提问', text: '新研究会自动归进这个空间' },
-]
+  { number: 1, title: 'step1Title', text: 'step1Text' },
+  { number: 2, title: 'step2Title', text: 'step2Text' },
+  { number: 3, title: 'step3Title', text: 'step3Text' },
+] as const
 
 const SPRING =
   'transition-transform duration-[450ms] ease-[cubic-bezier(.34,1.56,.64,1)] motion-reduce:transition-none'
 const SHEET = `absolute top-2.5 left-[34px] h-[82px] w-[100px] rounded-[12px] bg-surface p-2.5 shadow-[0_0_0_0.5px_var(--ring),var(--shadow-stack-hover)] ${SPRING}`
 
 export function SpacesEmpty({ onCreate }: SpacesEmptyProps) {
+  const t = useTranslations('spaces.empty')
   return (
     <m.section
       aria-labelledby="spaces-empty-title"
@@ -43,15 +45,15 @@ export function SpacesEmpty({ onCreate }: SpacesEmptyProps) {
         variants={enterVariants}
         className="mt-[22px] mb-0 text-[19px] leading-7 font-semibold tracking-[-0.01em] text-title"
       >
-        把一个课题收进一个空间
+        {t('title')}
       </m.h1>
       <m.p variants={enterVariants} className="mt-1.5 mb-0 max-w-[440px] text-[13.5px] leading-[22px] text-body-secondary">
-        同一个课题的研究、相关资料和研究要求放在一起，以后接着追问不用从头找。
+        {t('text')}
       </m.p>
       <m.div variants={enterVariants} className="mt-5">
         <button type="button" onClick={onCreate} className={PILL_PRIMARY}>
           <Plus size={14} strokeWidth={2.2} aria-hidden="true" />
-          新建空间
+          {t('create')}
         </button>
       </m.div>
       <m.ol variants={enterVariants} className="mt-7 mb-0 grid w-full max-w-[560px] list-none grid-cols-3 gap-2.5 p-0">
@@ -61,14 +63,14 @@ export function SpacesEmpty({ onCreate }: SpacesEmptyProps) {
               <span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-evidence-tint text-[12px] text-evidence-text">
                 {step.number}
               </span>
-              {step.title}
+              {t(step.title)}
             </span>
-            <span className="mt-1 block text-[12px] leading-[18px] text-body-tertiary">{step.text}</span>
+            <span className="mt-1 block text-[12px] leading-[18px] text-body-tertiary">{t(step.text)}</span>
           </li>
         ))}
       </m.ol>
       <m.p variants={enterVariants} className="mt-[18px] mb-0 text-[12px] text-body-tertiary">
-        空间先保存在这台设备的浏览器里，同步到账户即将支持
+        {t('localNote')}
       </m.p>
     </m.section>
   )

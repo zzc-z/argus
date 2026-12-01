@@ -37,8 +37,11 @@
 import type * as React from 'react'
 
 import { CircleAlert, ClipboardCheck, ShieldCheck, type LucideIcon } from 'lucide-react'
+import { useTranslations } from 'use-intl'
 
 import type { FaithfulnessEventV, UnsupportedV } from '@/lib/api/sse'
+
+const NAMESPACE = 'research.faithfulness'
 
 export interface FaithfulnessPanelProps {
   report: FaithfulnessEventV
@@ -79,10 +82,11 @@ function formatRate(report: FaithfulnessEventV): string {
 
 /** `missing` 是**标注层面**的问题（正文引用了引用表里没有的编号），与忠实度无关——单独一句。 */
 function MissingHint({ numbers }: { numbers: number[] }) {
+  const t = useTranslations(NAMESPACE)
   if (numbers.length === 0) return null
   return (
     <p className="mt-1.5 mb-0 text-[12.5px] text-caution">
-      正文中有 {numbers.map((n) => `[${n}]`).join('、')} 未出现在引用表中。
+      {t('missing', { list: numbers.map((n) => `[${n}]`).join(t('listSeparator')) })}
     </p>
   )
 }
@@ -98,15 +102,16 @@ function MissingHint({ numbers }: { numbers: number[] }) {
  * 结论到没到，对读屏用户这条链不能断。
  */
 function PanelShell({ icon: Icon, iconClass, tag, tagClass, children }: PanelShellProps) {
+  const t = useTranslations(NAMESPACE)
   return (
     // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- <output> 只能装行内内容，面板里有段落与列表
     <section role="status"
       className="mt-4 rounded-card bg-subtle px-3.5 py-3 shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_8%,transparent)]"
-      aria-label="引用校验"
+      aria-label={t('title')}
     >
       <div className="flex items-center gap-2 text-[13px] font-semibold text-title">
         <Icon aria-hidden="true" size={14} strokeWidth={2} className={iconClass} />
-        <span>引用校验</span>
+        <span>{t('title')}</span>
         <span className={`ml-auto rounded-pill px-2 py-px text-[12px] font-medium ${tagClass}`}>
           {tag}
         </span>
@@ -118,14 +123,15 @@ function PanelShell({ icon: Icon, iconClass, tag, tagClass, children }: PanelShe
 
 /** 校验进行中。done 已到但结论未到的那段窗口。 */
 export function FaithfulnessPending() {
+  const t = useTranslations(NAMESPACE)
   return (
     <PanelShell
       icon={ClipboardCheck}
       iconClass={TONE.muted.icon}
-      tag="校验中"
+      tag={t('pendingTag')}
       tagClass={TONE.muted.tag}
     >
-      <p className="mt-1.5 mb-0 text-[13px] leading-5 text-body-secondary">正在核对引用是否能在原文中找到支撑，结果稍后给出。</p>
+      <p className="mt-1.5 mb-0 text-[13px] leading-5 text-body-secondary">{t('pendingText')}</p>
     </PanelShell>
   )
 }
@@ -141,15 +147,16 @@ export function FaithfulnessPending() {
  * 没有报告、没有引用，「重试可得到结论」指向一个不存在的问题。
  */
 export function FaithfulnessAbort() {
+  const t = useTranslations(NAMESPACE)
   return (
     <PanelShell
       icon={ClipboardCheck}
       iconClass={TONE.muted.icon}
-      tag="未完成"
+      tag={t('abortTag')}
       tagClass={TONE.muted.tag}
     >
       <p className="mt-1.5 mb-0 text-[13px] leading-5 text-body-secondary">
-        校验未完成，引用是否被原文支撑尚未核对。重试本次提问可得到结论。
+        {t('abortText')}
       </p>
     </PanelShell>
   )
@@ -173,6 +180,7 @@ function UnsupportedItem({ item }: { item: UnsupportedV }) {
 }
 
 export function FaithfulnessPanel({ report }: FaithfulnessPanelProps) {
+  const t = useTranslations(NAMESPACE)
   // `checked === 0` 与 `skipped` 是两个独立的判据，不能只看后者。
   // 后端保证 skipped 时 checked 必为 0，但**反过来不保证**：数据跨网络
   // 边界，前端不该把「没判定过任何一条」画成绿色对勾——那是把「没检查」
@@ -182,10 +190,10 @@ export function FaithfulnessPanel({ report }: FaithfulnessPanelProps) {
       <PanelShell
         icon={ClipboardCheck}
         iconClass={TONE.muted.icon}
-        tag="未校验"
+        tag={t('skippedTag')}
         tagClass={TONE.muted.tag}
       >
-        <p className="mt-1.5 mb-0 text-[13px] leading-5 text-body-secondary">{report.reason || '本次运行没有可校验的引用'}</p>
+        <p className="mt-1.5 mb-0 text-[13px] leading-5 text-body-secondary">{report.reason || t('skippedText')}</p>
         <MissingHint numbers={report.missing} />
       </PanelShell>
     )
@@ -207,8 +215,13 @@ export function FaithfulnessPanel({ report }: FaithfulnessPanelProps) {
           注意「条」指的是**判定项**：同一角标被多个句子引用时，每个句子
           是独立的一项（后端逐条判定），所以 checked 可能大于角标数。 */}
       <p className="mt-1.5 mb-0 text-[13px] leading-5 text-body-secondary">
-        已判定 {report.checked} 条引用，其中 {report.supported} 条能在原文中找到支撑
-        {report.unsupported.length > 0 && `，${report.unsupported.length} 条未能找到`}。
+        {report.unsupported.length > 0
+          ? t('resultSome', {
+              checked: report.checked,
+              supported: report.supported,
+              unsupported: report.unsupported.length,
+            })
+          : t('resultAll', { checked: report.checked, supported: report.supported })}
       </p>
 
       <MissingHint numbers={report.missing} />

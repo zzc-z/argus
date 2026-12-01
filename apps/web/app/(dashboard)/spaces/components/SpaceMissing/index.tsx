@@ -1,5 +1,6 @@
 import type { Route } from 'next'
 import Link from 'next/link'
+import { useTranslations } from 'use-intl'
 
 import { PILL_GHOST, PILL_PRIMARY } from '@/components/shell/styles'
 
@@ -9,6 +10,7 @@ import { PILL_GHOST, PILL_PRIMARY } from '@/components/shell/styles'
  * 设计稿：`docs/design/proposals/empty-states.html` 的「空间不存在」。
  */
 export function SpaceMissing() {
+  const t = useTranslations('spaces.missing')
   return (
     <section aria-labelledby="space-missing-title" className="group mt-24 flex flex-col items-center px-6 text-center">
       <div aria-hidden="true" className="relative h-[100px] w-[120px]">
@@ -18,17 +20,15 @@ export function SpaceMissing() {
         </span>
       </div>
       <h1 id="space-missing-title" className="mt-[22px] mb-0 text-[19px] leading-7 font-semibold text-title">
-        找不到这个空间
+        {t('title')}
       </h1>
-      <p className="mt-1.5 mb-0 max-w-[440px] text-[13.5px] leading-[22px] text-body-secondary">
-        它可能已经被删除了。空间目前只保存在创建它的那台设备的浏览器里，换了浏览器或清除过缓存也会看不到。
-      </p>
+      <p className="mt-1.5 mb-0 max-w-[440px] text-[13.5px] leading-[22px] text-body-secondary">{t('text')}</p>
       <div className="mt-5 flex gap-2">
         <Link href={'/spaces' as Route} className={PILL_PRIMARY}>
-          回到研究空间
+          {t('back')}
         </Link>
         <Link href={'/spaces?new=1' as Route} className={PILL_GHOST}>
-          新建空间
+          {t('create')}
         </Link>
       </div>
     </section>

@@ -2,6 +2,7 @@
 
 import { AnimatePresence, m } from 'motion/react'
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useTranslations } from 'use-intl'
 
 import { SendIcon } from '../../icons'
 import { PromptInput, type PromptInputProps } from '../PromptInput'
@@ -49,6 +50,7 @@ export function CollapsibleComposer({
   bottomRef,
   ...inputProps
 }: CollapsibleComposerProps) {
+  const t = useTranslations('research.composer')
   const { value, disabled, inputRef } = inputProps
   const away = useAwayFromBottom(scrollRef, bottomRef)
   const [pinned, setPinned] = useState(false)
@@ -92,7 +94,7 @@ export function CollapsibleComposer({
                 onClick={expand}
                 className="rounded-pill bg-glass text-body-secondary shadow-glass backdrop-saturate-170 flex h-11 w-full cursor-text items-center gap-3 pl-5 pr-1.5 text-left text-[14px] backdrop-blur-[30px]"
               >
-                <span className="flex-1">继续追问…</span>
+                <span className="flex-1">{t('pill')}</span>
                 <span className="bg-btn-primary text-btn-primary-text flex h-8 w-8 items-center justify-center rounded-full">
                   <SendIcon size={14} strokeWidth={2.3} />
                 </span>
@@ -101,7 +103,7 @@ export function CollapsibleComposer({
               <m.div key="full" {...FADE}>
                 <PromptInput {...inputProps} />
                 <p className="text-body-tertiary mb-0 mt-2 text-center text-[12px]">
-                  内容由 AI 生成，结论请以引用原文为准
+                  {t('disclaimer')}
                 </p>
               </m.div>
             )}

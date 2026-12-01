@@ -1,3 +1,7 @@
+'use client'
+
+import { useTranslations } from 'use-intl'
+
 import { LoaderFrame, SkeletonBar, SkeletonToolbar } from '@/components/argus'
 
 /**
@@ -17,9 +21,10 @@ const SECTIONS = [
 
 /** 整页：工具栏 + 页面框 + 主体。给 `loading.tsx` 与 AuthGuard 用。 */
 export function ReportsSkeleton() {
+  const t = useTranslations('research.reports')
   return (
     <div className="flex min-h-full flex-col">
-      <SkeletonToolbar title="研究记录" search="搜索研究记录" />
+      <SkeletonToolbar title={t('title')} search={t('searchPlaceholder')} />
       <div className="px-10 pt-2.5 pb-12">
         <div className="mx-auto w-full max-w-[880px]">
           <ReportsSkeletonBody />
@@ -31,8 +36,9 @@ export function ReportsSkeleton() {
 
 /** 只有主体（总数行 + 分段列表）。页面自己的工具栏与页面框已在时，加载分支用这一份。 */
 export function ReportsSkeletonBody() {
+  const t = useTranslations('research.reports')
   return (
-    <LoaderFrame label="正在加载研究记录…">
+    <LoaderFrame label={t('loading')}>
           <div className="flex h-[19px] items-center px-1 pb-2 box-content">
             <SkeletonBar className="h-2.5 w-20" />
           </div>

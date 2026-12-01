@@ -1,3 +1,5 @@
+import { useTranslations } from 'use-intl'
+
 import { WarnIcon } from '@/components/argus'
 import { PILL_GHOST, PILL_PRIMARY } from '@/components/shell/styles'
 
@@ -14,6 +16,7 @@ export interface GraphFailureCardProps {
 }
 
 export function GraphFailureCard({ failure, onRetry, onShowPartial }: GraphFailureCardProps) {
+  const t = useTranslations('graph.failureCard')
   return (
     <div
       role="alert"
@@ -22,15 +25,15 @@ export function GraphFailureCard({ failure, onRetry, onShowPartial }: GraphFailu
       <span className="mx-auto grid h-10 w-10 place-items-center rounded-[12px] bg-caution-bg text-caution">
         <WarnIcon />
       </span>
-      <h1 className="mt-3.5 mb-0 text-[17px] font-semibold text-title">没能画出关系图</h1>
-      <p className="mt-1.5 mb-0 text-[13px] leading-[21px] break-words text-body-secondary">{textOf(failure)}</p>
+      <h1 className="mt-3.5 mb-0 text-[17px] font-semibold text-title">{t('title')}</h1>
+      <p className="mt-1.5 mb-0 text-[13px] leading-[21px] break-words text-body-secondary">{t(keyOf(failure), { failed: failure.failed, loaded: failure.loaded, reason: failure.reason })}</p>
       <div className="mt-5 flex justify-center gap-2">
         <button type="button" onClick={onRetry} className={PILL_PRIMARY}>
-          重试
+          {t('retry')}
         </button>
         {failure.loaded > 0 ? (
           <button type="button" onClick={onShowPartial} className={PILL_GHOST}>
-            先看已取到的
+            {t('showPartial')}
           </button>
         ) : null}
       </div>
@@ -38,8 +41,8 @@ export function GraphFailureCard({ failure, onRetry, onShowPartial }: GraphFailu
   )
 }
 
-function textOf({ failed, loaded, reason }: GraphFailure): string {
-  if (failed === 0) return `${reason}。`
-  if (loaded === 0) return `${failed} 次研究的引用都没取回来：${reason}。`
-  return `有 ${failed} 次研究的引用没取回来（${reason}）。已经取到的 ${loaded} 次可以先看。`
+function keyOf({ failed, loaded }: GraphFailure): 'reasonOnly' | 'allFailed' | 'someFailed' {
+  if (failed === 0) return 'reasonOnly'
+  if (loaded === 0) return 'allFailed'
+  return 'someFailed'
 }

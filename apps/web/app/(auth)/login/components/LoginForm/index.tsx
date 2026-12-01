@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
+import { useTranslations } from 'use-intl'
 import { OAuthButton } from '../OAuthButton'
 import { EmailInput } from '../EmailInput'
 import { SsoPanel } from '../SsoPanel'
@@ -17,10 +18,12 @@ import styles from './index.module.css'
  * 但前端不直接展示原值——未知键统一落到「登录未完成」，
  * 避免后端将来加新错误码时前端显示 undefined。
  */
-const ERROR_MESSAGES: Record<string, string> = {
-  access_denied: '你取消了 GitHub 授权，可以重新发起登录。',
-  provider_unavailable: '暂时连不上 GitHub，请稍后重试。',
-  provider_rejected: 'GitHub 拒绝了这次登录，请重新发起。',
+const ERROR_KEYS: Partial<
+  Record<string, 'errors.accessDenied' | 'errors.providerUnavailable' | 'errors.providerRejected'>
+> = {
+  access_denied: 'errors.accessDenied',
+  provider_unavailable: 'errors.providerUnavailable',
+  provider_rejected: 'errors.providerRejected',
 }
 
 /**
@@ -29,16 +32,18 @@ const ERROR_MESSAGES: Record<string, string> = {
  * 否则整条路由无法静态预渲染，构建时报 blocking-prerender。
  */
 function LoginErrorBanner() {
+  const t = useTranslations('auth.form')
   const params = useSearchParams()
   const code = params.get('error')
   if (!code) return null
+  const key = ERROR_KEYS[code]
 
   return (
     <p
       role="alert"
       className="w-full rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[13px] leading-relaxed text-red-300"
     >
-      {ERROR_MESSAGES[code] ?? '登录未完成，请重试。'}
+      {key ? t(key) : t('errors.unknown')}
     </p>
   )
 }
@@ -48,16 +53,17 @@ function LoginErrorBanner() {
  * Next 16 要求任何读 URL 的 Client Component 都在 <Suspense> 边界内。
  *
  * `next` 透传给后端：用户在「因为登录态被清空而被踢到 /login」的情况下
- * 点 GitHub，登录完仍回到原来那页，而不是又被弹回 /dashboard。
+ * 点 GitHub，登录完仍回到原来那页；没有原页面时由 `loginWithGithub` 落到新建研究页。
  */
 function GithubOAuthButton() {
+  const t = useTranslations('auth.form')
   const { loginWithGithub } = useUser()
   const next = useSearchParams().get('next')
 
   return (
     <OAuthButton
       provider="github"
-      label="使用 GitHub 账号继续"
+      label={t('github')}
       shortcut="⌘G"
       tone="dark"
       onClick={() => loginWithGithub(next ?? undefined)}
@@ -66,6 +72,7 @@ function GithubOAuthButton() {
 }
 
 export function LoginForm() {
+  const t = useTranslations('auth.form')
   return (
     <div className={styles.root}>
       <Suspense fallback={null}>
@@ -74,10 +81,10 @@ export function LoginForm() {
 
       <div className={styles.welcome}>
         <h1 className={`${styles.title} font-headline-lg font-semibold tracking-tight`}>
-          登录您的研究工作台
+          {t('title')}
         </h1>
         <p className={`${styles.subtitle} font-body-sm text-secondary leading-relaxed`}>
-          多智能体深度研报 · 面向工程师与研究员的 AI 洞察引擎
+          {t('subtitle')}
         </p>
       </div>
 
@@ -87,7 +94,7 @@ export function LoginForm() {
         </Suspense>
         <OAuthButton
           provider="google"
-          label="使用 Google Workspace 账号继续"
+          label={t('google')}
           shortcut="⌘W"
           tone="light"
         />
@@ -96,12 +103,12 @@ export function LoginForm() {
       <div className={styles.divider}>
         <Separator className={styles.dividerLine} />
         <span className={`${styles.dividerLabel} font-label-sm uppercase tracking-wider`}>
-          或通过企业邮箱 / SSO
+          {t('divider')}
         </span>
       </div>
 
       <form className={styles.form} onSubmit={(e) => e.preventDefault()}>
-        <EmailInput id="work-email" label="工作邮箱地址" placeholder="name@company.com" />
+        <EmailInput id="work-email" label={t('emailLabel')} placeholder="name@company.com" />
         <SsoPanel />
       </form>
     </div>

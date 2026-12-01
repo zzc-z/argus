@@ -9,7 +9,11 @@
  * 运行时进度由 node 事件的 `detail` 覆盖。
  */
 
+import { createTranslator } from 'use-intl/core'
+
 import type { NodeLifecycle, ReferenceV } from '@/lib/api/sse'
+import type { Locale } from '@/lib/i18n/config'
+import { MESSAGES } from '@/lib/i18n/messages'
 
 /** 引用条目。直接用后端契约，不另立一套展示形状。 */
 export type Citation = ReferenceV
@@ -23,7 +27,7 @@ export interface AgentNode {
   /** 展示名（中文 + 英文缩写）。 */
   name: string
   /** 静态角色说明，来自 STAGES。不被运行时事件覆盖。 */
-  role: string
+  role: StageRole
   /**
    * 运行时状态说明，来自 node 事件的 `detail`（"正在检索与取证"）。
    *
@@ -98,12 +102,15 @@ export interface ToolCall {
  * `id` 必须与后端 `Stage` 一字不差——`applyNode` 按 id 匹配事件，
  * 对不上时该节点会永远停在 pending。
  */
-const STAGES: ReadonlyArray<{ id: string; name: string; role: string }> = [
-  { id: 'supervisor', name: '主管智能体 (Supervisor)', role: '拆解问题意图' },
-  { id: 'researcher', name: '调研智能体 (Researcher)', role: '检索私有资料与公开来源' },
-  { id: 'analyst', name: '分析智能体 (Analyst)', role: '交叉核对证据' },
-  { id: 'writer', name: '撰写智能体 (Writer)', role: '撰写研究报告' },
-  { id: 'critic', name: '审阅智能体 (Critic)', role: '校验引用忠实度' },
+// role 存字典 key（research.stageRole.*），渲染时再翻译——节点存在 state 里，存成文案切语言后不会跟着变。
+export type StageRole = 'supervisor' | 'researcher' | 'analyst' | 'writer' | 'critic'
+
+const STAGES: ReadonlyArray<{ id: string; name: string; role: StageRole }> = [
+  { id: 'supervisor', name: '主管智能体 (Supervisor)', role: 'supervisor' },
+  { id: 'researcher', name: '调研智能体 (Researcher)', role: 'researcher' },
+  { id: 'analyst', name: '分析智能体 (Analyst)', role: 'analyst' },
+  { id: 'writer', name: '撰写智能体 (Writer)', role: 'writer' },
+  { id: 'critic', name: '审阅智能体 (Critic)', role: 'critic' },
 ]
 
 /** 每次提问的初始 DAG：全部 pending，耗时显示为排队中。 */
@@ -139,26 +146,22 @@ export interface SlashCommand {
   template: string
 }
 
-export const SLASH_COMMANDS: SlashCommand[] = [
-  {
-    cmd: '/research',
-    title: '深度检索',
-    description: '多来源交叉核对，写成完整报告',
-    template: '请围绕以下主题做深度检索，列出关键事实与各自的来源：',
-  },
-  {
-    cmd: '/compare',
-    title: '对照矩阵',
-    description: '把几个选项按维度并排比较',
-    template: '请以对照矩阵的形式比较以下主题的关键参数，逐项给出差异：',
-  },
-  {
-    cmd: '/summarize',
-    title: '结论摘要',
-    description: '先给结论，再列关键证据',
-    template: '请把以下主题压缩成核心结论摘要，不超过 5 条：',
-  },
-]
+const SLASH_COMMAND_KEYS = [
+  { cmd: '/research', key: 'research' },
+  { cmd: '/compare', key: 'compare' },
+  { cmd: '/summarize', key: 'summarize' },
+] as const
+
+/** 斜杠指令表（按界面语言出文案；template 也随语言，发给后端的就是用户看到的那句）。 */
+export function slashCommands(locale: Locale): SlashCommand[] {
+  const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'research.slashCommands' })
+  return SLASH_COMMAND_KEYS.map(({ cmd, key }) => ({
+    cmd,
+    title: t(`${key}.title`),
+    description: t(`${key}.description`),
+    template: t(`${key}.template`),
+  }))
+}
 
 /**
  * 开流**之前**的 HTTP 失败 → 错误码与是否值得重试。

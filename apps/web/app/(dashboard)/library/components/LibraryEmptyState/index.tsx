@@ -2,6 +2,7 @@
 
 import { m } from 'motion/react'
 import { useState, type DragEvent, type ReactNode } from 'react'
+import { useTranslations } from 'use-intl'
 
 import { enterVariants, staggerContainer } from '@/lib/motion'
 import { FilePaper, UrlGlobe } from '../LibraryFileIcon'
@@ -99,6 +100,7 @@ export function LibraryEmptyState({ onFilesSelected, onOpenUrlImport }: LibraryE
   }
 
   const surface = dragOver ? 'border-evidence bg-evidence-tint' : 'border-strong bg-subtle'
+  const t = useTranslations('library.empty')
 
   return (
     <m.section
@@ -133,13 +135,13 @@ export function LibraryEmptyState({ onFilesSelected, onOpenUrlImport }: LibraryE
         variants={enterVariants}
         className="m-0 text-[28px] leading-[38px] font-semibold tracking-[-0.016em]"
       >
-        把资料交给 Argus
+        {t('title')}
       </m.h1>
       <m.p
         variants={enterVariants}
         className="mt-2 mb-0 max-w-[480px] text-[15px] leading-6 text-body-secondary"
       >
-        把文件拖到这里，或者从网址导入。处理完之后，研究时就能检索并引用它们，报告里每处引用都能点回原文。
+        {t('description')}
       </m.p>
 
       <m.div variants={enterVariants} className="mt-[22px] flex items-center gap-2.5">
@@ -147,12 +149,12 @@ export function LibraryEmptyState({ onFilesSelected, onOpenUrlImport }: LibraryE
           className={`flex h-[38px] cursor-pointer items-center gap-[7px] rounded-pill bg-btn-primary pr-[18px] pl-3.5 text-[14px] font-medium text-btn-primary-text has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-evidence ${BTN_PRIMARY_SHADOW}`}
         >
           <UploadIcon size={15} strokeWidth={2.1} />
-          选择文件
+          {t('chooseFiles')}
           <input
             type="file"
             multiple
             className="sr-only"
-            aria-label="选择要上传的资料"
+            aria-label={t('chooseFilesLabel')}
             onChange={(e) => {
               const files = [...(e.target.files ?? [])]
               e.target.value = ''
@@ -166,17 +168,17 @@ export function LibraryEmptyState({ onFilesSelected, onOpenUrlImport }: LibraryE
           className={`flex h-[38px] items-center gap-[7px] rounded-pill pr-4 pl-[13px] text-[14px] font-medium text-title ${BTN_SECONDARY} ${FOCUS_RING}`}
         >
           <LinkIcon size={15} />
-          从网址导入
+          {t('importUrl')}
         </button>
       </m.div>
 
       <m.ol
-        aria-label="上传之后会发生什么"
+        aria-label={t('stepsLabel')}
         variants={staggerContainer}
         className="mt-10 mb-0 grid w-full max-w-[900px] list-none grid-cols-3 gap-3.5 p-0 text-left"
       >
-        <StepCard number="1" title="上传资料">
-          <StepText>PDF、Word、网页、Markdown、纯文本，单个文件不超过 50MB；也能粘贴网址导入。</StepText>
+        <StepCard number="1" title={t('step1Title')}>
+          <StepText>{t('step1Text')}</StepText>
           <div aria-hidden="true" className="mt-auto flex items-center gap-1.5 pt-3.5">
             {MINI_PAPERS.map((fill) => (
               <FilePaper key={fill} label="" fillClass={fill} width={18} fold={false} />
@@ -184,12 +186,12 @@ export function LibraryEmptyState({ onFilesSelected, onOpenUrlImport }: LibraryE
             <UrlGlobe size={20} iconSize={11} />
           </div>
         </StepCard>
-        <StepCard number="2" title="自动整理">
-          <StepText>Argus 会解析正文、拆成段落、建立检索索引，每一步的进度都看得到。</StepText>
+        <StepCard number="2" title={t('step2Title')}>
+          <StepText>{t('step2Text')}</StepText>
           <StepsDemo />
         </StepCard>
-        <StepCard number="3" title="研究时引用" tone="evidence">
-          <StepText>报告里的结论会标出来源，点一下就能看到原文在哪一页。</StepText>
+        <StepCard number="3" title={t('step3Title')} tone="evidence">
+          <StepText>{t('step3Text')}</StepText>
           <CiteDemo />
         </StepCard>
       </m.ol>
@@ -199,7 +201,7 @@ export function LibraryEmptyState({ onFilesSelected, onOpenUrlImport }: LibraryE
         className="mt-[22px] mb-0 flex items-center gap-1.5 text-[12px] text-body-tertiary"
       >
         <InfoIcon size={12} strokeWidth={2.2} />
-        扫描件 PDF 暂不支持；旧版 .doc 请先另存为 .docx
+        {t('scanNotice')}
       </m.p>
     </m.section>
   )
@@ -244,19 +246,20 @@ function StepCard({
 
 /** 步骤 2 的插画：解析 → 拆成段落 → 建立检索索引（最后一步是进行中的环）。 */
 function StepsDemo() {
+  const t = useTranslations('library.empty.stepsDemo')
   return (
     <div
       aria-hidden="true"
       className="mt-auto flex items-center gap-[5px] pt-3.5 text-[12px] text-control"
     >
       <DoneDot />
-      解析
+      {t('parse')}
       <span className="h-[1.5px] w-2.5 bg-evidence-process" />
       <DoneDot />
-      拆成段落
+      {t('chunk')}
       <span className="h-[1.5px] w-2.5 bg-evidence-process" />
       <span className="h-[13px] w-[13px] rounded-full border-2 border-evidence shadow-[0_0_0_2px_var(--green-halo)]" />
-      <span className="font-semibold">建立检索索引</span>
+      <span className="font-semibold">{t('index')}</span>
     </div>
   )
 }
@@ -271,18 +274,19 @@ function DoneDot() {
 
 /** 步骤 3 的插画：一句带引用角标的结论 + 来源小卡。 */
 function CiteDemo() {
+  const t = useTranslations('library.empty.citeDemo')
   return (
     <div aria-hidden="true" className="mt-auto pt-3">
       <div className="text-[12.5px] leading-5 text-body">
-        …事务与权限沿用现有数据库
+        {t('sentence')}
         <span className="ml-[3px] inline-flex h-[15px] w-[15px] items-center justify-center rounded-[4px] bg-evidence align-[1px] text-[12px] font-semibold text-white">
           2
         </span>
       </div>
       <div className="mt-1.5 flex items-center gap-1.5 rounded-[8px] bg-subtle px-2 py-[5px] text-[12px]">
         <FilePaper label="" fillClass="fill-file-pdf" width={13} fold={false} />
-        <span className="font-semibold">内部技术选型纪要.pdf</span>
-        <span className="text-body-secondary">第 4 页</span>
+        <span className="font-semibold">{t('fileName')}</span>
+        <span className="text-body-secondary">{t('page')}</span>
       </div>
     </div>
   )

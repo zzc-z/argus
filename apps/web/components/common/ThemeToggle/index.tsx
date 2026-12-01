@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import { useEffect, useState } from 'react'
+import { useTranslations } from 'use-intl'
 import { IconSpan } from '@/components/common/IconSpan'
 import styles from './index.module.css'
 
@@ -21,6 +22,7 @@ const STORAGE_KEY = 'argus.theme'
  * to keep server & client HTML identical before hydration.
  */
 export function ThemeToggle() {
+  const t = useTranslations('argus.themeToggle')
   const [theme, setTheme] = useState<Theme>('light')
 
   useEffect(() => {
@@ -44,12 +46,13 @@ export function ThemeToggle() {
   }
 
   return (
+    // oxlint-disable-next-line github/a11y-no-title-attribute -- 原有的悬停提示，本次只翻译文案；可访问名由 aria-label 提供
     <button
       type="button"
       onClick={toggle}
       className={styles.toggle}
-      aria-label={`切换到${theme === 'light' ? '深色' : '浅色'}主题`}
-      title={`切换到${theme === 'light' ? '深色' : '浅色'}主题`}
+      aria-label={theme === 'light' ? t('toDark') : t('toLight')}
+      title={theme === 'light' ? t('toDark') : t('toLight')}
     >
       <IconSpan name={theme === 'light' ? 'dark_mode' : 'light_mode'} size={16} />
     </button>

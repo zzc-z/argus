@@ -5,6 +5,7 @@
  * `ChunkResponse`——改了那边必须同步改这里。
  */
 
+import { getApiTranslator } from '@/lib/i18n/translator'
 import { API_BASE, ApiError, apiFetch, detailText } from './client'
 
 /** 资料类型。与后端 `SourceType`（`'pdf' | 'html' | 'text' | 'docx'`）一一对应。 */
@@ -210,10 +211,10 @@ export function fetchSourceCitations(
 async function detailOf(res: Response): Promise<string> {
   try {
     const body = (await res.json()) as { detail?: string | { msg?: string }[] }
-    return detailText(body.detail) ?? `请求失败（${res.status}）`
+    return detailText(body.detail) ?? getApiTranslator()('client.requestFailed', { status: res.status })
   } catch {
     // 响应体不是 JSON（网关的 HTML 错误页），走下面的兜底文案
-    return `请求失败（${res.status}）`
+    return getApiTranslator()('client.requestFailed', { status: res.status })
   }
 }
 

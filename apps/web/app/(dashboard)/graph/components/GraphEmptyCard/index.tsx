@@ -1,9 +1,10 @@
 import type { Route } from 'next'
 import Link from 'next/link'
+import { useTranslations } from 'use-intl'
 
 import { PILL_GHOST, PILL_PRIMARY } from '@/components/shell/styles'
 
-import { KIND_DOT, KIND_LABEL, type NodeKind } from '../../lib/build'
+import { KIND_DOT, KIND_LABEL_KEY, type NodeKind } from '../../lib/build'
 
 /**
  * 图谱空状态（没有研究、也没有可画的资料）：画布中间的玻璃卡。
@@ -13,6 +14,8 @@ import { KIND_DOT, KIND_LABEL, type NodeKind } from '../../lib/build'
 const KINDS: readonly NodeKind[] = ['research', 'mine', 'web']
 
 export function GraphEmptyCard() {
+  const t = useTranslations('graph.emptyCard')
+  const tGraph = useTranslations('graph')
   return (
     <section
       aria-labelledby="graph-empty-title"
@@ -20,25 +23,25 @@ export function GraphEmptyCard() {
     >
       <MiniGraph />
       <h1 id="graph-empty-title" className="mt-3.5 mb-0 text-[17px] font-semibold text-title">
-        做完第一次研究，这里就会长出关系图
+        {t('title')}
       </h1>
       <p className="mt-1.5 mb-0 text-[13px] leading-[21px] text-body-secondary">
-        每次研究和它引用的资料会连成一张网：哪些资料最常被用到、哪些从没被用过，一眼就能看出来。
+        {t('text')}
       </p>
       <ul className="mt-3.5 mb-0 flex list-none justify-center gap-3.5 p-0 text-[12px] text-body-secondary">
         {KINDS.map((kind) => (
           <li key={kind} className="flex items-center gap-1.5">
             <span aria-hidden="true" className={`h-[9px] w-[9px] rounded-full ${KIND_DOT[kind]}`} />
-            {KIND_LABEL[kind]}
+            {tGraph(KIND_LABEL_KEY[kind])}
           </li>
         ))}
       </ul>
       <div className="mt-5 flex justify-center gap-2">
         <Link href={'/explore' as Route} className={PILL_PRIMARY}>
-          开始一次研究
+          {t('startResearch')}
         </Link>
         <Link href={'/library' as Route} className={PILL_GHOST}>
-          去资料库上传
+          {t('upload')}
         </Link>
       </div>
     </section>

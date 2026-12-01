@@ -1,3 +1,7 @@
+'use client'
+
+import { useTranslations } from 'use-intl'
+
 import { LoaderFrame, SkeletonBar, SkeletonBlock, SkeletonToolbar } from '@/components/argus'
 
 /**
@@ -18,14 +22,15 @@ const TEMPLATES = [
 ] as const
 
 export function ExploreSkeleton() {
+  const t = useTranslations('research.empty')
   return (
     <div className="flex h-full flex-col">
-      <SkeletonToolbar title="新研究" />
-      <LoaderFrame label="正在打开研究页…" className="mx-auto flex w-full max-w-[760px] flex-col items-center px-12 pb-10">
+      <SkeletonToolbar title={t('skeletonTitle')} />
+      <LoaderFrame label={t('skeletonLoading')} className="mx-auto flex w-full max-w-[760px] flex-col items-center px-12 pb-10">
         {/* 标题与副标题是固定文案，直接写出来，到达时一个字都不动 */}
-        <p className="m-0 text-[30px] leading-10 font-semibold tracking-[-0.018em] text-title">想研究什么？</p>
+        <p className="m-0 text-[30px] leading-10 font-semibold tracking-[-0.018em] text-title">{t('heading')}</p>
         <p className="mt-2 mb-0 text-[15px] leading-[23px] text-body-secondary">
-          Argus 会检索你的资料和公开网络，报告里每条结论都标出来源
+          {t('subtitle')}
         </p>
         <div className="mt-7 w-full rounded-composer bg-glass p-[18px] pr-3.5 pb-3 pl-[22px] shadow-glass">
           <div className="h-[72px]">
@@ -39,16 +44,16 @@ export function ExploreSkeleton() {
           </div>
         </div>
         <div className="mt-[34px] w-full">
-          <div className="px-1 pb-2.5 text-[12.5px] text-body-tertiary">从模板开始</div>
+          <div className="px-1 pb-2.5 text-[12.5px] text-body-tertiary">{t('fromTemplate')}</div>
           <div className="grid grid-cols-3 gap-4">
-            {TEMPLATES.map((t) => (
-              <div key={t.id}>
+            {TEMPLATES.map((tpl) => (
+              <div key={tpl.id}>
                 <SkeletonBlock className="h-[118px] rounded-[16px]" />
                 <div className="mt-2.5 flex h-[21px] items-center gap-1.5 px-0.5">
-                  <SkeletonBar className={`h-3.5 ${t.title}`} />
+                  <SkeletonBar className={`h-3.5 ${tpl.title}`} />
                 </div>
                 <div className="mt-0.5 block px-0.5">
-                  <SkeletonBar className={`h-[19px] ${t.desc}`} />
+                  <SkeletonBar className={`h-[19px] ${tpl.desc}`} />
                   <SkeletonBar className="mt-0 h-[19px] w-[58%]" />
                 </div>
               </div>

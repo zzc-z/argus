@@ -16,6 +16,7 @@ import type { Route } from 'next'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { Suspense, useEffect, useRef, useState, type Ref } from 'react'
+import { useTranslations } from 'use-intl'
 
 import { NoHit } from '@/components/argus'
 import { Toolbar } from '@/components/shell'
@@ -34,7 +35,7 @@ import { GraphStage } from './components/GraphStage'
 import { GraphView, type GraphViewHandle } from './components/GraphView'
 import { IdleBanner } from './components/IdleBanner'
 import { useBoardPrefs } from './lib/boardPrefs'
-import { DETAIL_INSET, KIND_LABEL, researchKey, sourceKey, type GraphNode, type NodeKind } from './lib/build'
+import { DETAIL_INSET, KIND_LABEL_KEY, researchKey, sourceKey, type GraphNode, type NodeKind } from './lib/build'
 import { GRAPH_REPORT_LIMIT, useGraphData, type Graph } from './lib/useGraphData'
 
 /** 左上角筛选面板占掉的宽度：适应画面时让开。 */
@@ -55,6 +56,7 @@ export default function GraphPage() {
 }
 
 function GraphScreen() {
+  const t = useTranslations('graph.page')
   const initialSpace = useSearchParams().get('space') ?? ''
   const load = useGraphData()
   const [query, setQuery] = useState('')
@@ -91,7 +93,7 @@ function GraphScreen() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <Toolbar title="知识图谱" search={drawable} searchPlaceholder="定位研究或资料" onSearch={locate} />
+      <Toolbar title={t('title')} search={drawable} searchPlaceholder={t('searchPlaceholder')} onSearch={locate} />
       {drawable && graph.reportCount > 0 ? <ScopeNote failed={load.failure?.failed ?? 0} onRetry={retry} /> : null}
       {drawable ? (
         <Canvas graph={graph} board={board} viewRef={viewRef} onFocusNode={focusNode} missed={missed} />
@@ -133,14 +135,15 @@ function Standby({
 
 /** 图上的范围说明；看的是不完整的图时写明缺了几次，并给重试。 */
 function ScopeNote({ failed, onRetry }: { failed: number; onRetry: () => void }) {
+  const t = useTranslations('graph.scope')
   return (
     <p className="m-0 px-6 pb-2 text-[12px] text-body-tertiary">
-      图上是最近 {GRAPH_REPORT_LIMIT} 次研究引用的资料。
+      {t('note', { limit: GRAPH_REPORT_LIMIT })}
       {failed > 0 ? (
         <>
-          有 {failed} 次研究没取到，图上缺它们的引用。
+          {t('failed', { count: failed })}
           <button type="button" onClick={onRetry} className="ml-1 bg-transparent p-0 text-evidence-text">
-            重试
+            {t('retry')}
           </button>
         </>
       ) : null}
@@ -218,15 +221,13 @@ function Canvas({
 
 /** 选中的空间里什么都没有：示意底图 + 去空间里放东西。 */
 function EmptySpace({ space }: { space: Space }) {
+  const t = useTranslations('graph.emptySpace')
   return (
     <>
       <GhostGraph seed={11} count={28} />
-      <GraphMessage
-        title={`「${space.name}」里还没有研究和资料`}
-        text="往空间里放进资料、或在空间里提问后，这里会高亮它们之间的关系。"
-      >
+      <GraphMessage title={t('title', { name: space.name })} text={t('text')}>
         <Link href={`/spaces/${space.id}` as Route} className={PILL_GHOST}>
-          打开这个空间
+          {t('open')}
         </Link>
       </GraphMessage>
     </>
@@ -246,12 +247,14 @@ function Notices({
   /** 画布已经被「空间是空的」盖住，其他提示不再叠。 */
   covered: boolean
 }) {
+  const t = useTranslations('graph.notices')
+  const tGraph = useTranslations('graph')
   if (covered) return null
   if (graph.data.nodes.length > 0 && board.visible.size === 0) {
     return (
-      <GraphMessage title="当前筛选下没有可显示的节点" text={hiddenText(graph.data.nodes, board)}>
+      <GraphMessage title={t('nothingVisible')} text={hiddenText(graph.data.nodes, board, tGraph)}>
         <button type="button" onClick={board.showAll} className={PILL_GHOST}>
-          恢复全部显示
+          {t('showAll')}
         </button>
       </GraphMessage>
     )
@@ -261,7 +264,7 @@ function Notices({
       {graph.reportCount === 0 ? <IdleBanner count={graph.data.nodes.length} /> : null}
       {missed ? (
         <div className="pointer-events-none absolute top-[90px] left-1/2 -translate-x-1/2 rounded-card bg-glass px-5 py-3.5 shadow-popover backdrop-blur-[30px]">
-          <NoHit title={`没有找到包含「${missed}」的研究或资料`} hint="换个关键词试试，或者检查左侧的显示开关。" />
+          <NoHit title={t('noHitTitle', { query: missed })} hint={t('noHitHint')} />
         </div>
       ) : null}
     </>
@@ -346,10 +349,10 @@ function findNode(nodes: readonly GraphNode[], visible: ReadonlySet<string>, que
 }
 
 /** 「研究、你的资料被隐藏了。」——说清楚是哪些开关让画布空了。 */
-function hiddenText(nodes: readonly GraphNode[], board: Board): string {
+function hiddenText(nodes: readonly GraphNode[], board: Board, t: ReturnType<typeof useTranslations<'graph'>>): string {
   const counts = countsOf(nodes)
-  const names = KINDS.flatMap((kind) => (!board.shown[kind] && counts[kind] > 0 ? [KIND_LABEL[kind]] : []))
-  const all = names.length === KINDS.length ? '都' : ''
-  const idle = board.showIdle ? [] : ['没被引用的资料']
-  return `${[...names, ...idle].join('、')}${all}被隐藏了。`
+  const names = KINDS.flatMap((kind) => (!board.shown[kind] && counts[kind] > 0 ? [t(KIND_LABEL_KEY[kind])] : []))
+  const idle = board.showIdle ? [] : [t('notices.idleNodes')]
+  const list = [...names, ...idle].join(t('notices.listSeparator'))
+  return t(names.length === KINDS.length ? 'notices.hiddenAll' : 'notices.hidden', { names: list })
 }

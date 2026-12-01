@@ -5,10 +5,12 @@ import { AnimatePresence, m } from 'motion/react'
 import type { Route } from 'next'
 import Link from 'next/link'
 import { useState } from 'react'
+import { useLocale, useTranslations } from 'use-intl'
 
 import { SessionMenu } from '@/components/argus/SessionMenu'
 import { formatClock, formatMonthDay, formatYearMonthDaySlash } from '@/lib/format/date'
 import { useStoredString } from '@/lib/hooks/useStoredString'
+import type { Locale } from '@/lib/i18n/config'
 import { DURATION, EASE, collapseVariants } from '@/lib/motion'
 
 import { FOCUS_RING, HOVER_BG } from '../styles'
@@ -47,13 +49,15 @@ const MENU_REVEAL = 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity
  * 同一次渲染里的「今天」判定可能落在午夜两侧——23:59:59.9 渲染的行算今天，
  * 00:00:00.1 渲染的行算昨天，列表里两种显示混在一起。
  */
-function formatRecentDate(iso: string, now: Date): string | null {
+function formatRecentDate(iso: string, now: Date, locale: Locale): string | null {
   const t = new Date(iso)
   if (Number.isNaN(t.getTime())) return null
-  if (t.getFullYear() !== now.getFullYear()) return formatYearMonthDaySlash(t)
-  if (t.getMonth() !== now.getMonth() || t.getDate() !== now.getDate()) return formatMonthDay(t)
-  return formatClock(t)
+  if (t.getFullYear() !== now.getFullYear()) return formatYearMonthDaySlash(t, locale)
+  if (t.getMonth() !== now.getMonth() || t.getDate() !== now.getDate()) return formatMonthDay(t, locale)
+  return formatClock(t, locale)
 }
+
+const RECENT_NS = 'shell.recent'
 
 export interface RecentListProps {
   threads: RecentThread[]
@@ -76,6 +80,7 @@ export function RecentList({
   onRenameReport,
   alwaysOpen = false,
 }: RecentListProps) {
+  const t = useTranslations(RECENT_NS)
   // localStorage 是外部状态：服务端渲染按「展开」，浏览器侧读真值。
   const [storedRaw, writeStored] = useStoredString(COLLAPSED_KEY, COLLAPSED_EVENT)
   const collapsed = alwaysOpen ? false : storedRaw === '1'
@@ -98,7 +103,7 @@ export function RecentList({
     <>
       <div className={`flex items-center gap-1 ${alwaysOpen ? 'pt-1' : 'pt-5'} pr-1 pb-1.5 pl-[11px]`}>
         {alwaysOpen ? (
-          <span className="flex h-6 items-center text-[12px] font-medium text-body-tertiary">最近研究</span>
+          <span className="flex h-6 items-center text-[12px] font-medium text-body-tertiary">{t('title')}</span>
         ) : (
           <button
             type="button"
@@ -106,7 +111,7 @@ export function RecentList({
             aria-expanded={!collapsed}
             className={`group/head -mx-1 flex h-6 items-center gap-1 rounded-[6px] px-1 text-[12px] font-medium text-body-tertiary transition-colors hover:text-body-secondary ${FOCUS_RING}`}
           >
-            最近研究
+            {t('title')}
             <ChevronDown
               size={13}
               strokeWidth={2.2}
@@ -118,7 +123,7 @@ export function RecentList({
         <span className="flex-1" />
         <Link
           href="/reports"
-          aria-label="查找研究记录"
+          aria-label={t('findLabel')}
           className={`group/find flex h-6 items-center gap-1 rounded-[6px] px-1.5 text-[12px] text-body-tertiary no-underline transition-colors hover:text-title ${HOVER_BG} ${FOCUS_RING}`}
         >
           <Search
@@ -127,7 +132,7 @@ export function RecentList({
             aria-hidden="true"
             className="transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] group-hover/find:scale-110 group-hover/find:-rotate-12 motion-reduce:transition-none"
           />
-          查找
+          {t('find')}
         </Link>
       </div>
 
@@ -182,11 +187,13 @@ function ThreadItem({
   onTogglePin?: TogglePin
   onRenameReport?: RenameReport
 }) {
+  const t = useTranslations(RECENT_NS)
+  const locale = useLocale()
   const multi = thread.rounds.length > 1
   // 收起时整组算一行：组里任一轮正在看都高亮组标题；展开后由各轮自己高亮。
   const active = multi && expanded ? false : thread.rounds.some((r) => r.href === pathname) || thread.href === pathname
   const ids = thread.rounds.map((r) => r.id)
-  const date = thread.latestAt ? formatRecentDate(thread.latestAt, now) : null
+  const date = thread.latestAt ? formatRecentDate(thread.latestAt, now, locale) : null
 
   return (
     <div className="shrink-0">
@@ -194,7 +201,11 @@ function ThreadItem({
         <Link
           href={thread.href as Route}
           aria-current={active ? 'page' : undefined}
-          aria-label={thread.pinned ? `${thread.rounds[0]?.fullTitle ?? thread.title}（已置顶）` : thread.rounds[0]?.fullTitle}
+          aria-label={
+            thread.pinned
+              ? t('pinnedLabel', { title: thread.rounds[0]?.fullTitle ?? thread.title })
+              : thread.rounds[0]?.fullTitle
+          }
           className={LINK}
         >
           <span className="flex min-w-0 flex-1 flex-col">
@@ -217,10 +228,14 @@ function ThreadItem({
             type="button"
             onClick={onToggle}
             aria-expanded={expanded}
-            aria-label={`${expanded ? '收起' : '展开'}这组的 ${thread.rounds.length} 轮`}
+            aria-label={
+              expanded
+                ? t('collapseRounds', { count: thread.rounds.length })
+                : t('expandRounds', { count: thread.rounds.length })
+            }
             className={`flex h-5 shrink-0 items-center gap-0.5 rounded-pill bg-sidebar-kbd px-1.5 text-[12px] leading-none text-body-secondary transition-colors hover:text-title ${FOCUS_RING}`}
           >
-            {thread.rounds.length} 轮
+            {t('rounds', { count: thread.rounds.length })}
             <ChevronDown
               size={11}
               strokeWidth={2.4}
@@ -286,12 +301,13 @@ function ThreadSessionMenu({
   onTogglePin?: TogglePin
   onRenameReport?: RenameReport
 }) {
+  const t = useTranslations(RECENT_NS)
   const { rootReportId } = thread
   const multi = thread.rounds.length > 1
   return (
     <SessionMenu
       name={thread.title}
-      deleteTarget={multi ? `这组 ${thread.rounds.length} 轮研究` : '这次研究'}
+      deleteTarget={multi ? t('deleteGroup', { count: thread.rounds.length }) : t('deleteThread')}
       onDelete={() => onDeleteReports(ids)}
       pinned={thread.pinned}
       onTogglePin={
@@ -322,6 +338,7 @@ function RoundItem({
   onDeleteReports?: DeleteReports
   onRenameReport?: RenameReport
 }) {
+  const t = useTranslations(RECENT_NS)
   const active = round.href === pathname
   return (
     <li data-active={active} className={`${ROW} text-[13px]`}>
@@ -333,7 +350,7 @@ function RoundItem({
       >
         {round.followUp ? (
           <span className="shrink-0 rounded-[5px] bg-sidebar-kbd px-1 text-[12px] leading-[18px] text-body-secondary">
-            追问
+            {t('followUp')}
           </span>
         ) : null}
         <span className="truncate">{round.title}</span>
@@ -341,7 +358,7 @@ function RoundItem({
       {onDeleteReports ? (
         <SessionMenu
           name={round.title}
-          deleteTarget="这一轮研究"
+          deleteTarget={t('deleteRound')}
           onDelete={() => onDeleteReports([round.id])}
           onRename={onRenameReport ? (newName) => onRenameReport(round.id, newName) : undefined}
           triggerClassName={MENU_REVEAL}

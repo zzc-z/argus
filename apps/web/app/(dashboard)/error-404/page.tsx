@@ -17,6 +17,7 @@
 
 import * as React from 'react'
 import { usePathname } from 'next/navigation'
+import { useTranslations } from 'use-intl'
 
 import { ActionGroup } from './components/ActionGroup'
 import { ErrorDisplay } from './components/ErrorDisplay'
@@ -24,7 +25,7 @@ import { ErrorHeader } from './components/ErrorHeader'
 import { StatusFooter } from './components/StatusFooter'
 import { TelemetryDrawer } from './components/TelemetryDrawer'
 import { TraceIdBar } from './components/TraceIdBar'
-import { useHealthProbe, healthStatusText } from '@/lib/api/health'
+import { useHealthProbe, useHealthStatusText } from '@/lib/api/health'
 import type { TelemetrySnapshot } from './mock'
 import styles from './page.module.css'
 
@@ -47,6 +48,8 @@ export default function Error404Page() {
   // 时间戳同样固定在首次渲染——render 期间读时钟会拿到不同的值。
   const [epoch] = React.useState(() => Date.now())
   const health = useHealthProbe()
+  const serviceStatus = useHealthStatusText(health)
+  const t = useTranslations('errorPages')
 
   // 诊断抽屉里的内容：全部是**这一次访问的真实信息**。
   //
@@ -59,13 +62,13 @@ export default function Error404Page() {
       epoch,
       occurredAt: new Date(epoch).toISOString(),
       path: pathname,
-      userAgent: typeof navigator === 'undefined' ? '未知' : navigator.userAgent,
-      backendProbe: health.kind === 'ready' ? healthStatusText(health) : null,
+      userAgent: typeof navigator === 'undefined' ? t('unknownUserAgent') : navigator.userAgent,
+      backendProbe: health.kind === 'ready' ? serviceStatus : null,
       traceId,
-      suggestion: '确认地址拼写；若从站内其它页面跳转，可能是该路径已调整。',
-      summary: '路由未匹配到任何页面',
+      suggestion: t('notFound.suggestion'),
+      summary: t('notFound.summary'),
     }),
-    [epoch, health, pathname, traceId],
+    [epoch, health.kind, pathname, serviceStatus, t, traceId],
   )
 
   return (
@@ -73,13 +76,13 @@ export default function Error404Page() {
       <div className={styles.bgGrid} />
       <div className={styles.bgGlow} />
 
-      <ErrorHeader serviceStatus={healthStatusText(health)} />
+      <ErrorHeader serviceStatus={serviceStatus} />
 
       <main className={styles.main}>
         <div className={styles.displayBlock}>
           <ErrorDisplay
-            title="页面不存在"
-            subtitle="你访问的地址没有对应的页面。它可能已被移动、链接有误，或者地址拼写有误。"
+            title={t('notFound.title')}
+            subtitle={t('notFound.subtitle')}
           />
           <ActionGroup />
         </div>
@@ -91,7 +94,7 @@ export default function Error404Page() {
 
       <footer className={styles.footer}>
         <TraceIdBar traceId={traceId} path={pathname} />
-        <StatusFooter serviceStatus={healthStatusText(health)} />
+        <StatusFooter serviceStatus={serviceStatus} />
       </footer>
     </div>
   )

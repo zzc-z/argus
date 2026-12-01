@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useTranslations } from 'use-intl'
 
 import type { Space, SpacePatch } from '@/lib/research/spaces'
 
@@ -14,8 +15,10 @@ export interface SpaceHeaderProps {
 
 const FIELD =
   'w-full rounded-lg border-0 bg-subtle px-2.5 py-1.5 text-title shadow-[inset_0_0_0_0.5px_var(--ring)] outline-none focus-visible:ring-2 focus-visible:ring-evidence'
+const NS = 'spaces.header'
 
 export function SpaceHeader({ space, onSave }: SpaceHeaderProps) {
+  const t = useTranslations(NS)
   const [editing, setEditing] = useState(false)
 
   if (editing) {
@@ -42,20 +45,20 @@ export function SpaceHeader({ space, onSave }: SpaceHeaderProps) {
           onClick={() => setEditing(true)}
           className="mt-1.5 shrink-0 rounded-pill bg-muted px-3 py-1 text-[12.5px] text-control focus-visible:outline-2 focus-visible:outline-evidence"
         >
-          编辑
+          {t('edit')}
         </button>
       </div>
       {space.description ? (
         <p className="mt-1 mb-0 text-[14px] leading-[22px] break-words text-body-secondary">{space.description}</p>
       ) : (
         <p className="mt-1 mb-0 text-[14px] leading-[22px] text-body-tertiary">
-          还没有说明。
+          {t('noDescription')}
           <button
             type="button"
             onClick={() => setEditing(true)}
             className="bg-transparent p-0 text-evidence-text focus-visible:outline-2 focus-visible:outline-evidence"
           >
-            添加说明
+            {t('addDescription')}
           </button>
         </p>
       )}
@@ -75,10 +78,11 @@ function EditForm({
   const [name, setName] = useState(space.name)
   const [description, setDescription] = useState(space.description)
   const trimmed = name.trim()
+  const t = useTranslations(NS)
 
   return (
     <form
-      aria-label="编辑空间"
+      aria-label={t('editLabel')}
       onSubmit={(e) => {
         e.preventDefault()
         if (trimmed) onSave({ name: trimmed, description: description.trim() })
@@ -88,7 +92,7 @@ function EditForm({
       <input
         required
         maxLength={60}
-        aria-label="空间名称"
+        aria-label={t('name')}
         value={name}
         onChange={(e) => setName(e.target.value)}
         className={`${FIELD} text-[20px] font-semibold`}
@@ -96,8 +100,8 @@ function EditForm({
       <textarea
         maxLength={500}
         rows={3}
-        aria-label="空间说明"
-        placeholder="这个空间研究什么（可不填）"
+        aria-label={t('description')}
+        placeholder={t('descriptionPlaceholder')}
         value={description}
         onChange={(e) => setDescription(e.target.value)}
         className={`${FIELD} resize-none text-[14px] leading-[22px]`}
@@ -108,14 +112,14 @@ function EditForm({
           onClick={onCancel}
           className="h-8 rounded-pill bg-muted px-3.5 text-[13px] text-control focus-visible:outline-2 focus-visible:outline-evidence"
         >
-          取消
+          {t('cancel')}
         </button>
         <button
           type="submit"
           disabled={!trimmed}
           className="h-8 rounded-pill bg-btn-primary px-3.5 text-[13px] font-medium text-btn-primary-text shadow-btn-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-evidence disabled:opacity-60"
         >
-          保存
+          {t('save')}
         </button>
       </div>
     </form>

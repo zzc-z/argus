@@ -2,6 +2,7 @@
 
 import { ThumbsDown, ThumbsUp } from 'lucide-react'
 import { useState } from 'react'
+import { useTranslations } from 'use-intl'
 
 /**
  * 点赞 / 点踩。
@@ -38,18 +39,19 @@ const TONE = {
 } as const
 
 const BUTTONS = [
-  { vote: 'up', text: '有用', Icon: ThumbsUp },
-  { vote: 'down', text: '没用', Icon: ThumbsDown },
+  { vote: 'up', label: 'upLabel', title: 'upTitle', Icon: ThumbsUp },
+  { vote: 'down', label: 'downLabel', title: 'downTitle', Icon: ThumbsDown },
 ] as const
 
 export function FeedbackButtons({ value, onChange, subject, size = 'compact' }: FeedbackButtonsProps) {
+  const t = useTranslations('argus.feedback')
   const box = BOX[size]
   const toggle = (vote: FeedbackVote) => onChange(value === vote ? null : vote)
 
   return (
     <fieldset className="m-0 inline-flex min-w-0 shrink-0 items-center gap-0.5 border-0 p-0">
-      <legend className="sr-only">{`评价${subject}（暂不保存）`}</legend>
-      {BUTTONS.map(({ vote, text, Icon }) => {
+      <legend className="sr-only">{t('legend', { subject })}</legend>
+      {BUTTONS.map(({ vote, label, title, Icon }) => {
         const pressed = value === vote
         return (
           // oxlint-disable-next-line github/a11y-no-title-attribute -- 来源卡里没有可见的「暂不保存」说明，悬停提示是唯一的视觉告知；aria-label 已给读屏用户同样信息
@@ -57,8 +59,8 @@ export function FeedbackButtons({ value, onChange, subject, size = 'compact' }: 
             key={vote}
             type="button"
             aria-pressed={pressed}
-            aria-label={`${subject}${text}`}
-            title={`${text}（暂不保存，刷新后会丢失）`}
+            aria-label={t(label, { subject })}
+            title={t(title)}
             onClick={() => toggle(vote)}
             className={`flex ${box.button} items-center justify-center rounded-[6px] border-0 bg-transparent p-0 transition-colors focus-visible:outline-2 focus-visible:outline-evidence ${
               pressed ? TONE[vote] : TONE.idle
@@ -77,13 +79,14 @@ export function FeedbackButtons({ value, onChange, subject, size = 'compact' }: 
  * 选中态由它自己持有（它一直挂在页面上，不像来源卡会随悬停卸载）。
  */
 export function ReportFeedback() {
+  const t = useTranslations('argus.feedback')
   const [vote, setVote] = useState<FeedbackVote | null>(null)
 
   return (
     <div className="mt-5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-      <span className="text-[13px] text-body-secondary">这份报告有帮助吗？</span>
-      <FeedbackButtons value={vote} onChange={setVote} subject="这份报告" size="regular" />
-      <span className="text-[12.5px] text-body-tertiary">评价暂不保存，刷新后会丢失</span>
+      <span className="text-[13px] text-body-secondary">{t('question')}</span>
+      <FeedbackButtons value={vote} onChange={setVote} subject={t('reportSubject')} size="regular" />
+      <span className="text-[12.5px] text-body-tertiary">{t('notSaved')}</span>
     </div>
   )
 }

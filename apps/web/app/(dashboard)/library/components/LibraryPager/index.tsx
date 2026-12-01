@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useTranslations } from 'use-intl'
 
 import { CONTROL_SHADOW, FOCUS_RING } from '../../lib/styles'
 
@@ -15,6 +16,7 @@ export interface LibraryPagerProps {
 }
 
 export function LibraryPager({ page, pageCount, onChange }: LibraryPagerProps) {
+  const t = useTranslations('library.pager')
   if (pageCount <= 1) return null
 
   const hasPrev = page > 1
@@ -22,12 +24,12 @@ export function LibraryPager({ page, pageCount, onChange }: LibraryPagerProps) {
 
   return (
     <nav
-      aria-label="分页"
+      aria-label={t('label')}
       className="mt-3.5 flex items-center justify-center gap-3 text-[12.5px] text-body-secondary"
     >
       <button
         type="button"
-        aria-label="上一页"
+        aria-label={t('prev')}
         disabled={!hasPrev}
         onClick={() => onChange(page - 1)}
         className={`flex h-7 w-7 items-center justify-center rounded-[8px] ${FOCUS_RING} ${
@@ -37,11 +39,11 @@ export function LibraryPager({ page, pageCount, onChange }: LibraryPagerProps) {
         <ChevronLeft size={15} strokeWidth={2} aria-hidden="true" />
       </button>
       <span>
-        第 {page} 页，共 {pageCount} 页
+        {t('status', { page, pageCount })}
       </span>
       <button
         type="button"
-        aria-label="下一页"
+        aria-label={t('next')}
         disabled={!hasNext}
         onClick={() => onChange(page + 1)}
         className={`flex h-7 w-7 items-center justify-center rounded-[8px] ${FOCUS_RING} ${

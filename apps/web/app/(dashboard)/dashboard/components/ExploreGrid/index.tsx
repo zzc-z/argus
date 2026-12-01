@@ -21,6 +21,7 @@
 
 import * as React from 'react'
 import Link from 'next/link'
+import { useTranslations } from 'use-intl'
 import { IconSpan } from '@/components/common/IconSpan'
 import { cn } from '@/lib/utils'
 import type { ExploreReport } from '../../view'
@@ -31,23 +32,24 @@ export interface ExploreGridProps {
 }
 
 export function ExploreGrid({ reports }: ExploreGridProps) {
+  const t = useTranslations('dashboard.exploreGrid')
   return (
     <section className={styles.root}>
       <header className={styles.head}>
         <div className={styles.headTitle}>
           <IconSpan name="explore" size={20} className={styles.headIcon} />
           <h2 className={`${styles.title} font-headline-md font-semibold tracking-tight`}>
-            继续您的研究探索
+            {t('title')}
           </h2>
         </div>
         <div className={styles.headActions}>
-          <span className={`${styles.headMeta} font-body-sm`}>最近更新与上下文命中</span>
+          <span className={`${styles.headMeta} font-body-sm`}>{t('meta')}</span>
           <Link
             href="/explore"
             className={cn(styles.cta, styles.ctaPrimary, styles.headCta, 'font-body-sm font-medium')}
           >
             <IconSpan name="add" size={16} />
-            <span>新建研究</span>
+            <span>{t('newResearch')}</span>
           </Link>
         </div>
       </header>
@@ -72,7 +74,7 @@ export function ExploreGrid({ reports }: ExploreGridProps) {
               <div className={`${styles.statsRow} font-code`}>
                 <span className={styles.stat}>
                   <IconSpan name="menu_book" size={15} className={styles.statIconSecondary} />
-                  {r.citations} 篇引用
+                  {t('citations', { count: r.citations })}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className={styles.stat}>
@@ -84,15 +86,17 @@ export function ExploreGrid({ reports }: ExploreGridProps) {
 
             <div className={styles.footer}>
               <span className={`${styles.footerLabel} font-code`}>
-                {r.inputTokens.toLocaleString('zh-CN')} 输入 / {r.outputTokens.toLocaleString('zh-CN')}{' '}
-                输出 Token
+                {t('tokens', {
+                  input: r.inputTokens.toLocaleString('zh-CN'),
+                  output: r.outputTokens.toLocaleString('zh-CN'),
+                })}
               </span>
               <Link
                 href={`/report/${r.id}`}
                 className={cn(styles.cta, styles.ctaPrimary, 'font-body-sm font-medium')}
               >
                 <IconSpan name="visibility" size={16} />
-                <span>查看报告</span>
+                <span>{t('viewReport')}</span>
               </Link>
             </div>
           </article>

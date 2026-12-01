@@ -5,11 +5,12 @@ import { m } from 'motion/react'
 import type { Route } from 'next'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { useLocale, useTranslations } from 'use-intl'
 
 import { FOCUS_RING, HOVER_BG } from '@/components/shell/styles'
 import { formatMonthDaySpaced } from '@/lib/format/date'
 
-import { KIND_DOT, KIND_LABEL, type GraphData, type GraphNode } from '../../lib/build'
+import { KIND_DOT, KIND_LABEL_KEY, type GraphData, type GraphNode } from '../../lib/build'
 
 /**
  * 图谱右侧的节点详情抽屉。
@@ -31,15 +32,19 @@ interface Related {
   weight: number
 }
 
+const NS = 'graph.detail'
 const CHIP = 'inline-flex h-6 items-center rounded-pill px-2.5 text-[12px] whitespace-nowrap'
 const ACTION =
   'mt-auto flex h-9 shrink-0 items-center justify-center rounded-pill bg-btn-primary px-4 text-[13.5px] font-medium text-btn-primary-text no-underline shadow-btn-primary'
 
 export function GraphDetail({ node, data, visible, onSelect, onClose }: GraphDetailProps) {
+  const t = useTranslations(NS)
+  const tGraph = useTranslations('graph')
+  const locale = useLocale()
   const related = relatedOf(data, node.id)
   return (
     <m.aside
-      aria-label="节点详情"
+      aria-label={t('label')}
       aria-live="polite"
       initial={{ x: 340, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
@@ -49,7 +54,7 @@ export function GraphDetail({ node, data, visible, onSelect, onClose }: GraphDet
     >
       <button
         type="button"
-        aria-label="关闭详情"
+        aria-label={t('close')}
         onClick={onClose}
         className={`absolute top-2.5 right-2.5 grid h-[26px] w-[26px] place-items-center rounded-[7px] bg-transparent text-body-secondary ${HOVER_BG} ${FOCUS_RING}`}
       >
@@ -57,33 +62,33 @@ export function GraphDetail({ node, data, visible, onSelect, onClose }: GraphDet
       </button>
       <p className="m-0 flex items-center gap-[7px] text-[12px] text-body-secondary">
         <span aria-hidden="true" className={`h-[9px] w-[9px] rounded-full ${KIND_DOT[node.kind]}`} />
-        {KIND_LABEL[node.kind]}
+        {tGraph(KIND_LABEL_KEY[node.kind])}
       </p>
       <h2 className="m-0 pr-5 text-[16px] leading-6 font-semibold break-words text-title">{node.label}</h2>
 
       {node.kind === 'research' ? (
         <>
           <div className="flex flex-wrap gap-1.5">
-            <Chip>{node.weight} 处引用</Chip>
-            <Chip>{related.length} 份来源</Chip>
+            <Chip>{t('citations', { count: node.weight })}</Chip>
+            <Chip>{t('sources', { count: related.length })}</Chip>
           </div>
-          <RelatedList title="引用了这些来源" items={related} visible={visible} onSelect={onSelect} />
+          <RelatedList title={t('citedSources')} items={related} visible={visible} onSelect={onSelect} />
         </>
       ) : (
         <>
           <div className="flex flex-wrap gap-1.5">
             {related.length > 0 ? (
-              <Chip tone="evidence">被 {related.length} 次研究引用</Chip>
+              <Chip tone="evidence">{t('citedBy', { count: related.length })}</Chip>
             ) : (
-              <Chip>还没被引用</Chip>
+              <Chip>{t('notCited')}</Chip>
             )}
           </div>
           {node.createdAt ? (
             <p className="m-0 text-[13px] text-body-secondary">
-              {node.kind === 'web' ? '登记于' : '上传于'} {formatMonthDaySpaced(node.createdAt)}
+              {t(node.kind === 'web' ? 'registeredAt' : 'uploadedAt', { date: formatMonthDaySpaced(node.createdAt, locale) })}
             </p>
           ) : null}
-          <RelatedList title="被这些研究引用" items={related} visible={visible} onSelect={onSelect} />
+          <RelatedList title={t('citingResearch')} items={related} visible={visible} onSelect={onSelect} />
         </>
       )}
 
@@ -108,6 +113,7 @@ function RelatedList({
   visible: ReadonlySet<string>
   onSelect: (id: string) => void
 }) {
+  const t = useTranslations(NS)
   if (items.length === 0) return null
   return (
     <section aria-label={title}>
@@ -123,7 +129,7 @@ function RelatedList({
             >
               <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${KIND_DOT[node.kind]}`} />
               <span className="truncate">{node.label}</span>
-              <span className="ml-auto shrink-0 text-[12px] text-body-tertiary tabular-nums">{weight} 处</span>
+              <span className="ml-auto shrink-0 text-[12px] text-body-tertiary tabular-nums">{t('weight', { count: weight })}</span>
             </button>
           </li>
         ))}
@@ -133,17 +139,18 @@ function RelatedList({
 }
 
 function PrimaryAction({ node }: { node: GraphNode }) {
+  const t = useTranslations(NS)
   if (node.kind === 'research') {
     return (
       <Link href={`/report/${node.reportId}` as Route} className={ACTION}>
-        打开报告
+        {t('openReport')}
       </Link>
     )
   }
   if (node.kind === 'mine') {
     return (
       <Link href={'/library' as Route} className={ACTION}>
-        在资料库中查看
+        {t('viewInLibrary')}
       </Link>
     )
   }
@@ -151,7 +158,7 @@ function PrimaryAction({ node }: { node: GraphNode }) {
   if (!node.url || !/^https?:\/\//i.test(node.url)) return null
   return (
     <a href={node.url} target="_blank" rel="noreferrer noopener" className={ACTION}>
-      打开原文 ↗
+      {t('openOriginal')}
     </a>
   )
 }

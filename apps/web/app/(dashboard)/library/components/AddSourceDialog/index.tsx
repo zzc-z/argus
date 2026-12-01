@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, m, type Variants } from 'motion/react'
 import { X } from 'lucide-react'
+import { useTranslations } from 'use-intl'
 
 import { ApiError, isUnauthorized } from '@/lib/api/client'
 import {
@@ -59,6 +60,7 @@ export function AddSourceDialog({ open, onClose }: AddSourceDialogProps) {
   const [uploadErrors, setUploadErrors] = useState<string[]>([])
   /** 初次加载失败。空字符串表示没出错。 */
   const [loadError, setLoadError] = useState<string | null>(null)
+  const t = useTranslations('library.addDialog')
   const [urlError, setUrlError] = useState<string | null>(null)
 
   // 挂载时先拉一次全量。**队列不能只装本次会话上传的**：用户在
@@ -89,7 +91,7 @@ export function AddSourceDialog({ open, onClose }: AddSourceDialogProps) {
         // 用户看到的正是「我刚传的文件不见了」——因为他确实传过。
         if (isUnauthorized(err)) return
         if (cancelled) return
-        setLoadError(err instanceof ApiError ? err.message : '加载资料列表失败')
+        setLoadError(err instanceof ApiError ? err.message : '')
       }
     }
 
@@ -180,7 +182,9 @@ export function AddSourceDialog({ open, onClose }: AddSourceDialogProps) {
         // `ApiError.message` 已经带上后端的 `detail`（client.ts 里合并过），
         // ApiError 上没有独立的 detail 字段。
         const message =
-          err instanceof ApiError ? `${file.name}：${err.message}` : `${file.name}：上传失败`
+          err instanceof ApiError
+            ? t('fileError', { name: file.name, message: err.message })
+            : t('fileError', { name: file.name, message: t('uploadFailed') })
         setUploadErrors((prev) => [...prev, message])
       }
     }
@@ -200,7 +204,7 @@ export function AddSourceDialog({ open, onClose }: AddSourceDialogProps) {
     } catch (err) {
       // 同步失败（422 title/url 不合法、401）只能在这里报——请求根本没建源，
       // 队列里没有对应行。抓取失败是异步的，落在队列的 error_message 上。
-      setUrlError(err instanceof ApiError ? err.message : 'URL 建源失败')
+      setUrlError(err instanceof ApiError ? err.message : t('urlFailed'))
     } finally {
       setBusy(false)
     }
@@ -241,15 +245,15 @@ export function AddSourceDialog({ open, onClose }: AddSourceDialogProps) {
                   id="add-source-title"
                   className="m-0 text-[17px] leading-6 font-semibold tracking-[-0.01em]"
                 >
-                  添加资料
+                  {t('title')}
                 </h2>
                 <p className="mt-0.5 mb-0 text-[13px] leading-[19px] text-body-secondary">
-                  加进来的资料会被拆成段落并建立检索索引，完成后研究就能引用它
+                  {t('subtitle')}
                 </p>
               </div>
               <button
                 type="button"
-                aria-label="关闭"
+                aria-label={t('close')}
                 onClick={onClose}
                 className={`flex h-7 w-7 items-center justify-center rounded-full bg-muted text-control ${FOCUS_RING}`}
               >
@@ -269,11 +273,11 @@ export function AddSourceDialog({ open, onClose }: AddSourceDialogProps) {
                   ))}
                 </div>
               ) : null}
-              {loadError ? (
+              {loadError === null ? null : (
                 <p role="alert" className="m-0 text-[12.5px] text-caution">
-                  加载资料列表失败：{loadError}
+                  {loadError ? t('loadFailedWithDetail', { detail: loadError }) : t('loadFailed')}
                 </p>
-              ) : null}
+              )}
               <QueueMonitor
                 items={queue}
                 onFilesSelected={handleFiles}
@@ -283,14 +287,14 @@ export function AddSourceDialog({ open, onClose }: AddSourceDialogProps) {
 
             <footer className="mt-3 flex items-center gap-3 border-t-[0.5px] border-divider py-3 pr-[18px] pl-[22px]">
               <span className="flex-1 text-[12.5px] text-body-secondary">
-                处理完的资料会出现在资料库里，研究时就能引用
+                {t('footer')}
               </span>
               <button
                 type="button"
                 onClick={onClose}
                 className={`h-8 rounded-pill px-4 text-[13px] font-medium ${BTN_SECONDARY} ${FOCUS_RING}`}
               >
-                完成
+                {t('done')}
               </button>
             </footer>
           </m.dialog>

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { Braces, FileText, Wrench, X, type LucideIcon } from 'lucide-react'
+import { useTranslations } from 'use-intl'
 
 import { SourcePreview } from '@/components/argus/SourcePreview'
 
@@ -10,6 +11,8 @@ import type { InspectorPayload, SourceTextState } from '../../inspector'
 import { previewTargetOf, type PreviewTarget } from '../../sources'
 
 type InspectorTab = 'State' | 'Tools'
+
+const NAMESPACE = 'research.inspector'
 
 export interface InspectorDrawerProps {
   open: boolean
@@ -38,6 +41,7 @@ export function InspectorDrawer({
   sourceText,
   onClose,
 }: InspectorDrawerProps) {
+  const t = useTranslations(NAMESPACE)
   const [tab, setTab] = useState<InspectorTab>('State')
   // 资料预览抽屉叠在本抽屉之上。本抽屉自己没有 Esc 监听，Esc 只会关最上层的预览；
   // `target` 在关闭后保留，退场动画期间预览内容不闪。
@@ -55,7 +59,7 @@ export function InspectorDrawer({
   return (
     <>
     <aside
-      aria-label="详情"
+      aria-label={t('drawerLabel')}
       aria-hidden={!open}
       inert={!open}
       className={`fixed top-2 right-2 bottom-2 z-30 flex w-[380px] flex-col overflow-hidden rounded-panel bg-panel shadow-popover transition-[transform,opacity] duration-200 ${
@@ -74,7 +78,7 @@ export function InspectorDrawer({
         <button
           type="button"
           onClick={onClose}
-          aria-label="关闭详情"
+          aria-label={t('close')}
           className="flex h-7 w-7 items-center justify-center rounded-lg text-body-secondary transition-colors hover:bg-muted"
         >
           <X aria-hidden="true" size={15} />
@@ -113,25 +117,27 @@ export function InspectorDrawer({
 
 /* ───────── Tab strip ───────── */
 
-const TABS: Array<{ id: InspectorTab; label: string; icon: LucideIcon }> = [
-  { id: 'State', label: '出处（JSON）', icon: Braces },
-  { id: 'Tools', label: '工具调用记录', icon: Wrench },
+// label 是字典 research.inspector.tabs.* 的 key。
+const TABS: Array<{ id: InspectorTab; label: 'state' | 'tools'; icon: LucideIcon }> = [
+  { id: 'State', label: 'state', icon: Braces },
+  { id: 'Tools', label: 'tools', icon: Wrench },
 ]
 
 function TabStrip({ tab, onTabChange }: { tab: InspectorTab; onTabChange: (tab: InspectorTab) => void }) {
+  const t = useTranslations('research.inspector.tabs')
   return (
     <div role="tablist" className="flex w-12 shrink-0 flex-col items-center gap-2 border-r border-divider py-3">
-      {TABS.map((t) => (
+      {TABS.map((item) => (
         <button
-          key={t.id}
+          key={item.id}
           type="button"
           role="tab"
-          aria-selected={tab === t.id}
-          aria-label={t.label}
-          onClick={() => onTabChange(t.id)}
+          aria-selected={tab === item.id}
+          aria-label={t(item.label)}
+          onClick={() => onTabChange(item.id)}
           className="flex h-8 w-8 items-center justify-center rounded-lg text-body-secondary transition-colors hover:bg-muted aria-selected:bg-sidebar-active aria-selected:text-title"
         >
-          <t.icon aria-hidden="true" size={16} />
+          <item.icon aria-hidden="true" size={16} />
         </button>
       ))}
     </div>
@@ -149,13 +155,15 @@ interface ContentAreaProps {
 }
 
 function ContentArea({ tab, payload, toolCalls, sourceText, onPreview }: ContentAreaProps) {
-  const label = TABS.find((t) => t.id === tab)?.label ?? ''
+  const t = useTranslations(NAMESPACE)
+  const labelKey = TABS.find((item) => item.id === tab)?.label
+  const label = labelKey ? t(`tabs.${labelKey}`) : ''
 
   return (
     <div className="min-w-0 flex-1 overflow-y-auto p-4">
       <div className="mb-3 flex items-center justify-between text-[12px] text-body-tertiary">
         <span>{label}</span>
-        {tab === 'State' ? <span>{payload.jsonText.length} 字符</span> : null}
+        {tab === 'State' ? <span>{t('chars', { count: payload.jsonText.length })}</span> : null}
       </div>
 
       {/* 原文区。只在点开角标后出现——它是引用溯源的一部分，不是常驻控件。 */}
@@ -176,34 +184,31 @@ function ContentArea({ tab, payload, toolCalls, sourceText, onPreview }: Content
  * 「资料被跳过」的说明。按错误码查表，查不到的原样带出错误码——
  * 不能吞掉：那是用户有权知道的「私有资料没被用上」。
  */
-const SKIP_NOTE: Record<string, string> = {
-  retrieval_no_match: '你的私有资料与本次问题不相关，已被跳过，未作为证据使用。',
-  retrieval_not_evaluated: '本次未能评估私有资料的相关性（索引未就绪或语义检索未启用），未使用私有资料。',
-}
-
-function skipNoteOf(errorCode: string): string {
-  return SKIP_NOTE[errorCode] ?? `本次未使用私有资料（${errorCode}）。`
-}
-
 function ToolList({ toolCalls }: { toolCalls: ToolCall[] }) {
+  const t = useTranslations(NAMESPACE)
+  const skipNoteOf = (errorCode: string): string => {
+    if (errorCode === 'retrieval_no_match') return t('skipNote.retrieval_no_match')
+    if (errorCode === 'retrieval_not_evaluated') return t('skipNote.retrieval_not_evaluated')
+    return t('skipNote.other', { code: errorCode })
+  }
   return (
     <div>
-      <div className="mb-2 text-[13px] font-semibold text-title">已执行工具调用（{toolCalls.length}）</div>
-      {toolCalls.length === 0 ? <p className="m-0 text-[13px] text-body-secondary">本轮尚未调用任何工具</p> : null}
+      <div className="mb-2 text-[13px] font-semibold text-title">{t('toolCallsTitle', { count: toolCalls.length })}</div>
+      {toolCalls.length === 0 ? <p className="m-0 text-[13px] text-body-secondary">{t('noToolCalls')}</p> : null}
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {toolCalls.map((tc) => (
           <li key={tc.id} className="rounded-row bg-subtle px-3 py-2.5 text-[12.5px]">
             <div className="flex items-center gap-2">
               <span className="font-medium text-title">{tc.name}</span>
               {tc.ok === false ? (
-                <span className="rounded-pill bg-caution-bg px-1.5 text-[12px] text-caution">失败</span>
+                <span className="rounded-pill bg-caution-bg px-1.5 text-[12px] text-caution">{t('failed')}</span>
               ) : null}
               {tc.ok !== false && tc.errorCode ? (
-                <span className="rounded-pill bg-muted px-1.5 text-[12px] text-body-secondary">资料被跳过</span>
+                <span className="rounded-pill bg-muted px-1.5 text-[12px] text-body-secondary">{t('skipped')}</span>
               ) : null}
-              <span className="ml-auto text-body-tertiary">{tc.duration}</span>
+              <span className="ml-auto text-body-tertiary">{tc.duration || t('executing')}</span>
             </div>
-            <div className="mt-1 break-all text-body-secondary">参数：{tc.args}</div>
+            <div className="mt-1 break-all text-body-secondary">{t('args', { args: tc.args })}</div>
             {tc.ok === false && tc.preview ? <div className="mt-1 text-caution">{tc.preview}</div> : null}
             {tc.ok !== false && tc.errorCode ? (
               <div className="mt-1 text-body-secondary">{skipNoteOf(tc.errorCode)}</div>
@@ -230,18 +235,19 @@ function SourceTextBlock({
   state: SourceTextState
   onPreview: (() => void) | undefined
 }) {
+  const t = useTranslations(NAMESPACE)
   return (
     <div className="mb-4 rounded-row bg-subtle p-3">
       <div className="mb-1.5 flex items-center gap-1.5 text-[12.5px]">
         <FileText aria-hidden="true" size={13} className="text-body-secondary" />
-        <span className="font-semibold text-title">引用原文</span>
+        <span className="font-semibold text-title">{t('sourceText')}</span>
         {state.kind === 'ready' ? <span className="ml-auto text-body-tertiary">{state.title}</span> : null}
       </div>
 
-      {state.kind === 'loading' ? <p className="m-0 text-[13px] text-body-secondary">正在拉取原文…</p> : null}
+      {state.kind === 'loading' ? <p className="m-0 text-[13px] text-body-secondary">{t('sourceLoading')}</p> : null}
       {state.kind === 'error' ? (
         <p className="m-0 text-[13px] text-caution" role="alert">
-          原文拉取失败：{state.message}
+          {t('sourceFailed', { message: state.message })}
         </p>
       ) : null}
       {state.kind === 'ready' ? (
@@ -255,7 +261,7 @@ function SourceTextBlock({
           onClick={onPreview}
           className="mt-2 cursor-pointer rounded-[3px] border-0 bg-transparent p-0 text-[12.5px] text-evidence-text hover:underline focus-visible:outline-2 focus-visible:outline-evidence"
         >
-          查看全文
+          {t('viewFull')}
         </button>
       ) : null}
     </div>

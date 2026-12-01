@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { useTranslations } from 'use-intl'
 
 import type { ResearchTemplate } from '../ResearchEmpty'
 
@@ -19,6 +20,7 @@ import type { ResearchTemplate } from '../ResearchEmpty'
 const SPRINGY = 'ease-[cubic-bezier(.34,1.56,.64,1)]'
 
 export function TemplateCard({ template, onPick }: { template: ResearchTemplate; onPick: () => void }) {
+  const t = useTranslations('research.templateCard')
   return (
     <button
       type="button"
@@ -37,7 +39,7 @@ export function TemplateCard({ template, onPick }: { template: ResearchTemplate;
           <span
             className={`rounded-pill bg-glass px-3.5 py-1.5 text-[12.5px] font-medium text-title shadow-glass backdrop-blur-[20px] transition-transform duration-300 ${SPRINGY} scale-95 group-hover:scale-100 motion-reduce:transition-none`}
           >
-            用这个模板
+            {t('use')}
           </span>
         </span>
       </span>

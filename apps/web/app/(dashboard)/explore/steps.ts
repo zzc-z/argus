@@ -19,20 +19,33 @@
  * 那种情况下也是 done，只是 note 写着「没有检索证据可核对」。
  */
 
+import { createTranslator } from 'use-intl/core'
+
 import type { ProgressStep, StepStatus } from '@/components/argus/ProgressCard'
+import type { Locale } from '@/lib/i18n/config'
+import { MESSAGES } from '@/lib/i18n/messages'
 import type { AgentNode } from './constants'
 import { formatClock } from './formatElapsed'
 
 /** 五步在设计稿里的固定展示顺序。 */
 export const STEP_ORDER = ['supervisor', 'researcher', 'analyst', 'writer', 'critic'] as const
 
-/** 后端 stage id → 设计稿的五步。 */
-const STEP_BY_STAGE: Record<(typeof STEP_ORDER)[number], { label: string; who: string }> = {
-  supervisor: { label: '拆解问题', who: 'Supervisor' },
-  researcher: { label: '检索资料', who: 'Researcher' },
-  analyst: { label: '核对证据', who: 'Analyst' },
-  writer: { label: '撰写报告', who: 'Writer' },
-  critic: { label: '校验引用', who: 'Critic' },
+/** 后端 stage id → 设计稿的五步（label 是字典 research.steps.label.* 的 key）。 */
+const STEP_BY_STAGE: Record<(typeof STEP_ORDER)[number], { who: string }> = {
+  supervisor: { who: 'Supervisor' },
+  researcher: { who: 'Researcher' },
+  analyst: { who: 'Analyst' },
+  writer: { who: 'Writer' },
+  critic: { who: 'Critic' },
+}
+
+function stepsTranslator(locale: Locale) {
+  return createTranslator({ locale, messages: MESSAGES[locale], namespace: 'research.steps' })
+}
+
+/** 正在跑的那一步对应的 stage。toProgressSteps 按 STEP_ORDER 的顺序产出，下标一一对应。 */
+function activeStage(steps: ProgressStep[]): (typeof STEP_ORDER)[number] | undefined {
+  return STEP_ORDER[steps.findIndex((s) => s.status === 'active')]
 }
 
 /**
@@ -68,8 +81,9 @@ function stepStatus(node: AgentNode): StepStatus {
  * @param now 当前时刻（毫秒时间戳）。有值时「正在跑的那一步」显示实时时钟
  *   （画板：`1:08`）；null 时该步不显示耗时——不编数字。
  */
-export function toProgressSteps(nodes: AgentNode[], now: number | null): ProgressStep[] {
+export function toProgressSteps(nodes: AgentNode[], now: number | null, locale: Locale): ProgressStep[] {
   const byId = new Map(nodes.map((n) => [n.id, n]))
+  const t = stepsTranslator(locale)
 
   return STEP_ORDER.map((stageId) => {
     const node = byId.get(stageId)
@@ -77,7 +91,7 @@ export function toProgressSteps(nodes: AgentNode[], now: number | null): Progres
     const status = node ? stepStatus(node) : 'pending'
 
     return {
-      label: meta.label,
+      label: t(`label.${stageId}`),
       who: meta.who,
       status,
       // 耗时只在「跑完」与「正在跑」时显示。pending 的那几步不编数字。
@@ -139,10 +153,10 @@ export function toMiniProgress(steps: ProgressStep[]): StepStatus[] {
  * 设计稿的例子是「核对证据，已开始撰写」——那是**并行**时的说法，当前
  * 后端表达不出来（见 stepStatus 的注释）。串行时说「正在核对证据」。
  */
-export function toMiniText(steps: ProgressStep[]): string {
-  const active = steps.find((s) => s.status === 'active')
-  if (!active) return ''
-  return `正在${active.label}`
+export function toMiniText(steps: ProgressStep[], locale: Locale): string {
+  const stage = activeStage(steps)
+  if (!stage) return ''
+  return stepsTranslator(locale)(`running.${stage}`)
 }
 
 /**
@@ -159,9 +173,10 @@ export function toMiniText(steps: ProgressStep[]): string {
  * 引用表还没来时**不显示数字**：编一个「0 处引用」会让用户以为
  * 什么都没查到。
  */
-export function toSourceText(citationCount: number, running: boolean): string {
+export function toSourceText(citationCount: number, running: boolean, locale: Locale): string {
   if (citationCount === 0) return ''
-  return running ? `已查阅 ${citationCount} 处引用` : `${citationCount} 处引用`
+  const t = stepsTranslator(locale)
+  return running ? t('citationsChecked', { count: citationCount }) : t('citations', { count: citationCount })
 }
 /**
  * 进行中标题行的文字（画板：「正在核对证据」）。
@@ -169,7 +184,8 @@ export function toSourceText(citationCount: number, running: boolean): string {
  * 跟着当前正在跑的那一步走。两步之间没有 active 的瞬间说「正在研究」，
  * 不沿用上一步的名字。
  */
-export function toRunningTitle(steps: ProgressStep[]): string {
-  const active = steps.find((s) => s.status === 'active')
-  return active ? `正在${active.label}` : '正在研究'
+export function toRunningTitle(steps: ProgressStep[], locale: Locale): string {
+  const stage = activeStage(steps)
+  const t = stepsTranslator(locale)
+  return stage ? t(`running.${stage}`) : t('researching')
 }

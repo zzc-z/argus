@@ -1,6 +1,7 @@
 'use client'
 
 import { ChevronsUpDown } from 'lucide-react'
+import { useTranslations } from 'use-intl'
 
 import { CheckIcon, WarnIcon } from '../LibraryIcons'
 
@@ -41,34 +42,38 @@ export function LibraryFilterBar({
   onTypeChange,
   onSortChange,
 }: LibraryFilterBarProps) {
+  const t = useTranslations('library.filterBar')
+  const typeOptions = TYPE_FILTERS.map((key) => ({ key, label: t(`type.${key}`) }))
+  const sortOptions = SORT_OPTIONS.map((key) => ({ key, label: t(`sort.${key}`) }))
+
   return (
     <div className="flex items-center gap-2.5">
       <fieldset className="m-0 flex rounded-[9px] border-0 bg-muted p-0.5">
-        <legend className="sr-only">按状态筛选</legend>
-        {STATUS_FILTERS.map((item) => (
+        <legend className="sr-only">{t('statusLegend')}</legend>
+        {STATUS_FILTERS.map((key) => (
           <StatusSegment
-            key={item.key}
-            item={item}
-            active={status === item.key}
+            key={key}
+            item={{ key, label: t(`status.${key}`) }}
+            active={status === key}
             onSelect={onStatusChange}
           />
         ))}
       </fieldset>
 
       <Select
-        label="类型"
+        label={t('typeLabel')}
         showLabel
         value={type}
-        options={TYPE_FILTERS}
+        options={typeOptions}
         onChange={onTypeChange}
       />
 
-      <Select label="排序" value={sort} options={SORT_OPTIONS} onChange={onSortChange} />
+      <Select label={t('sortLabel')} value={sort} options={sortOptions} onChange={onSortChange} />
 
       <span className="flex-1" />
 
       <span className="text-[12.5px] text-body-tertiary">
-        研究时会检索并引用这里的资料
+        {t('hint')}
       </span>
     </div>
   )
@@ -138,13 +143,14 @@ function Select<T extends string>({
   options: readonly { key: T; label: string }[]
   onChange: (value: T) => void
 }) {
+  const t = useTranslations('library.filterBar')
   const current = options.find((o) => o.key === value)?.label ?? value
 
   return (
     <label
       className={`relative flex h-[30px] items-center gap-1.5 rounded-[8px] bg-glass pr-2.5 pl-3 text-[13px] text-control has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-evidence ${CONTROL_SHADOW}`}
     >
-      <span className="whitespace-nowrap">{showLabel ? `${label}：${current}` : current}</span>
+      <span className="whitespace-nowrap">{showLabel ? t('labelWithValue', { label, value: current }) : current}</span>
       <ChevronsUpDown
         size={12}
         strokeWidth={2.2}

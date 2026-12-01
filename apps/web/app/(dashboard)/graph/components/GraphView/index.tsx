@@ -1,6 +1,7 @@
 'use client'
 
 import { useImperativeHandle, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from 'react'
+import { useTranslations } from 'use-intl'
 
 import type { GraphData, GraphNode } from '../../lib/build'
 import { trackPointer } from '../../lib/pointer'
@@ -46,6 +47,7 @@ export interface GraphViewHandle {
 
 export function GraphView({ data, visible, emphasis, selectedId, onSelect, ref, ...rest }: GraphViewProps) {
   const svgRef = useRef<SVGSVGElement>(null)
+  const t = useTranslations('graph.view')
   const [hoverId, setHoverId] = useState<string | null>(null)
   const layout = useForceLayout(data.nodes, data.links, visible, rest.linkDistance)
   const { view, panning, startPan, fit, centerOn, zoomBy, toWorld } = useViewport({
@@ -68,7 +70,7 @@ export function GraphView({ data, visible, emphasis, selectedId, onSelect, ref, 
         onPointerDown={(e) => startPan(e, () => onSelect(null))}
         className={`block h-full w-full touch-none ${panning ? 'cursor-grabbing' : 'cursor-grab'}`}
       >
-        <title>研究与资料的引用关系图</title>
+        <title>{t('title')}</title>
         <rect className="graph-bg fill-transparent" width="100%" height="100%" />
         <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
           <GraphLinks {...shared} links={data.links} focusId={focusId} />

@@ -7,6 +7,7 @@
  */
 
 import * as React from 'react'
+import { useTranslations } from 'use-intl'
 import { IconSpan } from '@/components/common/IconSpan'
 import { cn } from '@/lib/utils'
 import type { ActivityItem } from '../../view'
@@ -17,16 +18,17 @@ export interface RecentActivityProps {
 }
 
 export function RecentActivity({ items }: RecentActivityProps) {
+  const t = useTranslations('dashboard.recentActivity')
   return (
     <section className={styles.root}>
       <header className={styles.head}>
         <div className={styles.headTitle}>
           <IconSpan name="pulse_alert" size={20} className={styles.headIcon} />
-          <h2 className={`${styles.title} font-headline-sm font-semibold`}>最近活动动态</h2>
-          <span className={`${styles.streamChip} font-code`}>实时流</span>
+          <h2 className={`${styles.title} font-headline-sm font-semibold`}>{t('title')}</h2>
+          <span className={`${styles.streamChip} font-code`}>{t('live')}</span>
         </div>
         <a href="#" className={`${styles.viewAll} font-body-sm`}>
-          <span>查看全部日志</span>
+          <span>{t('viewAll')}</span>
           <IconSpan name="chevron_right" size={16} />
         </a>
       </header>

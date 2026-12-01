@@ -1,3 +1,7 @@
+'use client'
+
+import { useTranslations } from 'use-intl'
+
 import { LoaderFrame, SkeletonBar, SkeletonBlock, SkeletonToolbar } from '@/components/argus'
 
 /**
@@ -14,10 +18,11 @@ const PARAGRAPHS = [
 ] as const
 
 export function ReportSkeleton() {
+  const t = useTranslations('research.reportPage')
   return (
     <div className="flex h-full flex-col">
-      <SkeletonToolbar title="报告" />
-      <LoaderFrame label="正在加载报告…" className="px-12 pt-4">
+      <SkeletonToolbar title={t('title')} />
+      <LoaderFrame label={t('loading')} className="px-12 pt-4">
         <div className="mx-auto w-full max-w-[760px]">
           {/* 标题行高 36px：条居中放在一行字的位置里 */}
           <div className="flex h-9 items-center">

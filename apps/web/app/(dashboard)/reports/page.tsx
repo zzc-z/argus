@@ -18,6 +18,7 @@ import type { Route } from 'next'
 import Link from 'next/link'
 import { m } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
+import { useLocale, useTranslations } from 'use-intl'
 
 import { NoHit } from '@/components/argus'
 import { Toolbar } from '@/components/shell'
@@ -41,7 +42,10 @@ const SEARCH_DEBOUNCE_MS = 300
 const LIST_CARD =
   'm-0 list-none rounded-card bg-surface p-1 shadow-[0_0_0_0.5px_var(--ring),var(--shadow-stack-list)]'
 
+const NAMESPACE = 'research.reports'
+
 export default function ReportsPage() {
+  const t = useTranslations(NAMESPACE)
   const [reports, setReports] = useState<ReportSummaryV[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -108,7 +112,8 @@ export default function ReportsPage() {
         if (cancelled || seq !== seqRef.current) return
         // 401 由布局层的 AuthGuard 处理（换成登录入口），这里不重复报。
         if (!isUnauthorized(err)) {
-          setErrorText(err instanceof Error ? err.message : '加载研究记录失败')
+          // 空串 = 没有具体原因，渲染时补兜底文案（effect 不依赖 t，切语言不重拉）。
+          setErrorText(err instanceof Error ? err.message : '')
         }
       } finally {
         if (!cancelled) setLoading(false)
@@ -140,7 +145,7 @@ export default function ReportsPage() {
       })
       setTotal(page.total)
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : '加载更多失败')
+      setErrorText(err instanceof Error ? err.message : t('loadMoreFailed'))
     } finally {
       setLoadingMore(false)
     }
@@ -153,7 +158,7 @@ export default function ReportsPage() {
 
   return (
     <div className="flex min-h-full flex-col">
-      <Toolbar title="研究记录" search searchPlaceholder="搜索研究记录" onSearch={setQuery} />
+      <Toolbar title={t('title')} search searchPlaceholder={t('searchPlaceholder')} onSearch={setQuery} />
 
       <div className="px-10 pt-2.5 pb-12">
         <div className="mx-auto w-full max-w-[880px]">
@@ -165,15 +170,15 @@ export default function ReportsPage() {
             serverSearch={serverSearch}
           />
 
-          {errorText ? (
+          {errorText !== null ? (
             <p role="alert" className="mt-3 mb-0 text-[12.5px] text-caution">
-              {errorText}
+              {errorText || t('loadFailed')}
             </p>
           ) : null}
 
           <Body
             loading={loading}
-            empty={!loading && visible.length === 0 && !errorText}
+            empty={!loading && visible.length === 0 && errorText === null}
             threads={threads}
             keyword={search}
             onDelete={deleteAndNotify}
@@ -190,7 +195,7 @@ export default function ReportsPage() {
                 disabled={loadingMore}
                 className="h-8 rounded-pill bg-toolbar-pill px-4 text-[13px] text-control shadow-toolbar-pill transition-opacity hover:opacity-85 disabled:opacity-60"
               >
-                {loadingMore ? '正在加载…' : `加载更多（还有 ${total - reports.length} 条）`}
+                {loadingMore ? t('loadingMore') : t('loadMore', { count: total - reports.length })}
               </button>
             </div>
           ) : null}
@@ -250,6 +255,7 @@ function Summary({
   searching: boolean
   serverSearch: boolean
 }) {
+  const t = useTranslations(NAMESPACE)
   if (loading) return null
   return (
     <p className="m-0 flex items-center gap-2 px-1 pb-2 text-[12.5px] text-body-secondary">
@@ -257,14 +263,14 @@ function Summary({
         // **用 total 而不是当前页的命中数**：后端返回的 total 就是匹配后的
         // 总数（137 匹配就显示 137）。用当前页的条数会显示「匹配 50 条」，
         // 与「共 137 次研究」自相矛盾——用户以为只有 50 条，翻页后数字还变。
-        <span>匹配 {total} 条</span>
+        <span>{t('matched', { count: total })}</span>
       ) : (
-        <span>共 {total} 次研究</span>
+        <span>{t('total', { count: total })}</span>
       )}
       {searching && !serverSearch ? (
-        <span className="text-body-tertiary">搜索只在已加载的 {loaded} 条里查找，全量搜索即将支持</span>
+        <span className="text-body-tertiary">{t('localSearchOnly', { count: loaded })}</span>
       ) : null}
-      {!searching && loaded < total ? <span className="text-body-tertiary">已加载 {loaded} 条</span> : null}
+      {!searching && loaded < total ? <span className="text-body-tertiary">{t('loaded', { count: loaded })}</span> : null}
     </p>
   )
 }
@@ -284,6 +290,8 @@ function Body({
   onDelete: (ids: number[]) => Promise<boolean>
   onRename: (reportId: number, title: string) => Promise<boolean>
 }) {
+  const t = useTranslations(NAMESPACE)
+  const locale = useLocale()
   if (loading) {
     return <ReportsSkeletonBody />
   }
@@ -292,12 +300,12 @@ function Body({
   if (keyword && threads.length === 0) {
     return (
       <div className="mt-[90px]">
-        <NoHit title={`没有找到包含「${keyword}」的研究`} hint="换个关键词试试。" />
+        <NoHit title={t('noHitTitle', { keyword })} hint={t('noHitHint')} />
       </div>
     )
   }
   if (empty) return <EmptyState />
-  const sections = groupByBucket(threads, (t) => t.rounds[0]?.report.created_at ?? '')
+  const sections = groupByBucket(threads, (thread) => thread.rounds[0]?.report.created_at ?? '', locale)
   return (
     <div className="flex flex-col gap-5">
       {sections.map((section) => (
@@ -315,15 +323,16 @@ function Body({
 }
 
 function EmptyState() {
+  const t = useTranslations(NAMESPACE)
   return (
     <div className="mt-16 flex flex-col items-center text-center">
-      <p className="m-0 text-[17px] font-semibold text-title">还没有研究记录</p>
-      <p className="mt-1.5 mb-0 text-[13px] text-body-secondary">每次研究完成后都会出现在这里，可以随时回来查看和追问。</p>
+      <p className="m-0 text-[17px] font-semibold text-title">{t('emptyTitle')}</p>
+      <p className="mt-1.5 mb-0 text-[13px] text-body-secondary">{t('emptyHint')}</p>
       <Link
         href={'/explore' as Route}
         className="mt-5 flex h-9 items-center rounded-pill bg-btn-primary px-4 text-[13.5px] font-medium text-btn-primary-text no-underline shadow-btn-primary"
       >
-        开始一次研究
+        {t('emptyAction')}
       </Link>
     </div>
   )

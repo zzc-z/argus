@@ -2,6 +2,7 @@
 
 import { ArrowUp } from 'lucide-react'
 import { useState } from 'react'
+import { useTranslations } from 'use-intl'
 
 /**
  * 空间里的提问框。发送后问题带到研究页的输入框，由用户在那里确认发出。
@@ -17,6 +18,7 @@ export interface SpaceComposerProps {
 const CHIP = 'inline-flex h-6 items-center gap-1.5 rounded-pill bg-muted px-2.5 text-[12px] whitespace-nowrap'
 
 export function SpaceComposer({ sourceCount, onAsk }: SpaceComposerProps) {
+  const t = useTranslations('spaces.composer')
   const [value, setValue] = useState('')
   const question = value.trim()
   const send = () => {
@@ -33,8 +35,8 @@ export function SpaceComposer({ sourceCount, onAsk }: SpaceComposerProps) {
     >
       <textarea
         rows={2}
-        aria-label="在这个空间里提问"
-        placeholder="在这个空间里提问"
+        aria-label={t('placeholder')}
+        placeholder={t('placeholder')}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => {
@@ -47,13 +49,13 @@ export function SpaceComposer({ sourceCount, onAsk }: SpaceComposerProps) {
       />
       <div className="flex items-center gap-1.5">
         <span className={`${CHIP} text-disabled`}>
-          {sourceCount === null ? '只用空间里的资料' : `只用空间里的 ${sourceCount} 份资料`}
-          <small className="text-[11px] text-body-tertiary">即将支持</small>
+          {sourceCount === null ? t('spaceOnly') : t('spaceOnlyCount', { count: sourceCount })}
+          <small className="text-[11px] text-body-tertiary">{t('comingSoon')}</small>
         </span>
-        <span className={`${CHIP} text-body-secondary`}>公开网络</span>
+        <span className={`${CHIP} text-body-secondary`}>{t('web')}</span>
         <button
           type="submit"
-          aria-label="带到研究页提问"
+          aria-label={t('send')}
           disabled={!question}
           className="ml-auto grid h-8 w-8 place-items-center rounded-full bg-btn-primary text-btn-primary-text shadow-btn-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-evidence disabled:opacity-50"
         >

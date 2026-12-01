@@ -1,0 +1,52 @@
+import type { shell as source } from '../zh-CN/shell'
+
+export const shell: typeof source = {
+  userMenu: {
+    notifications: 'Notifications',
+    settings: 'Settings',
+    darkMode: 'Dark mode',
+    language: '中文',
+    loggingOut: 'Signing out…',
+    logout: 'Sign out',
+    unnamed: 'Unnamed user',
+    triggerLabel: 'User menu, signed in as {name}',
+    unknownUser: 'unknown',
+  },
+  nav: {
+    mainNav: 'Main navigation',
+    spaces: 'Spaces',
+    graph: 'Knowledge graph',
+    library: 'Library',
+    overview: 'Overview',
+    newResearch: 'New research',
+    collapse: 'Collapse sidebar',
+    expand: 'Expand sidebar',
+    recent: 'Recent',
+    noHistory: 'No research yet',
+    account: 'Account',
+  },
+  recent: {
+    title: 'Recent',
+    find: 'Find',
+    findLabel: 'Find in history',
+    pinnedLabel: '{title} (pinned)',
+    expandRounds: 'Expand {count, plural, one {# round} other {# rounds}} in this group',
+    collapseRounds: 'Collapse {count, plural, one {# round} other {# rounds}} in this group',
+    rounds: '{count, plural, one {# round} other {# rounds}}',
+    followUp: 'Follow-up',
+    deleteGroup: 'these {count, plural, one {# round} other {# rounds}} of research',
+    deleteThread: 'this research',
+    deleteRound: 'this round of research',
+  },
+  toolbar: {
+    search: 'Search',
+    share: 'Share',
+    more: 'More',
+  },
+  authGuard: {
+    unreachable: 'Can’t reach the server, so your sign-in status can’t be confirmed right now.',
+    unreachableHint: 'This usually means the backend is restarting or the network is down. Your session hasn’t expired, so there’s no need to sign in again.',
+    retrying: 'Retrying…',
+  },
+  pageLoading: 'Loading…',
+}

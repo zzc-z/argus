@@ -13,6 +13,7 @@ import { m } from 'motion/react'
 import type { Route } from 'next'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Suspense, useState, type ReactNode } from 'react'
+import { useTranslations } from 'use-intl'
 
 import { NoHit } from '@/components/argus'
 import { Toolbar } from '@/components/shell'
@@ -27,6 +28,7 @@ import { itemsOfSpace, useSpaceData, type SpaceData } from './lib/useSpaceData'
 
 /** 空间名称的长度上限（与新建表单一致）。 */
 const NAME_MAX = 60
+const NS = 'spaces.list'
 
 type CreateInput = { name: string; description: string }
 
@@ -44,6 +46,7 @@ function SpacesScreen() {
   const { spaces, damaged, createSpace, removeSpace } = useSpaces(user?.id)
   const { data, errorText } = useSpaceData()
   const router = useRouter()
+  const t = useTranslations(NS)
   const wantsNew = useSearchParams().get('new') === '1'
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(wantsNew)
@@ -58,11 +61,11 @@ function SpacesScreen() {
   return (
     <div className="flex min-h-full flex-col">
       <Toolbar
-        title="研究空间"
+        title={t('title')}
         search={!empty}
-        searchPlaceholder="搜索空间"
+        searchPlaceholder={t('searchPlaceholder')}
         onSearch={setQuery}
-        addLabel={empty ? '' : '新建空间'}
+        addLabel={empty ? '' : t('create')}
         onAdd={() => setCreating(true)}
       />
       <div className="px-10 pt-1 pb-12">
@@ -88,11 +91,12 @@ function SpacesScreen() {
 }
 
 function Alerts({ brokenAt, errorText }: { brokenAt: string | null; errorText: string | null }) {
+  const t = useTranslations(NS)
   return (
     <>
       {brokenAt ? (
         <p role="alert" className="mt-0 mb-3 text-[13px] text-caution">
-          本地保存的空间数据有损坏，读不出来的部分没有显示。下次保存前，原内容会备份到浏览器存储的 {brokenAt}。
+          {t('damaged', { brokenAt })}
         </p>
       ) : null}
       {errorText ? (
@@ -123,14 +127,15 @@ function SpaceList({
   onStartCreate: () => void
   onRemove: (id: string) => void
 }) {
+  const t = useTranslations(NS)
   const matched = matching(spaces, query)
   if (matched.length === 0 && !form) return <NoMatch query={query} onCreate={onCreate} />
 
   return (
     <>
       <div className="mt-2 mb-3 flex items-baseline gap-2.5">
-        <h1 className="m-0 text-[19px] font-semibold text-title">你的研究空间</h1>
-        <p className="m-0 text-[13px] text-body-tertiary">一个课题一个空间：研究、资料和研究要求放在一起</p>
+        <h1 className="m-0 text-[19px] font-semibold text-title">{t('heading')}</h1>
+        <p className="m-0 text-[13px] text-body-tertiary">{t('subheading')}</p>
       </div>
       <m.ul
         variants={staggerContainer}
@@ -144,22 +149,23 @@ function SpaceList({
         <li className="flex">{form ?? <NewSpaceCard onClick={onStartCreate} />}</li>
       </m.ul>
       <p className="mt-6 mb-0 text-[12px] text-body-tertiary">
-        空间先保存在这台设备的浏览器里，换浏览器或清除缓存会丢失；同步到账户即将支持。
+        {t('localNote')}
       </p>
     </>
   )
 }
 
 function NoMatch({ query, onCreate }: { query: string; onCreate: (input: CreateInput) => void }) {
+  const t = useTranslations(NS)
   return (
     <div className="mt-[90px]">
-      <NoHit title={`没有名称或说明包含「${query}」的空间`} hint="换个关键词试试，或者用这个名字新建一个空间。">
+      <NoHit title={t('noMatchTitle', { query })} hint={t('noMatchHint')}>
         <button
           type="button"
           onClick={() => onCreate({ name: query.slice(0, NAME_MAX), description: '' })}
           className="mt-3 bg-transparent text-[13px] text-evidence-text focus-visible:outline-2 focus-visible:outline-evidence"
         >
-          新建「{query}」空间
+          {t('createNamed', { query })}
         </button>
       </NoHit>
     </div>
@@ -167,6 +173,7 @@ function NoMatch({ query, onCreate }: { query: string; onCreate: (input: CreateI
 }
 
 function NewSpaceCard({ onClick }: { onClick: () => void }) {
+  const t = useTranslations(NS)
   return (
     <button
       type="button"
@@ -174,7 +181,7 @@ function NewSpaceCard({ onClick }: { onClick: () => void }) {
       className="flex min-h-[196px] w-full flex-col items-center justify-center gap-1.5 rounded-card border-[1.5px] border-dashed border-strong bg-transparent text-[13px] text-body-secondary transition-colors hover:border-body-tertiary hover:text-title focus-visible:outline-2 focus-visible:outline-evidence"
     >
       <Plus size={18} strokeWidth={1.8} aria-hidden="true" />
-      新建空间
+      {t('create')}
     </button>
   )
 }

@@ -2,10 +2,12 @@
 
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
-import { Bell, LogOut, Moon, Settings } from 'lucide-react'
+import { Bell, Languages, LogOut, Moon, Settings } from 'lucide-react'
+import { useLocale, useTranslations } from 'use-intl'
 
 import { FOCUS_RING, HOVER_BG } from '@/components/shell/styles'
 import { useUser } from '@/lib/auth'
+import { useSetLocale } from '@/lib/i18n/setLocaleContext'
 
 /**
  * 侧边栏底栏的用户菜单：头像 + 名字，悬停或聚焦弹出卡片（通知中心、设置、深色模式、退出登录）。
@@ -51,6 +53,9 @@ const CLOSE_DELAY_MS = 140
 
 export function UserMenu() {
   const { user, logout } = useUser()
+  const t = useTranslations('shell.userMenu')
+  const locale = useLocale()
+  const setLocale = useSetLocale()
   const [open, setOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
   const [dark, setDark] = useState(false)
@@ -112,7 +117,7 @@ export function UserMenu() {
     return null
   }
 
-  const name = user.display_name ?? '未命名用户'
+  const name = user.display_name ?? t('unnamed')
   const avatar = safeAvatar(user.avatar_url)
 
   return (
@@ -133,7 +138,7 @@ export function UserMenu() {
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`用户菜单，当前用户 ${user.display_name ?? user.email ?? '未知'}`}
+        aria-label={t('triggerLabel', { name: user.display_name ?? user.email ?? t('unknownUser') })}
         className={`flex w-full min-w-0 items-center gap-2.5 rounded-[9px] bg-transparent px-1.5 py-1.5 text-left text-title transition-colors aria-expanded:bg-[color-mix(in_srgb,var(--text-title)_6%,transparent)] ${HOVER_BG} ${FOCUS_RING}`}
       >
         <Avatar src={avatar} initials={initialsOf(user.display_name, user.email)} size="sm" />
@@ -160,21 +165,30 @@ export function UserMenu() {
           <div className="mx-2 mb-1 border-t border-divider" />
           <Link href="/notifications" role="menuitem" className={MENU_ITEM}>
             <Bell aria-hidden="true" size={15} strokeWidth={1.7} className="text-body-secondary" />
-            通知中心
+            {t('notifications')}
           </Link>
           <Link href="/settings" role="menuitem" className={MENU_ITEM}>
             <Settings aria-hidden="true" size={15} strokeWidth={1.7} className="text-body-secondary" />
-            设置
+            {t('settings')}
           </Link>
           <button type="button" role="menuitemcheckbox" aria-checked={dark} onClick={toggleTheme} className={MENU_ITEM}>
             <Moon aria-hidden="true" size={15} strokeWidth={1.7} className="text-body-secondary" />
-            深色模式
+            {t('darkMode')}
             <Switch on={dark} />
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => setLocale(locale === 'en' ? 'zh-CN' : 'en')}
+            className={MENU_ITEM}
+          >
+            <Languages aria-hidden="true" size={15} strokeWidth={1.7} className="text-body-secondary" />
+            {t('language')}
           </button>
           <div className="mx-2 my-1 border-t border-divider" />
           <button type="button" role="menuitem" onClick={handleLogout} disabled={loggingOut} className={MENU_ITEM}>
             <LogOut aria-hidden="true" size={15} strokeWidth={1.7} className="text-caution" />
-            <span className="text-caution">{loggingOut ? '正在登出…' : '退出登录'}</span>
+            <span className="text-caution">{loggingOut ? t('loggingOut') : t('logout')}</span>
           </button>
         </div>
       ) : null}
