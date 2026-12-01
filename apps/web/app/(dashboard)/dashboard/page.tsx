@@ -28,6 +28,7 @@
  */
 
 import * as React from 'react'
+import { useLocale, useTranslations } from 'use-intl'
 
 import { PageLayout } from '@/components/common/PageLayout'
 import { useUser } from '@/lib/auth'
@@ -41,7 +42,7 @@ import {
 import { KpiCard } from './components/KpiCard'
 import { RecentActivity } from './components/RecentActivity'
 import { ExploreGrid } from './components/ExploreGrid'
-import { GREETING, formatToday, toActivities, toExploreReports, toKpis } from './view'
+import { formatToday, toActivities, toExploreReports, toKpis } from './view'
 import styles from './page.module.css'
 
 /**
@@ -64,6 +65,9 @@ type LoadState =
 
 export default function DashboardPage() {
   const { user } = useUser()
+  const t = useTranslations('dashboard.page')
+  const tView = useTranslations('dashboard.view')
+  const locale = useLocale()
   const [state, setState] = React.useState<LoadState | null>(null)
   const [reloadToken, setReloadToken] = React.useState(0)
 
@@ -79,9 +83,10 @@ export default function DashboardPage() {
         setState({ kind: 'ready', dashboard, settings, today: new Date(), loadedFor: reloadToken })
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return
+        // 兜底文案在渲染时按当前语言取（空串 → loadFailedFallback），effect 里不依赖 t。
         setState({
           kind: 'error',
-          message: err instanceof Error ? err.message : '加载失败',
+          message: err instanceof Error ? err.message : '',
           loadedFor: reloadToken,
         })
       }
@@ -95,23 +100,23 @@ export default function DashboardPage() {
   const ready = state?.kind === 'ready' && state.loadedFor === reloadToken ? state : null
   const failed = state?.kind === 'error' && state.loadedFor === reloadToken ? state : null
 
-  const greeting = `${GREETING}，${user?.display_name ?? '研究员'}`
+  const greeting = t('greeting', { name: user?.display_name ?? t('defaultName') })
 
   return (
     <PageLayout
       header={{
-        title: '研究看板 (Research Dashboard)',
+        title: t('title'),
         enLabel: 'DAG Cluster v2.4',
         meta: [
           { text: greeting, emphasis: true },
-          { text: ready ? formatToday(ready.today) : '—' },
-          { text: '推理拓扑已就绪', dot: 'success' },
+          { text: ready ? formatToday(ready.today, locale) : '—' },
+          { text: t('topologyReady'), dot: 'success' },
         ],
         actions: [
-          { icon: 'notifications', ariaLabel: '通知中心' },
-          { label: '偏好配置', icon: 'tune', variant: 'secondary' },
+          { icon: 'notifications', ariaLabel: t('notifications') },
+          { label: t('preferences'), icon: 'tune', variant: 'secondary' },
           {
-            label: '发起新研究',
+            label: t('newResearch'),
             icon: 'add',
             variant: 'primary',
             href: '/explore',
@@ -121,17 +126,17 @@ export default function DashboardPage() {
         ],
       }}
     >
-      {loading && <p className="text-body-sm text-secondary">正在加载看板数据…</p>}
+      {loading && <p className="text-body-sm text-secondary">{t('loading')}</p>}
 
       {failed && (
         <p role="alert" className="text-body-sm text-error">
-          看板加载失败：{failed.message}
+          {t('loadFailed', { message: failed.message || t('loadFailedFallback') })}
           <button
             type="button"
             className="ml-2 underline"
             onClick={() => setReloadToken((t) => t + 1)}
           >
-            重试
+            {t('retry')}
           </button>
         </p>
       )}
@@ -139,14 +144,14 @@ export default function DashboardPage() {
       {ready && (
         <>
           <section className={styles.kpiGrid}>
-            {toKpis(ready.dashboard, ready.settings).map((k) => (
+            {toKpis(ready.dashboard, ready.settings, tView).map((k) => (
               <KpiCard key={k.id} kpi={k} />
             ))}
           </section>
 
-          <RecentActivity items={toActivities(ready.dashboard.recent_reports)} />
+          <RecentActivity items={toActivities(ready.dashboard.recent_reports, tView)} />
 
-          <ExploreGrid reports={toExploreReports(ready.dashboard.recent_reports)} />
+          <ExploreGrid reports={toExploreReports(ready.dashboard.recent_reports, tView)} />
         </>
       )}
     </PageLayout>

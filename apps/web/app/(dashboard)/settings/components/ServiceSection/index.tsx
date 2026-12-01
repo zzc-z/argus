@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useTranslations } from 'use-intl'
 
 import type { ServiceState, ServiceSummary } from '../../services'
 import { StatusMark } from '../StatusMark'
@@ -42,6 +43,7 @@ export function ServiceSection({
   badge,
   children,
 }: ServiceSectionProps) {
+  const t = useTranslations('settings.serviceStatus')
   const headingId = `h-${id}`
   return (
     <section id={id} aria-labelledby={headingId} className="scroll-mt-16">
@@ -62,7 +64,7 @@ export function ServiceSection({
           className={`rounded-pill inline-flex items-center py-[3px] pr-2.5 text-[12.5px] font-medium ${PILL_CLASS[badge.state]}`}
         >
           <StatusMark state={badge.state} size={PILL_MARK_SIZE[badge.state]} />
-          {badge.label}
+          {t(badge.labelKey)}
         </span>
       </header>
       <div className={`divide-divider rounded-card bg-surface divide-y-[0.5px] ${CARD_SHADOW}`}>

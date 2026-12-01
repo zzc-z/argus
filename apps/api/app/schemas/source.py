@@ -135,7 +135,18 @@ class SourceCitationResponse(BaseModel):
 
     report_id: int
     question: str
-    """报告的标题——后端不另存标题，报告的标题就是原始提问。"""
+    """报告的**原始提问**。
+
+    不是「显示用的标题」——用户改过标题的报告，这里给的是提问原文。
+    显示用哪个由前端决定（``title ?? question``）。
+    """
+    title: str | None = None
+    """用户给这份报告起的名字。NULL = 没改过。
+
+    **为什么与 ``question`` 并存**：改标题之后，别处（侧边栏、研究记录页）
+    显示的是新名字，而这个列表若还只给提问原文，同一份报告在两个页面
+    显示的名字就不一样了。
+    """
     pages: list[int]
     """被引用的页码（PDF 页码）。空列表 = 引用来自非 PDF（网页/文本），没有页码。"""
     cite_count: int

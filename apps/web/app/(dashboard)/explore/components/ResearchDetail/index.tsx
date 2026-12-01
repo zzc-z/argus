@@ -1,5 +1,7 @@
 'use client'
 
+import { useTranslations } from 'use-intl'
+
 import { SourceIcon } from '@/components/argus/SourceIcon'
 
 import type { AgentNode, Citation, ToolCall } from '../../constants'
@@ -14,6 +16,8 @@ import { toProgressSources } from '../../sources'
  * page 文件约定上不干净）。两边都是三个字面量的联合，不会漂移。
  */
 export type RunState = 'idle' | 'running' | 'completed'
+
+type DetailTranslator = ReturnType<typeof useTranslations<'research.detail'>>
 
 /**
  * 进度卡右栏的内容。
@@ -48,6 +52,7 @@ export function ResearchDetail({
   /** 「定位存疑句子」：打开存疑高亮并滚到第一处。 */
   onLocateDoubts: () => void
 }) {
+  const t = useTranslations('research.detail')
   const active = nodes.find((n) => n.lifecycle === 'active')
   const doneTools = toolCalls.filter((t) => t.ok === true)
   const failedTools = toolCalls.filter((t) => t.ok === false)
@@ -77,7 +82,7 @@ export function ResearchDetail({
           ⇄
         </span>
         <span className="text-[12px] text-body-secondary">
-          {runState === 'running' ? '正在推进这一步' : '本轮做过的操作'}
+          {runState === 'running' ? t('runningStep') : t('pastSteps')}
         </span>
       </div>
 
@@ -86,7 +91,7 @@ export function ResearchDetail({
           errorInfo ? 'text-caution' : 'text-title'
         }`}
       >
-        {headline(active, failed, errorInfo)}
+        {headline(active, failed, errorInfo, t)}
       </p>
 
       {toolCalls.length > 0 ? (
@@ -96,11 +101,11 @@ export function ResearchDetail({
               key={tool.id}
               className="flex h-[33px] items-center gap-2.5 border-t border-hairline"
             >
-              <span className="font-medium text-title">{toolLabel(tool.name)}</span>
+              <span className="font-medium text-title">{toolLabel(tool.name, t)}</span>
               <span className="truncate text-body-secondary">{tool.preview || tool.args}</span>
               <span className="flex-1" />
-              <span className={`shrink-0 rounded-pill px-2 py-px text-[12px] font-medium ${toolTone(tool.ok).className}`}>
-                {toolTone(tool.ok).label}
+              <span className={`shrink-0 rounded-pill px-2 py-px text-[12px] font-medium ${toolTone(tool.ok, t).className}`}>
+                {toolTone(tool.ok, t).label}
               </span>
             </li>
           ))}
@@ -109,8 +114,8 @@ export function ResearchDetail({
 
       {citations.length > 0 ? (
         <p className="mt-2 mb-0 border-t border-hairline pt-2 text-[12.5px] leading-5 text-body-secondary">
-          {citations.length} 处引用 · {doneTools.length} 次工具调用成功
-          {failedTools.length > 0 ? ` · ${failedTools.length} 次失败` : ''}
+          {t('stats', { citations: citations.length, done: doneTools.length })}
+          {failedTools.length > 0 ? t('statsFailed', { count: failedTools.length }) : ''}
         </p>
       ) : null}
 
@@ -119,7 +124,7 @@ export function ResearchDetail({
           `ThinkingEvent` 已经在发这个数据——拿到的是**摘要**不是原始思维链。 */}
       {latestThinking ? (
         <p className="mt-1 mb-0 border-t border-hairline pt-2 text-[12.5px] leading-5 text-body-secondary">
-          <span className="mr-1.5 font-semibold text-evidence-text">正在想</span>
+          <span className="mr-1.5 font-semibold text-evidence-text">{t('thinking')}</span>
           {latestThinking}
         </p>
       ) : null}
@@ -149,6 +154,7 @@ function DoneResult({
   verification: { supported: number; doubtful: number } | null
   onLocateDoubts: () => void
 }) {
+  const t = useTranslations('research.detail')
   const icons = toProgressSources(citations).slice(0, 4)
 
   return (
@@ -157,39 +163,39 @@ function DoneResult({
         <span className="flex h-5 w-5 items-center justify-center rounded-[6px] bg-evidence-tint text-evidence">
           <CheckIcon size={12} strokeWidth={2.4} />
         </span>
-        <span className="text-[12px] text-body-secondary">研究结果</span>
+        <span className="text-[12px] text-body-secondary">{t('result')}</span>
       </div>
       <p className="mt-1.5 mb-0 text-[15px] leading-[22px] font-semibold text-title">
-        {verification ? '报告已写完，每处引用都核对过' : '报告已写完'}
+        {verification ? t('doneVerified') : t('done')}
       </p>
 
       <ul className="mt-2 mb-0 list-none p-0 text-[13px]">
         {citations.length > 0 ? (
           <li className={RESULT_ROW}>
-            <span className="w-16 flex-none text-body-secondary">来源</span>
+            <span className="w-16 flex-none text-body-secondary">{t('sources')}</span>
             <span aria-hidden="true" className="flex [&>*+*]:-ml-1">
               {icons.map((icon) => (
                 <SourceIcon key={icon.key} kind={icon.kind} sourceType={icon.sourceType} size={18} ringed />
               ))}
             </span>
-            <span className="text-title">共 {citations.length} 处引用</span>
+            <span className="text-title">{t('citationTotal', { count: citations.length })}</span>
             <span className="flex-1" />
             <a href="#report-sources" className="text-[12.5px] text-title no-underline hover:underline">
-              来源清单 ↓
+              {t('sourceList')}
             </a>
           </li>
         ) : null}
         {verification ? (
           <li className={`${RESULT_ROW} gap-2`}>
-            <span className="w-16 flex-none text-body-secondary">引用核对</span>
+            <span className="w-16 flex-none text-body-secondary">{t('verification')}</span>
             <span className="inline-flex items-center gap-1 rounded-pill bg-evidence-tint py-px pr-[9px] pl-1.5 text-[12px] font-medium text-evidence-text">
               <CheckIcon size={11} strokeWidth={2.6} />
-              {verification.supported} 处有原文支持
+              {t('supported', { count: verification.supported })}
             </span>
             {verification.doubtful > 0 ? (
               <span className="inline-flex items-center gap-1 rounded-pill bg-caution-bg py-px pr-[9px] pl-1.5 text-[12px] font-medium text-caution">
                 <WarnIcon size={11} strokeWidth={2.4} />
-                {verification.doubtful} 处存疑
+                {t('doubtful', { count: verification.doubtful })}
               </span>
             ) : null}
             <span className="flex-1" />
@@ -199,7 +205,7 @@ function DoneResult({
                 onClick={onLocateDoubts}
                 className="cursor-pointer border-0 bg-transparent p-0 text-[12.5px] text-title hover:underline"
               >
-                定位存疑句子
+                {t('locateDoubts')}
               </button>
             ) : null}
           </li>
@@ -238,11 +244,12 @@ function headline(
   active: AgentNode | undefined,
   failed: AgentNode | undefined,
   errorInfo: { code: string; message: string; retryable: boolean } | null,
+  t: DetailTranslator,
 ): string {
   if (errorInfo) return errorInfo.message
-  if (failed) return failed.detail || failed.note || '这一步没能完成'
-  if (active) return active.detail || active.role
-  return '报告已写完，每处引用都核对过'
+  if (failed) return failed.detail || failed.note || t('stepFailed')
+  if (active) return active.detail || t(`stageRole.${active.role}`)
+  return t('doneVerified')
 }
 
 /**
@@ -250,17 +257,17 @@ function headline(
  *
  * `ok` 有三态（null = 还在执行），所以查表而不是三元套三元。
  */
-function toolTone(ok: boolean | null): { className: string; label: string } {
-  if (ok === false) return { className: 'bg-caution-bg text-caution', label: '失败' }
-  if (ok === true) return { className: 'bg-evidence-tint text-evidence-text', label: '完成' }
-  return { className: 'bg-muted text-body-secondary', label: '执行中' }
+function toolTone(ok: boolean | null, t: DetailTranslator): { className: string; label: string } {
+  if (ok === false) return { className: 'bg-caution-bg text-caution', label: t('toolFailed') }
+  if (ok === true) return { className: 'bg-evidence-tint text-evidence-text', label: t('toolDone') }
+  return { className: 'bg-muted text-body-secondary', label: t('toolRunning') }
 }
 
 /** 工具名的中文标签。设计规范：文案用用户听得懂的动作，不出现内部术语。 */
-function toolLabel(name: string): string {
-  if (name === 'local_search') return '检索你的资料'
-  if (name === 'tavily_search') return '搜索公开网络'
-  if (name === 'dedup') return '去重'
+function toolLabel(name: string, t: DetailTranslator): string {
+  if (name === 'local_search') return t('tool.local_search')
+  if (name === 'tavily_search') return t('tool.tavily_search')
+  if (name === 'dedup') return t('tool.dedup')
   return name
 }
 

@@ -127,11 +127,6 @@ ruff 扩展规则：`S608`（字符串拼 SQL）13 处，在 `bm25.py` / `ingest
 
 Prettier 不合格 40 个文件，且 pre-commit 与 CI 都不跑；`ruff format` 不合格 28 个（CI 只查改动文件）。
 
-### E2. 审查规则引用失效
-
-`CLAUDE.md`、`.claude/rules/web.md` 引用的 `~/.claude/rules/cr-python.md`、`cr-typescript.md`、
-`cr-react.md` 和全局 `CLAUDE.md` §5 都已不存在；现行的是 `gen-*.md` 与 `~/.claude/docs/CR-GUIDE.md`。
-
 ### E3. ESLint 9 已停止维护
 
 npm 标记为不再支持，升级要等 `eslint-config-next` 兼容情况。

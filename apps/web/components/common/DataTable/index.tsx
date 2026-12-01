@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import { flexRender, stockFeatures, useTable, type RowData } from '@tanstack/react-table'
+import { useTranslations } from 'use-intl'
 import { cn } from '@/lib/utils'
 import type { DataTableColumnDef, DataTableProps } from './types'
 import styles from './index.module.css'
@@ -21,6 +22,9 @@ export function DataTable<TData extends RowData = RowData>({
   rowClassName,
   className,
 }: DataTableProps<TData>) {
+  const t = useTranslations('argus.table')
+  const selectAllLabel = t('selectAll')
+  const selectRowLabel = t('selectRow')
   const masterRef = React.useRef<HTMLInputElement>(null)
   const sel = selection
 
@@ -44,7 +48,7 @@ export function DataTable<TData extends RowData = RowData>({
           type="checkbox"
           checked={sel.allSelected}
           onChange={sel.onToggleAll}
-          aria-label="全选"
+          aria-label={selectAllLabel}
           className={styles.checkboxInput}
         />
       ),
@@ -58,7 +62,7 @@ export function DataTable<TData extends RowData = RowData>({
             type="checkbox"
             checked={checked}
             onChange={() => sel.onToggle(id)}
-            aria-label="选择行"
+            aria-label={selectRowLabel}
             className={styles.checkboxInput}
           />
         )
@@ -66,7 +70,7 @@ export function DataTable<TData extends RowData = RowData>({
       meta: { width: { minWidth: '2.75rem' }, align: 'left' },
     }
     return [selectCol, ...columns]
-  }, [columns, sel, getRowId])
+  }, [columns, sel, getRowId, selectAllLabel, selectRowLabel])
 
   const table = useTable({
     features: stockFeatures,
@@ -143,7 +147,7 @@ export function DataTable<TData extends RowData = RowData>({
 
       <div className={styles.body}>
         {table.getRowModel().rows.length === 0 ? (
-          <div className={styles.empty}>暂无数据</div>
+          <div className={styles.empty}>{t('empty')}</div>
         ) : (
           table.getRowModel().rows.map((row, i) => {
             const extra = rowClassName?.(row.original as TData, i) ?? ''

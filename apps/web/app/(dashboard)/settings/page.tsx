@@ -1,6 +1,7 @@
 'use client'
 
 import { m } from 'motion/react'
+import { useTranslations } from 'use-intl'
 
 import { SaveBar } from '@/components/argus'
 import { Toolbar } from '@/components/shell'
@@ -8,9 +9,11 @@ import { useUser } from '@/lib/auth'
 import { enterVariants, staggerContainer } from '@/lib/motion'
 
 import { ModelSection } from './components/ModelSection'
+import { PreferencesSection } from './components/PreferencesSection'
 import { ProfileSection } from './components/ProfileSection'
 import { RetrievalSection } from './components/RetrievalSection'
 import { SearchSection } from './components/SearchSection'
+import { SettingsServicesSkeleton } from './components/SettingsSkeleton'
 import { ServiceStatusOverview, type ServiceTile } from './components/ServiceStatusOverview'
 import { indexHealth, summarizeModel, summarizeRetrieval, summarizeSearch } from './services'
 import { useCredentials } from './useCredentials'
@@ -19,7 +22,7 @@ import { useSettingsStatus } from './useSettingsStatus'
 import { toVectorIndexDiagnostic } from './view'
 
 /**
- * /settings —— 一整页，从上到下：个人资料、服务状态总览、三个服务分组；
+ * /settings —— 一整页，从上到下：个人资料、界面偏好、服务状态总览、三个服务分组；
  * 改动后底部浮出保存条（设计稿 `screens/settings/`）。
  *
  * ## 数据源
@@ -39,6 +42,8 @@ export default function SettingsPage() {
   const { requestId, result, reload } = useSettingsStatus()
   const credentialsState = useCredentials()
   const { user } = useUser()
+  const t = useTranslations('settings')
+  const tc = useTranslations('common')
 
   const reloadAll = () => {
     credentialsState.reload()
@@ -59,15 +64,15 @@ export default function SettingsPage() {
 
   const tiles: ServiceTile[] = credentials
     ? [
-        { target: 'model', name: '模型服务', ...summarizeModel(credentials) },
-        { target: 'retrieval', name: '资料检索', ...summarizeRetrieval(credentials, health) },
-        { target: 'search', name: '联网搜索', ...summarizeSearch(credentials) },
+        { target: 'model', ...summarizeModel(credentials) },
+        { target: 'retrieval', ...summarizeRetrieval(credentials, health) },
+        { target: 'search', ...summarizeSearch(credentials) },
       ]
     : []
 
   return (
     <>
-      <Toolbar title="设置" />
+      <Toolbar title={t('title')} />
 
       {/* 外层给 48px 左右留白，内层最宽 760px 居中（画板就是这两层）。 */}
       <div className="w-full shrink-0 px-12 pb-[120px] pt-2">
@@ -81,34 +86,36 @@ export default function SettingsPage() {
             <ProfileSection user={user} />
           </m.div>
 
+          <m.div variants={enterVariants} className="mb-7">
+            <PreferencesSection />
+          </m.div>
+
           {credentialsState.state.kind === 'loading' ? (
-            <p aria-busy="true" className="text-body-secondary mt-7 text-[13.5px]">
-              正在加载服务配置…
-            </p>
+            <SettingsServicesSkeleton />
           ) : null}
 
           {credentialsState.state.kind === 'error' ? (
             <p role="alert" className="text-caution mt-7 text-[13.5px]">
-              服务配置加载失败：{credentialsState.state.message}
+              {t('credentialsLoadFailed', { message: credentialsState.state.message })}
               <button
                 type="button"
                 onClick={reloadAll}
                 className="rounded-pill bg-muted text-title ml-3 px-3 py-1 text-[12.5px]"
               >
-                重试
+                {tc('retry')}
               </button>
             </p>
           ) : null}
 
           {statusFailed ? (
             <p role="alert" className="text-caution mt-7 text-[13.5px]">
-              索引状态加载失败，暂时无法判断检索索引是否正常
+              {t('statusLoadFailed')}
               <button
                 type="button"
                 onClick={reload}
                 className="rounded-pill bg-muted text-title ml-3 px-3 py-1 text-[12.5px]"
               >
-                重试
+                {tc('retry')}
               </button>
             </p>
           ) : null}

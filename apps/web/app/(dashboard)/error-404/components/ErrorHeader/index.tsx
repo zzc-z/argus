@@ -4,6 +4,7 @@ import * as React from 'react'
 import { ArgusMark } from '@/components/common/ArgusMark'
 import { StatusDot } from '@/components/common/StatusDot'
 import { IconSpan } from '@/components/common/IconSpan'
+import { useTranslations } from 'use-intl'
 import styles from './index.module.css'
 
 export interface ErrorHeaderProps {
@@ -16,6 +17,7 @@ export interface ErrorHeaderProps {
  * Left: Argus brand + version chip + tagline. Right: live cluster pill + back-to-workbench link.
  */
 export function ErrorHeader({ serviceStatus }: ErrorHeaderProps) {
+  const t = useTranslations('errorPages.header')
   return (
     <header className={styles.header}>
       <div className={styles.brand}>
@@ -46,7 +48,7 @@ export function ErrorHeader({ serviceStatus }: ErrorHeaderProps) {
         </div>
         <a className={styles.backLink} href="/dashboard">
           <IconSpan name="arrow_back" size={18} className="text-primary" />
-          <span>返回工作台</span>
+          <span>{t('back')}</span>
         </a>
       </div>
     </header>

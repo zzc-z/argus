@@ -66,6 +66,27 @@ class Report(Base):
     # 跑完的）。
     truncated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
+    # 用户自定义的标题。NULL = 没改过，界面显示 question。
+    #
+    # 为什么单独一列而不是复用 question：question 是提问原文，是**事实**；
+    # 标题是用户起的别名。改标题不该改掉用户当初问的是什么。
+    title: Mapped[str | None] = mapped_column(String(200))
+
+    # 追问指向的父报告。NULL = 这是首轮。
+    #
+    # ON DELETE SET NULL：父报告被删了，追问**不跟着删**——它是独立的一份
+    # 研究记录，删掉父报告不该连带删掉用户已经读过的那份答案。退回成
+    # 「独立报告」比消失掉好。
+    parent_report_id: Mapped[int | None] = mapped_column(
+        ForeignKey("reports.id", ondelete="SET NULL")
+    )
+
+    # 置顶时间。NULL = 没置顶。
+    #
+    # 用「时间」而不是布尔位：重复置顶时保留**首次**置顶的时间，侧边栏
+    # 才有一个稳定的排序依据（布尔位做不到「保持原值」）。
+    pinned_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
+
     created_at: Mapped[datetime] = mapped_column(
         UtcDateTime(),
         server_default=func.now(),
@@ -88,6 +109,10 @@ class Report(Base):
         # 「同一 session 只落一条」本来就是不变式，写进 schema 比留给
         # 代码里的自觉可靠；真要改成「重放复用同一个 session」时它立刻生效。
         Index("ux_reports_session_id", "session_id", unique=True),
+        # 追问链要按父报告取子报告（侧边栏折组），不能每次全表扫。
+        Index("ix_reports_parent_report_id", "parent_report_id"),
+        # 置顶列表要按置顶时间倒序取前 N 条。
+        Index("ix_reports_pinned_at", "pinned_at"),
     )
 
     @classmethod

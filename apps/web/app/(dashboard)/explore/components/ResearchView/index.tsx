@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef, type RefObject } from 'react'
+import { useTranslations } from 'use-intl'
 
 import { ProgressCard, type ProgressStep } from '@/components/argus/ProgressCard'
 import { Toolbar } from '@/components/shell'
@@ -181,6 +182,7 @@ export function ResearchView(props: ResearchViewProps) {
     onStop,
     inspectorOpen,
   } = props
+  const t = useTranslations('research.view')
 
   // ── 局部别名：JSX 里的名字与 prop 名不完全一致（历史原因）──
   // 空态：这一轮还没开始（没在跑、没正文、没收尾统计）。
@@ -212,7 +214,7 @@ export function ResearchView(props: ResearchViewProps) {
     // overflow-y-auto——内容短时不会滚，长时面板内滚。
     <div ref={scrollRef} className="flex h-full flex-col overflow-y-auto">
       <Toolbar
-        title={question || '新研究'}
+        title={question || t('newResearch')}
         chevron={Boolean(question)}
         // 分享：后端没有分享功能，**不显示**。设计稿画了这个按钮，
         // 但画出来点不动比不画更糟。
@@ -293,7 +295,7 @@ export function ResearchView(props: ResearchViewProps) {
                   <div className="flex items-center gap-2">
                     <span className="font-code text-[12px] font-semibold">{errorInfo.code}</span>
                     {!errorInfo.retryable ? (
-                      <span className="text-[12px]">不可重试</span>
+                      <span className="text-[12px]">{t('notRetryable')}</span>
                     ) : null}
                   </div>
                   <p className="mt-1 mb-0 text-[13px]">{errorInfo.message}</p>

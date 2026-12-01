@@ -5,9 +5,8 @@
  *   - `GET /settings/credentials` —— 每把密钥是不是你自己的（`masked_key_fields`）
  *   - `GET /settings/status` —— 向量索引规模（已嵌入切片 / 切片总数）
  *
- * `view.ts` 的 `toProviderStatus` 只给「配了没有」，分不出「用你的密钥」与
- * 「用共享密钥」，而设计稿的总览要说清这个区别，所以这里另起一份，
- * 不改 `view.ts`。
+ * 设计稿的总览要说清「用你的密钥」与「用共享密钥」的区别，所以按密钥来源判定，
+ * 而不是只看后端的「配了没有」。
  */
 
 import type { CredentialItemV, CredentialsV } from '@/lib/api/settings'
@@ -17,18 +16,21 @@ import type { VectorIndexDiagnostic } from './view'
 /** 一项服务的状态：ok = 用你自己的密钥可用，shared = 用共享密钥可用，warn = 需要处理。 */
 export type ServiceState = 'ok' | 'shared' | 'warn'
 
+/** 状态一句话的字典 key（`settings.serviceStatus.*`）。 */
+export type ServiceLabelKey = 'own' | 'shared' | 'none' | 'indexWarn' | 'ownIndexOk' | 'sharedIndexOk'
+
 export interface ServiceSummary {
   state: ServiceState
-  label: string
+  labelKey: ServiceLabelKey
 }
 
 /** 一把密钥的来历。 */
 type KeyOrigin = 'own' | 'shared' | 'none'
 
 const ORIGIN_SUMMARY: Record<KeyOrigin, ServiceSummary> = {
-  own: { state: 'ok', label: '使用你的密钥' },
-  shared: { state: 'shared', label: '使用共享密钥' },
-  none: { state: 'warn', label: '未配置' },
+  own: { state: 'ok', labelKey: 'own' },
+  shared: { state: 'shared', labelKey: 'shared' },
+  none: { state: 'warn', labelKey: 'none' },
 }
 
 /**
@@ -71,7 +73,7 @@ export function indexHealth(diagnostic: VectorIndexDiagnostic | null): IndexHeal
 export function summarizeRetrieval(c: CredentialsV, health: IndexHealth): ServiceSummary {
   const origin = ORIGIN_SUMMARY[keyOrigin(c.embedding_api_key, c.masked_key_fields, 'embedding_api_key')]
   if (origin.state === 'warn') return origin
-  if (health.state === 'warn') return { state: 'warn', label: '索引有告警' }
+  if (health.state === 'warn') return { state: 'warn', labelKey: 'indexWarn' }
   if (health.state === 'unknown') return origin
-  return { state: origin.state, label: `${origin.label}，索引正常` }
+  return { state: origin.state, labelKey: origin.state === 'ok' ? 'ownIndexOk' : 'sharedIndexOk' }
 }

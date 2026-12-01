@@ -2,7 +2,9 @@
 
 import * as React from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useTranslations } from 'use-intl'
 
+import { PageSkeleton } from '@/app/(dashboard)/components/PageSkeleton'
 import { useUser } from '@/lib/auth'
 
 /**
@@ -89,33 +91,22 @@ function useDestination(): string {
 }
 
 /**
- * 占位骨架。给一个 8x8 的灰块网格，而不是 `null`——
- * 白屏让用户以为页面坏了，骨架至少说明「正在加载」。
- * 纯内联样式，不引 CSS module：这个组件只在非登录态出现一次，
- * 为它建一套样式文件不划算（且它是 client-only 的，本来就不进首屏 CSS）。
+ * 占位：外壳的轮廓（窗口底色 + 侧边栏位置 + 圆角面板）立刻出现，
+ * 面板里放**当前路径那一页的专属骨架**（与该页 loading.tsx 同一份），
+ * 首次进入与路由切换看到的是同一个版式。几何与 AppShell 一致，
+ * 登录确认后真外壳原位替换，不会大块跳动。
+ *
+ * 侧边栏位按展开宽度（w-sidebar）留；用户收起过侧边栏时，
+ * 真外壳出现那一下左侧会收窄——收起状态在 localStorage，这里读不到首帧值。
  */
 function FullPageSkeleton() {
+  const pathname = usePathname() ?? '/'
   return (
-    <div
-      aria-busy="true"
-      aria-label="加载中"
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
-        gap: '1rem',
-        padding: '2rem',
-      }}
-    >
-      {Array.from({ length: 8 }, (_, i) => (
-        <div
-          key={i}
-          style={{
-            height: 120,
-            borderRadius: '0.75rem',
-            background: 'var(--token-surface-container-low, #f3f4f5)',
-          }}
-        />
-      ))}
+    <div aria-busy="true" className="flex h-screen w-full overflow-hidden bg-window font-ui">
+      <div aria-hidden="true" className="h-full w-sidebar shrink-0" />
+      <div className="my-panel-inset mr-panel-inset flex min-w-0 flex-1 flex-col overflow-hidden rounded-panel bg-panel shadow-panel">
+        <PageSkeleton pathname={pathname} />
+      </div>
     </div>
   )
 }
@@ -125,6 +116,8 @@ function FullPageSkeleton() {
  * 他的 session 可能完全正常，只是这次请求没成功。
  */
 function Unreachable({ onRetry }: { onRetry: () => Promise<void> }) {
+  const t = useTranslations('shell.authGuard')
+  const tc = useTranslations('common')
   const [busy, setBusy] = React.useState(false)
 
   return (
@@ -142,10 +135,10 @@ function Unreachable({ onRetry }: { onRetry: () => Promise<void> }) {
       }}
     >
       <p style={{ fontSize: '1rem', color: 'var(--token-on-surface, #191c1d)' }}>
-        连不上服务端，暂时无法确认登录状态。
+        {t('unreachable')}
       </p>
       <p style={{ fontSize: '0.875rem', color: 'var(--token-secondary, #575e70)' }}>
-        这通常是后端正在重启或网络不通，不是登录失效——不必重新登录。
+        {t('unreachableHint')}
       </p>
       <button
         type="button"
@@ -164,7 +157,7 @@ function Unreachable({ onRetry }: { onRetry: () => Promise<void> }) {
           opacity: busy ? 0.6 : 1,
         }}
       >
-        {busy ? '重试中…' : '重试'}
+        {busy ? t('retrying') : tc('retry')}
       </button>
     </div>
   )

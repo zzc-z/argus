@@ -95,7 +95,12 @@ export function parseBlocks(markdown: string): Block[] {
 
   for (const line of markdown.split('\n')) {
     const opener: RegExpExecArray | null = fence ? null : fenceOpener(line.trim())
-    if (fence && line.trim().startsWith(fence.mark)) {
+    const closer = fence ? /^(`{3,}|~{3,})\s*$/.exec(line.trim()) : null
+    const closes =
+      closer?.[1] !== undefined &&
+      closer[1][0] === fence?.mark[0] &&
+      closer[1].length >= (fence?.mark.length ?? 0)
+    if (fence && closes) {
       blocks.push({ kind: 'code', lang: fence.lang, code: fence.body.join('\n') })
       fence = null
     } else if (fence) {

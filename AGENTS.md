@@ -134,7 +134,7 @@ uv run pytest tests/ -q --no-header -p no:cacheprovider  # 跑测试（并行配
 | 内容 | 位置 |
 |---|---|
 | 什么时候必须起 CR / 免起的豁免 / 报告怎么处置 | `~/.claude/rules/dev-flow.md` §4 |
-| 审查机制（官方 `/code-review`：4 agent 并行、置信度 ≥80、逐条独立验证） | 官方内置 skill；规则依据见根 [`CLAUDE.md`](./CLAUDE.md) 与全局 `~/.claude/CLAUDE.md` §5 |
+| 审查机制（官方 `/code-review`） | 官方内置 skill；审查流程与判据只在全局配置，项目事实与约定见根 [`CLAUDE.md`](./CLAUDE.md) |
 | 流程骨架（分层反馈环、并行测试、范围纪律） | `~/.claude/rules/dev-flow.md` |
 | 编码约束与「注释里的技术断言要么实测过」 | `~/.claude/rules/coding.md` |
 
@@ -290,7 +290,7 @@ CR 用独立上下文重读 diff，能发现「删一行会不会报错」这类
 
 **在本项目只用这几块**：
 
-- 可访问性深度（`accessibility/accessibility.md`）——现有规则（W7 + `cr-react.md` R7）
+- 可访问性深度（`accessibility/accessibility.md`）——现有规则（全局 `rules/gen-react.md` 的可访问性条目）
   只到硬底线，缺 skip link / live region / focus 管理 / forced-colors
 - 平台 UI 原语（`ui-components/dialog.md`、`ui-components/menu.md`、
   `ui-behaviors/declarative-dialog-popover-control.md`）——argus 手写了
@@ -329,7 +329,7 @@ CR 用独立上下文重读 diff，能发现「删一行会不会报错」这类
 7. **修改 commit message 规范** → 更新 `AGENTS.md §6 Conventional Commits`
 8. **新增 `docs/` 下的文档** → 更新 `docs/STRUCTURE.md § docs/ 文档清单` + `AGENTS.md §2 docs/ 文档清单`
 9. **新增 / 移除 agent 侧工具（Claude Code 插件、skill、MCP server）** → 更新
-   `AGENTS.md §10 协作约定`（写清**在本项目里能用哪几块、不能用哪几块**）+ `CLAUDE.md`（若涉及审查规则）
+   `AGENTS.md §10 协作约定`（写清**在本项目里能用哪几块、不能用哪几块**）+ `CLAUDE.md`（若 AI 写代码时需要知道）
 10. **新增 / 改动改版页的组件或图标模块** → 更新 `AGENTS.md §13 图标`（自绘 SVG 模块清单）
     + `docs/STRUCTURE.md § 图标来源`
 11. **改动动效预设**（`apps/web/lib/motion.ts`） → 更新 `AGENTS.md §16.5 动效`

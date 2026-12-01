@@ -10,6 +10,7 @@
  */
 
 import * as React from 'react'
+import { useTranslations } from 'use-intl'
 import { apiFetch } from './client'
 
 /** `GET /api/v1/healthz` 的响应体（见 apps/api/app/schemas/health.py）。 */
@@ -36,15 +37,14 @@ export async function fetchHealth(signal?: AbortSignal): Promise<HealthPayload> 
  * **只描述探针能证明的事**——「服务进程存活」而不是「服务正常」。
  * 探针查不了数据库，说「一切正常」是超出它能力范围的断言。
  */
-export function describeHealth(state: HealthState): string {
-  switch (state.kind) {
-    case 'loading':
-      return '正在探测后端服务…'
-    case 'ready':
-      return `${state.data.service} ${state.data.version} · 进程存活`
-    case 'error':
-      return `后端服务不可达：${state.message}`
+export function useHealthStatusText(state: HealthState): string {
+  const t = useTranslations('api.health')
+  if (state.kind === 'loading') return t('probing')
+  if (state.kind === 'ready') {
+    return t('alive', { service: state.data.service, version: state.data.version })
   }
+  // message 为空串：抛出的不是 Error，没有可用的原因，兜底文案在这里按当前语言取。
+  return t('unreachable', { message: state.message || t('unknownError') })
 }
 
 /**
@@ -69,16 +69,11 @@ export function useHealthProbe(): HealthState {
         setState({ kind: 'ready', data })
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return
-        setState({ kind: 'error', message: err instanceof Error ? err.message : '未知错误' })
+        setState({ kind: 'error', message: err instanceof Error ? err.message : '' })
       }
     })()
     return () => controller.abort()
   }, [])
 
   return state
-}
-
-/** 探针结果的简短文案（给状态栏用）。 */
-export function healthStatusText(state: HealthState): string {
-  return describeHealth(state)
 }

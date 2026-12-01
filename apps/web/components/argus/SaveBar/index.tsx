@@ -2,6 +2,7 @@
 
 import { AnimatePresence, m } from 'motion/react'
 import type { ReactNode } from 'react'
+import { useTranslations } from 'use-intl'
 
 import { DURATION, EASE } from '@/lib/motion'
 
@@ -38,6 +39,7 @@ const PRIMARY =
   'h-[34px] rounded-pill bg-btn-primary px-4 text-[13.5px] font-medium text-btn-primary-text'
 
 export function SaveBar({ kind, count = 1, reason, onSave, onDiscard }: SaveBarProps) {
+  const t = useTranslations('argus.saveBar')
   return (
     <AnimatePresence>
       {kind ? (
@@ -50,7 +52,7 @@ export function SaveBar({ kind, count = 1, reason, onSave, onDiscard }: SaveBarP
           aria-live="polite"
           className="flex h-14 w-[560px] max-w-full items-center gap-2.5 rounded-[18px] bg-savebar pr-2.5 pl-[18px] text-title shadow-savebar backdrop-blur-[30px] backdrop-saturate-[1.7]"
         >
-          {CONTENT[kind]({ count, reason, onSave, onDiscard })}
+          {CONTENT[kind]({ t, count, reason, onSave, onDiscard })}
         </m.output>
       ) : null}
     </AnimatePresence>
@@ -58,6 +60,7 @@ export function SaveBar({ kind, count = 1, reason, onSave, onDiscard }: SaveBarP
 }
 
 interface ContentProps {
+  t: ReturnType<typeof useTranslations<'argus.saveBar'>>
   count: number
   reason: string | undefined
   onSave: (() => void) | undefined
@@ -66,24 +69,24 @@ interface ContentProps {
 
 /** 四种状态各自的内容。查表而不是一串条件分支。 */
 const CONTENT: Record<SaveBarKind, (p: ContentProps) => ReactNode> = {
-  dirty: ({ count, onSave, onDiscard }) => (
+  dirty: ({ t, count, onSave, onDiscard }) => (
     <>
       <span aria-hidden="true" className="h-2 w-2 rounded-full bg-btn-primary" />
-      <span className="text-[13.5px] font-medium">有 {count} 处改动未保存</span>
+      <span className="text-[13.5px] font-medium">{t('dirty', { count })}</span>
       <span className="flex-1" />
       <button
         type="button"
         onClick={onDiscard}
         className="h-8 rounded-pill bg-transparent px-3 text-[13px] text-control"
       >
-        放弃
+        {t('discard')}
       </button>
       <button type="button" onClick={onSave} className={`${PRIMARY} shadow-savebar-btn`}>
-        保存更改
+        {t('save')}
       </button>
     </>
   ),
-  saved: () => (
+  saved: ({ t }) => (
     <>
       <span
         aria-hidden="true"
@@ -91,11 +94,11 @@ const CONTENT: Record<SaveBarKind, (p: ContentProps) => ReactNode> = {
       >
         <Glyph size={11} strokeWidth={3.4} d="m5 12 5 5L20 7" />
       </span>
-      <span className="text-[13.5px] font-semibold text-evidence-text">配置已保存</span>
-      <span className="text-[12.5px] text-body-secondary">只提交了你改动过的内容</span>
+      <span className="text-[13.5px] font-semibold text-evidence-text">{t('saved')}</span>
+      <span className="text-[12.5px] text-body-secondary">{t('savedHint')}</span>
     </>
   ),
-  nochange: () => (
+  nochange: ({ t }) => (
     <>
       <span
         aria-hidden="true"
@@ -103,20 +106,20 @@ const CONTENT: Record<SaveBarKind, (p: ContentProps) => ReactNode> = {
       >
         <Glyph size={12} strokeWidth={2.4} d="M12 11v6M12 7h.01" />
       </span>
-      <span className="text-[13.5px] font-medium text-control">没有需要保存的改动</span>
+      <span className="text-[13.5px] font-medium text-control">{t('nochange')}</span>
     </>
   ),
-  failed: ({ reason, onSave }) => (
+  failed: ({ t, reason, onSave }) => (
     <>
       <span aria-hidden="true" className="flex text-caution">
         <Glyph size={18} strokeWidth={2.2} d="M12 4 2.5 20h19z M12 10v4M12 17h.01" />
       </span>
-      <span className="text-[13.5px] font-semibold text-caution">保存失败</span>
+      <span className="text-[13.5px] font-semibold text-caution">{t('failed')}</span>
       <span className="min-w-0 flex-1 truncate text-[12.5px] text-body-secondary">
-        {reason ? `${reason}，改动还在，可以再试一次` : '改动还在，可以再试一次'}
+        {reason ? t('failedWithReason', { reason }) : t('failedHint')}
       </span>
       <button type="button" onClick={onSave} className={PRIMARY}>
-        重试
+        {t('retry')}
       </button>
     </>
   ),

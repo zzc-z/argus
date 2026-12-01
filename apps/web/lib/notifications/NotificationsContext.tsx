@@ -142,7 +142,7 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
       title: input.title,
       body: input.body,
       time: nowHHMM(),
-      timeDetail: '刚刚',
+      justNow: true,
       unread: true,
       chips: input.chips,
     }

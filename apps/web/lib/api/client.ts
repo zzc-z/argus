@@ -6,12 +6,40 @@
  * 后端一律回 401。这是跨域 + cookie 认证最容易踩的坑。
  */
 
+import { getApiTranslator } from '@/lib/i18n/translator'
+
 export const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE ?? 'http://localhost:8000'
 
 /** 后端错误响应体（FastAPI HTTPException 的形状）。 */
 interface ApiErrorBody {
-  detail?: string
+  /**
+   * 错误详情。
+   *
+   * **422 时是数组**（字段级校验），形状是 `{ loc, msg, type }[]`——
+   * 直接赋给字符串会得到 `[object Object]`。
+   */
+  detail?: string | { msg?: string }[]
+}
+
+/**
+ * 把 FastAPI 的 ``detail`` 变成一句人话。
+ *
+ * 422（字段级校验）时 detail 是**数组**，每项一个字段的错误。
+ * 把数组直接当字符串用，界面上会显示 `[object Object]`——用户完全
+ * 不知道发生了什么（症状：搜索框里粘贴一段长文本就报这个）。
+ *
+ * 拼成人话：把各项的 msg 拼起来，用「；」隔开。
+ */
+export function detailText(detail: ApiErrorBody['detail']): string | null {
+  if (!detail) return null
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) {
+    // oxlint-disable-next-line react-doctor/js-flatmap-filter -- 错误文案的拼接，读起来比 reduce 直观；只在出错时走一次
+    const parts = detail.map((x) => x.msg ?? '').filter(Boolean)
+    return parts.length > 0 ? parts.join('；') : null
+  }
+  return null
 }
 
 export class ApiError extends Error {
@@ -22,6 +50,34 @@ export class ApiError extends Error {
     this.name = 'ApiError'
     this.status = status
   }
+}
+
+/** 连不上时抛的错误名：请求没发出去或没收到响应（断网、服务没起、跨域被拒）。 */
+const NETWORK_ERROR = 'NetworkError'
+
+/** `fetch` 连不上时抛 `TypeError`（各浏览器文字不同），换成中文说明，原始错误放进 `cause`；取消等原样抛出。 */
+function asNetworkError(err: unknown): never {
+  if (!(err instanceof TypeError)) throw err
+  throw Object.assign(new Error(getApiTranslator()('client.network'), { cause: err }), { name: NETWORK_ERROR })
+}
+
+/**
+ * 是不是 401（没登录）。401 由布局层的 AuthGuard 处理（换成登录入口），调用方一般不再当失败报；
+ * 只有 401 能证明用户没登录，网络失败、后端 500 都不能。
+ */
+export function isUnauthorized(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 401
+}
+
+/**
+ * 请求失败时给用户看的原因。只有接口错误和连不上有现成的中文说明；其余是本地处理数据时
+ * 出的错，原样说出来——归到网络上会让真正的原因看不见。
+ */
+export function reasonOf(err: unknown): string {
+  if (err instanceof ApiError) return err.message
+  const t = getApiTranslator()
+  if (!(err instanceof Error)) return t('client.localError', { message: String(err) })
+  return err.name === NETWORK_ERROR ? err.message : t('client.localError', { message: err.message })
 }
 
 /**
@@ -35,6 +91,13 @@ export async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
+  // 只在有请求体时声明 JSON：跨域（3000→8000）下 GET 带 `Content-Type: application/json`
+  // 会变成非简单请求，每个新 URL 多一次 OPTIONS 预检。FormData 不能设——
+  // 浏览器要自己带 multipart boundary。调用方显式给了 Content-Type 就不覆盖。
+  const headers = new Headers(init.headers)
+  if (init.body != null && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
+  }
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     credentials: 'include',
@@ -43,17 +106,14 @@ export async function apiFetch<T>(
     // 200 变 401），复用旧响应会让 AuthGuard 拿着过期结论把已登录用户踢回
     // 登录页。放在 spread 之后是有意的——不允许调用方覆盖。
     cache: 'no-store',
-    headers: {
-      'Content-Type': 'application/json',
-      ...init.headers,
-    },
-  })
+    headers,
+  }).catch(asNetworkError)
 
   if (!res.ok) {
-    let message = `请求失败（${res.status}）`
+    let message = getApiTranslator()('client.requestFailed', { status: res.status })
     try {
       const body = (await res.json()) as ApiErrorBody
-      if (body.detail) message = body.detail
+      message = detailText(body.detail) ?? message
     } catch {
       // 响应体不是 JSON（比如网关返回的 HTML 错误页），保留默认文案
     }
@@ -144,10 +204,10 @@ async function consumeSse(
   onEvent: (event: SseEvent) => void,
 ): Promise<void> {
   if (!res.ok) {
-    let message = `请求失败（${res.status}）`
+    let message = getApiTranslator()('client.requestFailed', { status: res.status })
     try {
       const parsed = (await res.json()) as ApiErrorBody
-      if (parsed.detail) message = parsed.detail
+      message = detailText(parsed.detail) ?? message
     } catch {
       // 网关返回的 HTML 错误页，保留默认文案
     }
@@ -155,7 +215,7 @@ async function consumeSse(
   }
 
   if (!res.body) {
-    throw new ApiError(500, '浏览器不支持流式响应')
+    throw new ApiError(500, getApiTranslator()('client.noStream'))
   }
 
   const reader = res.body.getReader()

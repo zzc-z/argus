@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { IconSpan } from '@/components/common/IconSpan'
+import { useTranslations } from 'use-intl'
 import styles from './index.module.css'
 
 export interface StatusFooterProps {
@@ -23,6 +24,7 @@ export interface StatusFooterProps {
  * 现在只显示后端探针**真正**返回的状态。
  */
 export function StatusFooter({ serviceStatus }: StatusFooterProps) {
+  const t = useTranslations('errorPages.footer')
   return (
     <div className={styles.row}>
       <div className={styles.left}>
@@ -33,7 +35,7 @@ export function StatusFooter({ serviceStatus }: StatusFooterProps) {
       </div>
       <div className={`${styles.right} font-code`}>
         <a className={styles.statusLink} href="/dashboard">
-          返回研究看板
+          {t('backToDashboard')}
         </a>
       </div>
     </div>

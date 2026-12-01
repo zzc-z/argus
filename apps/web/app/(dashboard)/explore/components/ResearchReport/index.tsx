@@ -1,6 +1,9 @@
 'use client'
 
 import Link from 'next/link'
+import { useTranslations } from 'use-intl'
+
+import { ReportFeedback } from '@/components/argus/FeedbackButtons'
 
 import type { Citation } from '../../constants'
 import { formatElapsed } from '../../formatElapsed'
@@ -92,14 +95,15 @@ export function ResearchReport({
   onToggleDoubtful,
   onScrollToBottom,
 }: ResearchReportProps) {
+  const t = useTranslations('research.report')
   const reportId = summary?.report_id ?? null
 
   return (
-    <article className="relative mt-6" aria-label="研究报告">
+    <article className="relative mt-6" aria-label={t('label')}>
       {/* 引用核对结论：绿色标签 + 「N 处存疑」按钮 */}
       {faithfulnessSummary ? (
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="text-[13px] font-semibold text-title">研究报告</span>
+          <span className="text-[13px] font-semibold text-title">{t('label')}</span>
           <span className="inline-flex h-[26px] items-center gap-1.5 rounded-pill bg-evidence-tint pr-2.5 pl-1.5 text-[12.5px] font-medium text-evidence-text">
             <span
               aria-hidden="true"
@@ -119,11 +123,11 @@ export function ResearchReport({
               className="inline-flex h-[26px] items-center gap-1 rounded-pill px-2.5 text-[12.5px] text-caution transition-colors hover:bg-caution-bg"
             >
               <span aria-hidden="true">⚠</span>
-              {faithfulnessSummary.doubtfulCount} 处存疑
+              {t('doubtful', { count: faithfulnessSummary.doubtfulCount })}
               {/* 画板的按钮带这句提示（ResearchDone.dc.html 的 doubtHint）：
                   告诉用户点了会发生什么。 */}
               <span className="font-normal text-body-secondary">
-                {showDoubtful ? '，已在正文标出' : '，点击在正文标出'}
+                {showDoubtful ? t('doubtShown') : t('doubtHint')}
               </span>
             </button>
           ) : null}
@@ -145,6 +149,9 @@ export function ResearchReport({
         streaming={runState === 'running'}
       />
 
+      {/* 整份报告的点赞点踩：研究完成后才出现；BE-5 未就绪，暂不保存（组件里已写明）。 */}
+      {runState === 'completed' && streamedText.length > 0 ? <ReportFeedback /> : null}
+
       {/* 用户上滚后暂停跟随，给一个回到底部的入口——主流项目
           （ChatGPT / Claude）的标准交互。没有它的话，被推走的
           正文就没有回去的路。 */}
@@ -152,7 +159,7 @@ export function ResearchReport({
         <button
           type="button"
           onClick={onScrollToBottom}
-          aria-label="回到底部"
+          aria-label={t('scrollToBottom')}
           className="mt-3 flex h-8 w-8 items-center justify-center rounded-full bg-glass text-body shadow-glass"
         >
           <span aria-hidden="true" className="text-[15px] leading-none">
@@ -174,10 +181,14 @@ export function ResearchReport({
       {/* 收尾统计 */}
       {summary ? (
         <p className="mt-6 mb-0 text-[12.5px] text-body-secondary">
-          会话 {summary.session_id.slice(0, 8)} · {summary.turns} 轮 ·{' '}
-          {formatElapsed(summary.elapsed_ms)} · 输入 {summary.input_tokens} / 输出{' '}
-          {summary.output_tokens} tokens
-          {summary.truncated ? ' · 已截断' : ''}
+          {t('summary', {
+            session: summary.session_id.slice(0, 8),
+            turns: summary.turns,
+            elapsed: formatElapsed(summary.elapsed_ms),
+            input: summary.input_tokens,
+            output: summary.output_tokens,
+          })}
+          {summary.truncated ? t('truncated') : ''}
           {reportId != null ? (
             <>
               {' · '}
@@ -185,7 +196,7 @@ export function ResearchReport({
                 href={`/report/${reportId}`}
                 className="text-title no-underline hover:underline"
               >
-                查看完整报告 ↗
+                {t('viewFull')}
               </Link>
             </>
           ) : null}

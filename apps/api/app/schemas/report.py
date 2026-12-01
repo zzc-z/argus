@@ -2,7 +2,10 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+# 自定义标题的长度上限。200 字够写一个认得出的名字，再长基本是误粘贴。
+MAX_TITLE_LENGTH = 200
 
 
 class ReportCitationV(BaseModel):
@@ -61,12 +64,73 @@ class ReportSummaryV(BaseModel):
     # 这份报告是否被截断。截断的报告正文不完整——通常是流程中途失败
     # 或撞到了轮次上限。列表页要标出来，否则读者会当成完整报告。
     truncated: bool = False
+    # 用户自定义标题。NULL = 没改过，界面显示 question。
+    #
+    # **不会有空串**：后端把「去空白后为空」一律存成 NULL（见
+    # ``ReportRenameRequest`` 的校验器），所以只有「无标题」与「有标题」
+    # 两种取值，界面不必单独判空串。
+    title: str | None = None
+    # 追问指向的父报告 id。NULL = 这是首轮，不是追问。
+    parent_report_id: int | None = None
+    # 置顶时间。NULL = 没置顶。
+    pinned_at: datetime | None = None
     # 这份报告引用了多少个**切片**（不是资料数）。列表页要显示「N 条引用」。
     #
     # 不在 ORM 上：它要从 ``report_sources`` 数出来，而那个表与 reports
     # 是多对多。要么在列表查询里带子查询，要么多打一次查询——列表页
     # 一次要渲染 20 行，逐行查就是 N+1。
     citation_count: int = 0
+
+
+class ReportRenameRequest(BaseModel):
+    """改报告标题的请求体。
+
+    ## 语义
+
+    - 去首尾空白后非空 → 存去空白后的字符串（1–200 字）
+    - 去首尾空白后为空（传空串或全空白）→ **存 NULL**，即「清除自定义
+      标题」，界面恢复显示原问题
+
+    所以响应里的 ``title`` 只有 ``None`` 与非空字符串两种取值，不会有
+    空串——前端不必单独判「空串 = 无标题」。
+
+    ## 为什么空白要转成 NULL 而不是报 400
+
+    前端行内编辑时，用户把名字全删掉再提交是**正常操作**，不是错误。
+    报 400 会让「清掉名字」这个动作做不成，用户只能改成一个占位名。
+
+    ## 为什么 ``title`` 是必填
+
+    **「没传字段」与「传空串」必须区分开。** 前者是调用方没说要改什么，
+    后者是明确要求「清除标题」——后者是破坏性动作，不该由一次字段漏传
+    顺手触发。把它设成必填，漏传就是 422（调用方立刻知道），
+    而不是静悄悄把用户的标题抹掉。
+
+    允许显式传 ``null``：语义与空串相同 = 清除标题。
+    """
+
+    title: str | None = Field(
+        description=(
+            "新的标题。去首尾空白后 1–200 字；"
+            "传空串或 null 或纯空白 = 清除自定义标题，恢复显示原问题。"
+        ),
+    )
+
+    @field_validator("title")
+    @classmethod
+    def _normalize(cls, value: str | None) -> str | None:
+        """去首尾空白；空则转成 None；过长则报校验错。
+
+        长度按**去空白后**的字数算——用户多敲了几个空格不该被判成超长。
+        """
+        if value is None:
+            return None
+        trimmed = value.strip()
+        if not trimmed:
+            return None
+        if len(trimmed) > MAX_TITLE_LENGTH:
+            raise ValueError(f"标题不能超过 {MAX_TITLE_LENGTH} 字")
+        return trimmed
 
 
 class ReportDetailV(ReportSummaryV):
@@ -89,5 +153,6 @@ __all__ = [
     "ReportCitationV",
     "ReportDetailV",
     "ReportListResponse",
+    "ReportRenameRequest",
     "ReportSummaryV",
 ]

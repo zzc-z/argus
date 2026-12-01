@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { useTranslations } from 'use-intl'
 import { StatusDot } from '@/components/common/StatusDot'
 import styles from './index.module.css'
 
@@ -6,15 +7,16 @@ import styles from './index.module.css'
  * Top live-system telemetry bar — 14 probes + uptime + cluster id.
  */
 export function ProbeStatusBar() {
+  const t = useTranslations('auth.probes')
   return (
     <div className={styles.root}>
       <div className={styles.pill}>
         <StatusDot color="emerald" ping />
         <span className={`${styles.pillLabel} font-label-sm font-medium`}>
-          14 个分布式探针节点就绪
+          {t('ready')}
         </span>
         <span className={styles.pillSep}>|</span>
-        <span className={`${styles.pillUptime} font-code`}>99.98% 正常运行时间</span>
+        <span className={`${styles.pillUptime} font-code`}>{t('uptime')}</span>
       </div>
 
       <div className={`${styles.cluster} font-code hidden sm:flex`}>

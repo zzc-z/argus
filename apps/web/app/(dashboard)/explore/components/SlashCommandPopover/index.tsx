@@ -1,6 +1,7 @@
 'use client'
 
 import { m } from 'motion/react'
+import { useTranslations } from 'use-intl'
 
 import type { SlashCommand } from '../../constants'
 
@@ -30,18 +31,19 @@ export function SlashCommandPopover({
   activeIndex,
   onSelect,
 }: SlashCommandPopoverProps) {
+  const t = useTranslations('research.slashPopover')
   if (!visible) return null
 
   return (
     <m.div
       role="listbox" // oxlint-disable-line jsx-a11y/prefer-tag-over-role -- 原生 select/datalist 做不了「焦点留在输入框、方向键移高亮」的浮层
-      aria-label="选择模板"
+      aria-label={t('title')}
       initial={{ opacity: 0, y: 4, scale: 0.985 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.14, ease: 'easeOut' }}
       className="absolute bottom-[calc(100%+8px)] left-0 z-20 box-border w-[340px] rounded-card bg-glass p-1.5 shadow-popover backdrop-blur-[30px] backdrop-saturate-[1.7]"
     >
-      <div className="px-2.5 pt-1.5 pb-1 text-[12px] text-quiet">选择模板</div>
+      <div className="px-2.5 pt-1.5 pb-1 text-[12px] text-quiet">{t('title')}</div>
       {commands.map((c, i) => (
         <button
           role="option" // oxlint-disable-line jsx-a11y/prefer-tag-over-role -- 同上：自绘 listbox 的选项，原生 option 只能放在 select 里

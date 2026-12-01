@@ -37,6 +37,21 @@ class AskRequest(BaseModel):
     东西」，不是用户的错。
     """
 
+    parent_report_id: int | None = Field(
+        default=None,
+        description=(
+            "这一轮是**追问**时，指向它所追问的那份报告 id。"
+            "不传 = 这是首轮。落盘时写进 reports.parent_report_id，"
+            "侧边栏据此把多轮追问折成一组。"
+        ),
+    )
+    """追问指向的父报告 id。
+
+    归属在**开流之前**校验：不是自己的或不存在 → 404。理由与 ``replace_run_id``
+    不同——那个是「没有要取消的东西」所以忽略；这个指向的是**用户的报告**，
+    指错了会让报告挂到别人的会话下面，所以必须报错。
+    """
+
     @field_validator("question")
     @classmethod
     def _not_blank(cls, value: str) -> str:

@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import { IconSpan } from '@/components/common/IconSpan'
+import { useTranslations } from 'use-intl'
 import type { TelemetrySnapshot } from '../../mock'
 import styles from './index.module.css'
 
@@ -23,6 +24,7 @@ export interface TelemetryDrawerProps {
  * 时间、后端 liveness 探测结果、trace id。没有��的字段就��写。
  */
 export function TelemetryDrawer({ snapshot }: TelemetryDrawerProps) {
+  const t = useTranslations('errorPages.drawer')
   const [open, setOpen] = React.useState(true)
 
   const handleDownload = React.useCallback(() => {
@@ -55,7 +57,7 @@ export function TelemetryDrawer({ snapshot }: TelemetryDrawerProps) {
             <IconSpan name="terminal" size={20} className="text-primary-container" />
             <div className={styles.headerTitleRow}>
               <span className={`${styles.headerTitle} font-headline-sm text-on-surface`}>
-                访问诊断信息 (Diagnostics)
+                {t('title')}
               </span>
               <span className={`${styles.severityChip} font-code`}>
                 HTTP {snapshot.status}
@@ -64,7 +66,7 @@ export function TelemetryDrawer({ snapshot }: TelemetryDrawerProps) {
           </div>
           <div className={styles.headerRight}>
             <span className={`${styles.headerMeta} font-label-sm text-secondary hidden sm:inline`}>
-              JSON · 本次访问
+              {t('meta')}
             </span>
             <IconSpan
               name="expand_more"
@@ -114,13 +116,13 @@ export function TelemetryDrawer({ snapshot }: TelemetryDrawerProps) {
               <div className={styles.footerLeft}>
                 <IconSpan name="info" size={16} className="text-primary-container" />
                 <span className={`${styles.footerNote} font-label-sm text-secondary`}>
-                  以上信息由浏览器本地采集，未上报任何服务器
+                  {t('note')}
                 </span>
               </div>
               <div className={styles.footerRight}>
                 <button type="button" onClick={handleDownload} className={styles.downloadBtn}>
                   <IconSpan name="download" size={16} />
-                  <span className="font-body-sm">导出 JSON</span>
+                  <span className="font-body-sm">{t('export')}</span>
                 </button>
               </div>
             </div>

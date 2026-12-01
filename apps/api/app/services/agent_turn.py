@@ -47,15 +47,17 @@ logger = logging.getLogger(__name__)
 # 思考就是几百帧；40 字一帧约几十帧。
 THINKING_CHUNK_SIZE = 40
 
-# 单轮输出总预算。thinking 有自己的上限（THINKING_BUDGET_TOKENS）。
-MAX_OUTPUT_TOKENS = 4096
-
-# 扩展思考的独立预算。
+# 单轮输出总上限（思考 + 正文共用）。
 #
-# 不设它，思考会膨胀到把 MAX_OUTPUT_TOKENS 吃光，正文一个字写不出来
-# （表现为 empty_response）。**重试没用**——实测连打 5 次全部同样被吃光，
-# 是确定性的不是偶发。详见 ``_build_turn_request`` 的说明。
-THINKING_BUDGET_TOKENS = 2048
+# 原来是 4096 + 独立的 2048 思考预算。Claude 5 系列已移除 ``budget_tokens``
+# （官方 API 直接 400），改用 adaptive thinking 后**没有独立的思考上限**：
+# 总上限留 4096 会重演「思考吃光、正文 0 字」（见 ``_build_turn_request``）。
+# 主循环走流式，调大不会撞 HTTP 超时；这只是上限，不是每轮都用满。
+MAX_OUTPUT_TOKENS = 16000
+
+# 思考深度：adaptive thinking 下由 effort 控制（low / medium / high / xhigh / max）。
+# 取 medium：对应原先 2048 预算「思考够用、正文够写」的折中；Sonnet 5 不传时默认 high。
+THINKING_EFFORT = "medium"
 
 # 只写**跨工具的编排规则**，不写「有工具 X 可用」——那些已经在各自的
 # description 里了（见 app/services/tools.py 的 *_SPEC.description）。
@@ -336,36 +338,27 @@ def _build_turn_request(
 ) -> dict[str, Any]:
     """拼出一轮请求的载荷。空 tools 时不带 tools 参数。
 
-    ## 为什么必须单独限制 thinking 预算
+    ## 为什么是 adaptive + effort，而不是 ``budget_tokens``（2026-11-30 改）
 
-    不设 ``thinking`` 时模型的扩展思考**没有上限**，会一直膨胀到把
-    ``max_tokens`` 吃光——正文一个字都写不出来。实测（2026-10-29，中转站
-    llmapi.pro，claude-sonnet-5，max_tokens=4096）：
+    按官方 claude-api 参考，Claude 5 系列（Sonnet 5 / 5.5、Opus 5 / 5.5、Haiku 5.5、
+    Fable 5.x）**已移除** ``thinking: {type: "enabled", budget_tokens: N}``，官方 API
+    直接 400——设置页配成直连官方时研究第一轮就失败。原先能跑，是因为中转站
+    兼容了这个字段。现在的写法是 ``{type: "adaptive"}``，深度用
+    ``output_config.effort`` 控制（取值见 ``THINKING_EFFORT``）。
+    代价：只有 Sonnet 4.5 / Haiku 4.5 等更老的型号还要 ``budget_tokens``，
+    它们在这里不再受支持（主循环用的是复杂任务模型，不会配到这些）。
 
-    | 请求里的 thinking | thinking 消耗 | 正文 |
-    |---|---|---|
-    | **不设（现状）** | 吃满 4096 | **0 字** ❌ |
-    | ``budget_tokens=1024`` | 独立预算 | 6443 字 ✅ |
-    | ``budget_tokens=2048`` | 独立预算 | 1523 字 ✅ |
-    | ``type=disabled`` | 关掉 | 6456 字 ✅ |
+    ## 历史教训：思考会把 ``max_tokens`` 吃光
 
-    症状是 ``stop_reason="max_tokens"`` 且正文为空 → 循环跑完 → ``empty_response``：
-    「模型未产出内容，请重试」。而重试**没用**——实测连打 5 次全部同样被吃光
-    （每次 output_tokens 都是 4096、正文 0 字），它是确定性的，不是偶发。
+    旧实测（2026-10-29，中转站 llmapi.pro，claude-sonnet-5，max_tokens=4096）：
+    不限思考时思考吃满 4096、**正文 0 字**，重试也一样（确定性，不是偶发）；
+    ``budget_tokens=2048`` 时正文 1523 字。adaptive 下**没有独立的思考上限**，
+    所以总上限 ``MAX_OUTPUT_TOKENS`` 从 4096 提到 16000，给正文留足余量，
+    并用 ``medium`` effort 收住思考深度。[未核实] 这组参数在官方 API 与中转站上
+    的实际正文长度还没重跑实测，改 effort 或上限前请重跑。
 
-    所以修复点是**限制 thinking 预算**，而不是加大 ``max_tokens``（那只是让
-    思考吃更多）。``max_tokens`` 保持不变：它管总输出上限，thinking 有自己的
-    上限，两者不冲突。
-
-    ## 为什么选 2048
-
-    实测三个预算都能出正文，但 1024 时思考空间偏小（模型会更快转向正文、
-    深度不足）；3072 时留给正文的余量变少。2048 是「思考够用、正文够写」
-    的折中。改这个值前请重跑上表那组实测——**不同问题对思考深度的需求不同**。
-
-    注意 ``stop_reason="max_tokens"`` 在设了 thinking 预算之后**仍然常见**
-    （实测每次都是）：它表示「总输出触顶」，在 thinking 有独立预算后**不再
-    等于失败**。判据是「有没有正文」，不是 stop_reason。
+    判据仍是「有没有正文」，不是 ``stop_reason``——``max_tokens`` 在长报告上
+    触顶并不等于失败。
 
     ## 为什么显式写 ``display="summarized"``
 
@@ -375,21 +368,17 @@ def _build_turn_request(
     显式要 ``summarized`` 拿到的是思考摘要（Sonnet 5 不返回原始思维链）。
     只影响可见性，不影响思考深度与计费。
 
-    注意本机 SDK 1.9.0 的 ``ThinkingConfigEnabledParam.display`` docstring 写的是
-    「Defaults to summarized」，与官方文档对 Sonnet 5 的说法相反——不管哪个对，
-    显式传值都不依赖默认值。中转站是否实现这个字段 [未核实]：不实现时
-    thinking 是空串，前端只是不显示，不报错。
+    显式传值不依赖默认值。中转站是否实现这个字段 [未核实]（2026-11-28 实测
+    中转站一个 thinking 事件都没返回，见 ``stream.py``）：不实现时 thinking 是空串，
+    前端只是不显示，不报错。
     """
     request: dict[str, Any] = {
         "model": credentials.anthropic_complex_model,
         "max_tokens": MAX_OUTPUT_TOKENS,
         "system": SYSTEM_PROMPT,
         "messages": messages,
-        "thinking": {
-            "type": "enabled",
-            "budget_tokens": THINKING_BUDGET_TOKENS,
-            "display": "summarized",
-        },
+        "thinking": {"type": "adaptive", "display": "summarized"},
+        "output_config": {"effort": THINKING_EFFORT},
     }
     if tools:
         request["tools"] = tool_schemas(tools)

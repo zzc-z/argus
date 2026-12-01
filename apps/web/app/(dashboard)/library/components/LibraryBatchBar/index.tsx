@@ -2,6 +2,7 @@
 
 import { AnimatePresence, m } from 'motion/react'
 import { useState } from 'react'
+import { useTranslations } from 'use-intl'
 
 import { DURATION, EASE, enterVariants } from '@/lib/motion'
 import { CheckIcon, TrashIcon } from '../LibraryIcons'
@@ -37,6 +38,7 @@ export function LibraryBatchBar({
   onClear,
   onDelete,
 }: LibraryBatchBarProps) {
+  const t = useTranslations('library.batch')
   const [confirming, setConfirming] = useState(false)
 
   return (
@@ -45,7 +47,7 @@ export function LibraryBatchBar({
         {selectedCount > 0 ? (
           <m.section
             key="bar"
-            aria-label="批量操作"
+            aria-label={t('label')}
             variants={enterVariants}
             initial="hidden"
             animate="visible"
@@ -59,13 +61,13 @@ export function LibraryBatchBar({
             >
               <CheckIcon size={10} strokeWidth={3.6} className="text-btn-primary-text" />
             </span>
-            <span className="text-[13.5px] font-semibold">已选 {selectedCount} 份</span>
+            <span className="text-[13.5px] font-semibold">{t('selected', { count: selectedCount })}</span>
             <button
               type="button"
               onClick={onSelectAll}
               className={`h-[30px] rounded-pill bg-transparent px-2.5 text-[13px] text-body-secondary ${FOCUS_RING}`}
             >
-              全选本页
+              {t('selectPage')}
             </button>
             <span className="flex-1" />
             <button
@@ -73,7 +75,7 @@ export function LibraryBatchBar({
               onClick={onClear}
               className={`h-8 rounded-pill bg-transparent px-3 text-[13px] text-control ${FOCUS_RING}`}
             >
-              取消选择
+              {t('clear')}
             </button>
             <span className="relative">
               <button
@@ -83,7 +85,7 @@ export function LibraryBatchBar({
                 className={`flex h-[34px] items-center gap-1.5 rounded-pill bg-btn-primary pr-3.5 pl-3 text-[13.5px] font-medium text-btn-primary-text ${BTN_PRIMARY_SHADOW} ${FOCUS_RING}`}
               >
                 <TrashIcon size={14} />
-                删除
+                {t('delete')}
               </button>
 
               <AnimatePresence>
@@ -116,6 +118,7 @@ function ConfirmCard({
   onCancel: () => void
   onConfirm: () => void
 }) {
+  const t = useTranslations('library.batch')
   return (
     <m.div
       key="confirm"
@@ -125,16 +128,16 @@ function ConfirmCard({
       exit="hidden"
       transition={{ duration: DURATION.fold, ease: EASE }}
       role="alertdialog"
-      aria-label="确认删除"
+      aria-label={t('confirmLabel')}
       className="absolute right-[-10px] bottom-[calc(100%+14px)] w-[300px] rounded-card bg-glass px-4 pt-3.5 pb-3 text-left shadow-popover backdrop-blur-[30px] backdrop-saturate-170"
     >
       <span
         aria-hidden="true"
         className="absolute right-[38px] -bottom-1.5 h-3 w-3 rotate-45 bg-surface shadow-[0.5px_0.5px_0_color-mix(in_srgb,var(--text-title)_16%,transparent)]"
       />
-      <div className="text-[14px] font-semibold">删除这 {count} 份资料？</div>
+      <div className="text-[14px] font-semibold">{t('confirmTitle', { count })}</div>
       <div className="mt-1 text-[12.5px] leading-[19px] text-body-secondary">
-        删除后，研究将不能再检索和引用它们。
+        {t('confirmText')}
       </div>
       <div className="mt-3 flex justify-end gap-2">
         <button
@@ -142,14 +145,14 @@ function ConfirmCard({
           onClick={onCancel}
           className={`h-7 rounded-[8px] bg-muted px-3 text-[12.5px] text-title ${FOCUS_RING}`}
         >
-          取消
+          {t('cancel')}
         </button>
         <button
           type="button"
           onClick={onConfirm}
           className={`h-7 rounded-[8px] bg-btn-primary px-3 text-[12.5px] font-medium text-btn-primary-text ${FOCUS_RING}`}
         >
-          删除
+          {t('delete')}
         </button>
       </div>
     </m.div>

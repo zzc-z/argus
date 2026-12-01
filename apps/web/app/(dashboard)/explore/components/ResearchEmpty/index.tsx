@@ -3,6 +3,7 @@
 import { m } from 'motion/react'
 import Link from 'next/link'
 import { FolderOpen, Plus } from 'lucide-react'
+import { useTranslations } from 'use-intl'
 
 import { enterVariants, staggerContainer } from '@/lib/motion'
 
@@ -79,6 +80,7 @@ export function ResearchEmpty({
   slashCommands,
   onSlashSelect,
 }: ResearchEmptyProps) {
+  const t = useTranslations('research.empty')
   const submit = () => {
     const trimmed = value.trim()
     if (!trimmed) return
@@ -98,13 +100,13 @@ export function ResearchEmpty({
         variants={enterVariants}
         className="m-0 text-[30px] leading-10 font-semibold tracking-[-0.018em] text-title"
       >
-        想研究什么？
+        {t('heading')}
       </m.h1>
       <m.p
         variants={enterVariants}
         className="mt-2 mb-0 text-[15px] leading-[23px] text-body-secondary"
       >
-        Argus 会检索你的资料和公开网络，报告里每条结论都标出来源
+        {t('subtitle')}
       </m.p>
 
       {/* 大输入框 */}
@@ -131,21 +133,21 @@ export function ResearchEmpty({
           onSelect={onSlashSelect}
         />
         <label htmlFor="new-ask" className="sr-only">
-          研究问题
+          {t('questionLabel')}
         </label>
         <textarea
           id="new-ask"
           rows={3}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="提一个研究问题，比如“中小团队做 RAG，用 pgvector 还是专用向量数据库？”"
+          placeholder={t('placeholder')}
           className="h-[72px] w-full resize-none border-0 bg-transparent p-0 text-[16px] leading-6 text-title outline-none placeholder:text-body-tertiary"
         />
         <div className="mt-1.5 ml-[-6px] flex items-center gap-2">
           {/* 添加资料：去资料库页的添加弹窗。 */}
           <Link
             href="/library"
-            aria-label="添加资料"
+            aria-label={t('addDocument')}
             className="flex h-8 w-8 items-center justify-center rounded-pill bg-transparent text-body-secondary transition-colors hover:bg-muted"
           >
             <Plus aria-hidden="true" size={19} strokeWidth={1.8} />
@@ -160,7 +162,7 @@ export function ResearchEmpty({
           */}
           <span className="flex h-[30px] items-center gap-[7px] rounded-pill bg-transparent px-[11px] text-[13px] text-body shadow-[inset_0_0_0_0.5px_color-mix(in_srgb,var(--text-title)_16%,transparent)]">
             <FolderOpen aria-hidden="true" size={14} strokeWidth={1.9} className="text-body-secondary" />
-            你的资料和公开网络
+            {t('scope')}
           </span>
           <button
             type="button"
@@ -170,12 +172,12 @@ export function ResearchEmpty({
             <kbd className="rounded-[5px] bg-black/[0.06] px-[6px] py-px text-[11px] leading-[18px] text-body">
               /
             </kbd>
-            选择模板
+            {t('chooseTemplate')}
           </button>
           <span className="flex-1" />
           <button
             type="submit"
-            aria-label="开始研究"
+            aria-label={t('start')}
             disabled={value.trim() === ''}
             className="flex h-9 w-9 items-center justify-center rounded-full bg-btn-primary text-btn-primary-text shadow-[inset_0_1px_0_rgb(255_255_255/0.18)] transition-opacity disabled:opacity-30"
           >
@@ -191,14 +193,14 @@ export function ResearchEmpty({
           href={lastReportId != null ? `/report/${lastReportId}` : '/reports'}
           className="mt-3 inline-flex items-center gap-1.5 text-[12.5px] text-body-secondary no-underline hover:text-title"
         >
-          上次研究已保存：
+          {t('lastSaved')}
           <span className="font-medium text-title">{lastQuestion}</span>
         </m.a>
       ) : null}
 
       {/* 模板卡 */}
       <m.div variants={enterVariants} className="mt-[34px] w-full">
-        <div className="px-1 pb-2.5 text-[12.5px] text-body-tertiary">从模板开始</div>
+        <div className="px-1 pb-2.5 text-[12.5px] text-body-tertiary">{t('fromTemplate')}</div>
         <div className="grid grid-cols-3 gap-4">
           {templates.map((tpl) => (
             <TemplateCard key={tpl.title} template={tpl} onPick={() => onChange(tpl.prompt)} />
@@ -209,7 +211,7 @@ export function ResearchEmpty({
       {/* 画板底部的免责说明（ResearchEmpty.dc.html）。非空状态的那一份在
           ResearchView 里，贴着底部输入框。 */}
       <m.p variants={enterVariants} className="mt-auto text-center text-[12px] text-body-tertiary">
-        内容由 AI 生成，结论请以引用原文为准
+        {t('disclaimer')}
       </m.p>
     </m.div>
   )

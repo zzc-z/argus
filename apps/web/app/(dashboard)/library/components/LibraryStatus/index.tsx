@@ -1,6 +1,8 @@
+import { useTranslations } from 'use-intl'
+
 import type { SourceStatusV } from '@/lib/api/sources'
 import { CheckIcon, WarnIcon } from '../LibraryIcons'
-import { STAGE_LABEL, stageIndex, type RowStatus } from '../../lib/libraryTypes'
+import { stageIndex, type RowStatus } from '../../lib/libraryTypes'
 
 /**
  * 资料的状态标记（设计稿 LibList 的状态列）。
@@ -35,6 +37,8 @@ function segmentState(index: number, current: number): keyof typeof SEGMENT_CLAS
 }
 
 export function LibraryStatus({ status, stage }: LibraryStatusProps) {
+  const t = useTranslations('library.status')
+
   if (status === 'ready') {
     return (
       <span className="flex items-center gap-1.5 text-[13px] font-medium text-evidence-text">
@@ -44,7 +48,7 @@ export function LibraryStatus({ status, stage }: LibraryStatusProps) {
         >
           <CheckIcon size={9} strokeWidth={3.6} className="text-white" />
         </span>
-        可引用
+        {t('ready')}
       </span>
     )
   }
@@ -53,18 +57,18 @@ export function LibraryStatus({ status, stage }: LibraryStatusProps) {
     return (
       <span className="inline-flex items-center gap-[5px] justify-self-start rounded-pill bg-caution-bg py-0.5 pr-[9px] pl-[7px] text-[12.5px] font-medium text-caution">
         <WarnIcon size={12} strokeWidth={2.4} />
-        没能处理
+        {t('failed')}
       </span>
     )
   }
 
   const current = stage ? Math.max(stageIndex(stage), 0) : 0
-  const stageText = stage ? STAGE_LABEL[stage] : '处理中'
+  const stageText = stage ? t(`stage.${stage}`) : t('processing')
 
   return (
     <span className="flex flex-col gap-[5px]">
       <span className="flex gap-[3px]">
-        <span className="sr-only">{`第 ${current + 1} 步，共 4 步`}</span>
+        <span className="sr-only">{t('step', { current: current + 1 })}</span>
         {SEGMENTS.map((index) => (
           <span
             key={index}

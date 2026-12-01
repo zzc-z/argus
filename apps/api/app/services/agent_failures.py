@@ -66,6 +66,13 @@ async def _handle_cancel(
     取消时当前节点还开着（researcher 或 writer）。不关的话前端 DAG 上
     它永远停在「运行中」，秒数无限增长，高亮轨道停在半路——
     用户点了取消，界面却像还在跑。
+
+    ## 为什么追问关联也要带上
+
+    取消落盘的那份报告**同样是一次追问**。漏掉关联的话它会退回成独立
+    报告，侧边栏的追问分组就少了一条——而用户看到的是「这一轮被取消了」，
+    不会想到关联也丢了。关联挂在账本上（``ledger.parent_report_id``），
+    三条落盘路径共用同一份。
     """
     logger.info("研究被取消，落盘已生成的部分")
     # 先关节点再落盘——前端 DAG 上那一段要有终态，不能停在「运行中」。
@@ -83,6 +90,7 @@ async def _handle_cancel(
             ledger=ledger,
             refs=collected_refs,
             persist_timeout=PERSIST_TIMEOUT_CRASH_SECONDS,
+            parent_report_id=ledger.parent_report_id,
         )
         if content.strip()
         else None
@@ -137,6 +145,7 @@ async def _handle_crash(
             ledger=ledger,
             refs=collected_refs,
             persist_timeout=PERSIST_TIMEOUT_CRASH_SECONDS,
+            parent_report_id=ledger.parent_report_id,
         )
         if content.strip()
         else None

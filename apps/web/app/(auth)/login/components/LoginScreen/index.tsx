@@ -14,6 +14,7 @@
 
 import * as React from 'react'
 import { useEffect } from 'react'
+import { useTranslations } from 'use-intl'
 
 import { LoginHeader } from '../LoginHeader'
 import { LoginForm } from '../LoginForm'
@@ -62,18 +63,20 @@ export function LoginScreen() {
   )
 }
 
+function legalLink(chunks: React.ReactNode) {
+  return (
+    <a className={styles.legalLink} href="#">
+      {chunks}
+    </a>
+  )
+}
+
 /** 服务条款/隐私政策那行小字。没有自己的样式，也不再复用，留在原地。 */
 function Legal() {
+  const t = useTranslations('auth.legal')
   return (
     <p className={styles.legal}>
-      继续操作即表示您已阅读并同意 Argus 的
-      <a className={styles.legalLink} href="#">
-        《服务条款》
-      </a>
-      与
-      <a className={styles.legalLink} href="#">
-        《隐私政策与数据隔离承诺》
-      </a>
+      {t.rich('text', { terms: legalLink, privacy: legalLink })}
     </p>
   )
 }

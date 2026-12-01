@@ -5,6 +5,11 @@
  * 放一起会形成循环依赖。
  */
 
+import { createTranslator } from 'use-intl/core'
+
+import type { Locale } from '@/lib/i18n/config'
+import { MESSAGES } from '@/lib/i18n/messages'
+
 /**
  * 把毫秒格式化成耗时文案。
  *
@@ -27,11 +32,12 @@ export function formatClock(ms: number): string {
 }
 
 /** 完成态的总用时（画板：「用时 4 分 12 秒」）。不足一分钟只写秒，整分钟不写「0 秒」。 */
-export function formatDuration(ms: number): string {
+export function formatDuration(ms: number, locale: Locale): string {
+  const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'research.duration' })
   const total = Math.max(0, Math.round(ms / 1000))
   const minutes = Math.floor(total / 60)
   const seconds = total % 60
-  if (minutes === 0) return `用时 ${seconds} 秒`
-  if (seconds === 0) return `用时 ${minutes} 分`
-  return `用时 ${minutes} 分 ${seconds} 秒`
+  if (minutes === 0) return t('seconds', { seconds })
+  if (seconds === 0) return t('minutes', { minutes })
+  return t('minutesSeconds', { minutes, seconds })
 }

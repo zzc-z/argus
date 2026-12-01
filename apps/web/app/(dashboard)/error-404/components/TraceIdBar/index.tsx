@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import { IconSpan } from '@/components/common/IconSpan'
+import { useTranslations } from 'use-intl'
 import styles from './index.module.css'
 
 export interface TraceIdBarProps {
@@ -15,6 +16,7 @@ export interface TraceIdBarProps {
  * swap the "点击复制" notice to "已复制" for 2 seconds.
  */
 export function TraceIdBar({ traceId, path }: TraceIdBarProps) {
+  const t = useTranslations('errorPages.trace')
   const [copied, setCopied] = React.useState(false)
 
   const handleCopy = React.useCallback(async () => {
@@ -62,10 +64,10 @@ export function TraceIdBar({ traceId, path }: TraceIdBarProps) {
             size={13}
             className={copied ? 'text-primary' : undefined}
           />
-          <span>{copied ? '已复制' : '点击复制'}</span>
+          <span>{copied ? t('copied') : t('clickToCopy')}</span>
         </span>
         <span className={`${styles.sep} font-label-sm text-outline-variant`}>·</span>
-        <span className={`${styles.node} font-code text-tertiary`}>路径: {path}</span>
+        <span className={`${styles.node} font-code text-tertiary`}>{t('path', { path })}</span>
       </div>
     </div>
   )

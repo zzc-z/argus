@@ -135,9 +135,9 @@ def test_request_asks_for_summarized_thinking() -> None:
     """
     request = _build_turn_request([{"role": "user", "content": "q"}], (), _CREDS)
     assert request["thinking"]["display"] == "summarized"
-    # 预算方案不变：display 只管可见性。
-    assert request["thinking"]["type"] == "enabled"
-    assert request["thinking"]["budget_tokens"] < request["max_tokens"]
+    # display 只管可见性；思考方式是 adaptive（Claude 5 系列已移除 budget_tokens）。
+    assert request["thinking"]["type"] == "adaptive"
+    assert "budget_tokens" not in request["thinking"]
 
 
 # ── _run_turn 的切片 ──────────────────────────────────────────

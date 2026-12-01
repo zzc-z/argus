@@ -57,7 +57,7 @@ from app.services.agent_tools import (
 )
 from app.services.agent_turn import (
     MAX_OUTPUT_TOKENS,
-    THINKING_BUDGET_TOKENS,
+    THINKING_EFFORT,
     TurnChunk,
     TurnResult,
     _build_turn_request,
@@ -125,7 +125,7 @@ from app.services.tools import ToolSpec, available_tools
 __all__ = [
     "MAX_OUTPUT_TOKENS",
     "MAX_TURNS",
-    "THINKING_BUDGET_TOKENS",
+    "THINKING_EFFORT",
     "Evidence",
     "NodeTracker",
     "Stage",
@@ -168,6 +168,7 @@ async def run_agent(
     vec_engine: AsyncEngine | None = None,
     session_maker: async_sessionmaker[AsyncSession] | None = None,
     on_llm_done: Callable[[], None] | None = None,
+    parent_report_id: int | None = None,
 ) -> AsyncIterator[AgentEvent]:
     """跑一轮完整的研究流程，逐个产出事件。
 
@@ -178,6 +179,9 @@ async def run_agent(
     ``user_id`` 是私域检索的边界，没有它就查不了本地资料。
     ``db`` / ``vec_engine`` 缺省时摘掉 ``local_search`` 工具——
     测试里大量场景不接数据库，强行造连接比少一个工具更麻烦。
+
+    ``parent_report_id`` 是**追问**指向的父报告；不传 = 首轮。它挂到账本上，
+    三条落盘路径（正常 / 取消 / 崩溃）共用同一份关联。
 
     ## ``on_llm_done``：LLM 阶段结束的钩子
 
@@ -193,6 +197,8 @@ async def run_agent(
         session_id=str(uuid4()),
         started_at=time.monotonic(),
         user_id=user_id,
+        # 追问关联挂在账本上：三条落盘路径共用同一份，少传一次就丢一次。
+        parent_report_id=parent_report_id,
     )
     tracker = NodeTracker()
 
@@ -601,6 +607,7 @@ async def run_agent(
         content="\n".join(report_body),
         ledger=ledger,
         refs=collected_refs,
+        parent_report_id=ledger.parent_report_id,
     )
 
     # done **先于**校验帧发出。校验是可选增强，而 judge 调用最坏要

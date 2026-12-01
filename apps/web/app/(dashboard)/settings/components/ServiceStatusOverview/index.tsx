@@ -1,4 +1,6 @@
-import type { ServiceState } from '../../services'
+import { useTranslations } from 'use-intl'
+
+import type { ServiceLabelKey, ServiceState } from '../../services'
 import { StatusMark } from '../StatusMark'
 
 /**
@@ -10,11 +12,10 @@ import { StatusMark } from '../StatusMark'
  */
 export interface ServiceTile {
   /** 跳转的分组 id（`#model` 这类页内锚点）。 */
-  target: string
-  name: string
+  target: 'model' | 'retrieval' | 'search'
   state: ServiceState
   /** 状态一句话。 */
-  label: string
+  labelKey: ServiceLabelKey
 }
 
 export interface ServiceStatusOverviewProps {
@@ -37,15 +38,16 @@ const LABEL_CLASS: Record<ServiceState, string> = {
 }
 
 export function ServiceStatusOverview({ tiles }: ServiceStatusOverviewProps) {
+  const t = useTranslations('settings.serviceStatus')
   return (
     <section
-      aria-label="服务状态"
+      aria-label={t('title')}
       className="rounded-panel bg-card shadow-card p-1.5 backdrop-blur-[24px] backdrop-saturate-[1.6]"
     >
       <div className="flex items-baseline gap-2.5 px-2.5 py-2">
-        <span className="text-title text-[13.5px] font-semibold">服务状态</span>
+        <span className="text-title text-[13.5px] font-semibold">{t('title')}</span>
         <span className="text-body-secondary text-[12.5px]">
-          Argus 研究时会用到这三项服务，点一项可以跳到它的设置
+          {t('intro')}
         </span>
       </div>
       <div className="grid grid-cols-3 gap-1.5">
@@ -57,8 +59,8 @@ export function ServiceStatusOverview({ tiles }: ServiceStatusOverviewProps) {
           >
             <StatusMark state={tile.state} size={20} />
             <span className="min-w-0">
-              <span className="block text-[13.5px] font-semibold">{tile.name}</span>
-              <span className={`block text-[12.5px] ${LABEL_CLASS[tile.state]}`}>{tile.label}</span>
+              <span className="block text-[13.5px] font-semibold">{t(tile.target)}</span>
+              <span className={`block text-[12.5px] ${LABEL_CLASS[tile.state]}`}>{t(tile.labelKey)}</span>
             </span>
           </a>
         ))}

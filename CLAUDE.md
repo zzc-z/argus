@@ -1,44 +1,21 @@
-# Argus · AI Code Review Guide
+# Argus · 项目说明
 
-> 本文件是 **`/code-review` 审查 argus 改动时的规则依据**。
-> 规则写成可判定的形式——审查 agent 需要能**引用原文**并说明违反哪条，
-> 所以每条都带编号与明确的判据，不写散文。
->
-> 跨项目通用规则见全局 `~/.claude/CLAUDE.md` §5（补偿路径、竞态令牌、
-> React 渲染期引用、模块级状态跨用户等），本文件只写 argus 特有的。
-
-## 0. 规则加载指令（先读这段）
-
-审查规则分四层。**改哪层就读哪层**——官方 CR 只自动读 CLAUDE.md 体系，
-其余要显式读。
-
-| 层 | 位置 | 何时读 |
-|---|---|---|
-| 通用口径 | 全局 `~/.claude/CLAUDE.md` §5 | 每次审查（**分维度与验证要求**、举证要求、严重度锚点、Nit 上限、噪音过滤、What NOT to Flag） |
-| 语言专项 | 全局 `~/.claude/rules/cr-python.md` / `cr-typescript.md` / `cr-react.md` | 审对应语言的代码时 |
-| 流程机制 | 全局 `~/.claude/rules/dev-flow.md` §4 | **什么时候必须起 CR**、报告怎么处置、并行 agent 验收 |
-| 项目专项 | 本仓库 `.claude/rules/api.md` / `web.md` | 审 `apps/api/**` / `apps/web/**` 时（错误分类、补偿四态、组件形式、shadcn 等） |
-| 本文件 | 根 `CLAUDE.md` | 项目画像、跨模块语义一致性、静默失败、项目事实 |
-
-**审 `apps/api/**`（`.py`）改动前，完整读这两份**：
-`~/.claude/rules/cr-python.md` → `.claude/rules/api.md`。
-**审 `apps/web/**`（`.tsx` / `.ts`）改动前，完整读这两份**：
-`~/.claude/rules/cr-react.md`（`.tsx`）+ `~/.claude/rules/cr-typescript.md`（`.ts`）
-→ `.claude/rules/web.md`。
-
-（带 `paths` frontmatter 的文件，Claude Code 会在触碰匹配文件时自动加载；
-显式读一遍是保险——官方 CR 的子代理是否触发条件加载不做保证。）
-
-**本文件只写 argus 特有的事实与判据。** 通用规则一律回全局
-（`~/.claude/CLAUDE.md` §5 + `~/.claude/rules/`）——项目里不重复定义通用规则，
-避免两处漂移。
+> 本文件只写 argus 的**项目事实**，写代码、改代码时都适用。
+> 编码规范与代码审查都只在全局配置（`~/.claude/rules/`、`~/.claude/docs/CR-GUIDE.md`），
+> 本仓库不另配。
 
 ## 1. 项目是什么
 
 多智能体深度研报平台。后端 FastAPI + SQLAlchemy (async) + SQLite/sqlite-vec，
 前端 Next.js 16 + React 19 + TypeScript + Tailwind v4 + shadcn/ui + motion。
+pnpm + Turborepo 的 monorepo；后端用 uv 管理（Python ≥3.12）。
 
-**审查时不要假设的技术栈**（本项目实际**没有**用）：
+**交接入口**是 `docs/design/PROGRESS.md`（现状、下一步、文档地图、环境坑）。
+**当前阶段（2026-11-29 起）涉及后端的功能只做前端页面**，后端逻辑记进
+`docs/TODO-backend.md`，不改 `apps/api`；后端还没有的数据在类型里做成可选字段，
+接口未就绪就如实标「即将支持」。
+
+**本项目实际没有用的技术**（不要引入，也不要按它们的模式写）：
 
 | 常见误判 | 本项目实际 |
 |---|---|
@@ -50,18 +27,14 @@
 | Redis | **只有配置项**，无实装（`config.py` 的 `redis_url`） |
 | Zustand / SWR / React Query | **没装**，import 会构建失败 |
 
-审查里出现「这里应该用 X」而 X 在本项目不存在 → 是噪音，不报。
+技术选型是刻意的，不要换成「更流行的库」。
 
-## 2. 跨模块语义一致性（**最该报的一类**）
+## 2. 跨模块一致性：一处改动要覆盖的全部地方
 
-**声称解决了某个问题，但实现只覆盖了一部分**——这是本项目 CR 历史上
-最常见、也最贵的 bug 类型。逐条核对，不要只看改动的那几行。
+**声称解决了某个问题，但实现只覆盖了一部分**——这是本项目历史上
+最常见、也最贵的 bug 类型。改动时逐条核对，不要只看改的那几行。
 
-> 通用判据见全局 `~/.claude/CLAUDE.md` §5.1–§5.3（补偿覆盖全部状态 /
-> 补偿在唯一有意义的场景下执行 / 修复引入的新前提）。本节只补
-> argus 特有的。
-
-- **argus 的一次摄取写四处状态**：正文行 / FTS 虚表 / 向量虚表 /
+- **一次摄取写四处状态**：正文行 / FTS 虚表 / 向量虚表 /
   `sources.chunk_count`。补偿必须四处都清——漏 `chunk_count` 时
   用户看到「失败」却配着「21 块」。
 - **调用方与被改函数的签名要一致**：改了返回值结构、错误码、字段名，
@@ -69,54 +42,39 @@
 - **对外字段是契约**：`SourceResponse.chunk_count` 这类字段被前端直接读，
   改了语义就是破坏契约。
 
-## 3. 静默失败（**第二该报的一类**）
+## 3. 错误事件分档
 
-> 通用判据见全局 `~/.claude/CLAUDE.md` §5.2 与
-> `~/.claude/rules/cr-python.md` P2 / `cr-typescript.md` T1
-> （不吞取消信号、吞异常后返回默认值）。本节只补 argus 特有的。
+`error_event_for` 的错误分档按 `error.type`，不按字符串关键词——
+按关键词会在上游改措辞时失效。
 
-- **catch 块吞掉本该冒泡的异常**——记了日志或返回默认值，但调用方以为成功。
-- **fallback 掩盖真因**——降级到默认值，用户和调用方都看不出出过问题。
-- **argus 特有**：`error_event_for` 的错误分档按 `error.type` 而非
-  字符串关键词匹配——按关键词会在上游改措辞时失效。
+## 4. 文档与注释里的技术断言
 
-## 4. 文档与注释：argus 踩过的两次坑
-
-**通用判据在全局 `~/.claude/rules/coding.md`「注释与文档：不许编造事实」**
-（判据、核实成本三档、「什么时候不要写理由」都在那里），本节只留 argus
-的实证案例。
+**一个错误的技术断言留在文档里，比没有文档更危险**——它不是描述现状，
+是**指示操作**。写之前先查证（全局 `~/.claude/rules/coding.md`「外部事实先查证」）。
+argus 踩过的两次：
 
 - **2026-10-15 审计 WORKLOG 的「已知问题」表，四条里三条是假的**——一条引用
   了项目文档里根本不存在的约定，一条把有意设计当成缺陷，一条描述的问题
   三周前就修好并验证过了
-- **2026-10-13 CR 发现 `UtcDateTime` 的 docstring 写着「SQLite 存的是本机时区，
+- **2026-10-13 发现 `UtcDateTime` 的 docstring 写着「SQLite 存的是本机时区，
   历史数据需 UPDATE 修正」——实测 SQLite 的 `CURRENT_TIMESTAMP` 就是 UTC**。
   照那条补救指引操作会把所有历史时间戳平移一个时区偏移，**把正确的数据改坏**
+- **曾写过「session 不可用后任何 db 操作都抛 PendingRollbackError——包括 rollback 自己」**。
+  查 SQLAlchemy 源码：`SessionTransaction.rollback` 的 `declare_states` 显式接受 DEACTIVE 状态，
+  rollback 不抛；`PendingRollbackError` 只在 `_raise_for_prerequisite_state` 里对
+  commit / flush / execute 抛出。框架源码在 `.venv/` 里可以直接读。
 
-**一个错误的技术断言留在文档里，比没有文档更危险**——它不是描述现状，
-是**指示操作**。argus 的后端框架行为断言见 `.claude/rules/api.md` A3。
+## 5. 主题与插件的约定
 
-## 5. 不要报什么（argus 特有）
-
-通用边界见全局 `~/.claude/CLAUDE.md` §5.9（既有问题、lint 能抓到的、
-注释命名格式、需要跑代码才能确认的、严重度按后果定）、
-§5.0.2（每条发现必须独立验证，验证不过丢弃）、
-§5.0.5（噪音文件过滤）、§5.0.6（通用 What NOT to Flag）。
-
-以下是 **argus 特有的噪音源**：
-
-- **「本项目应该用某个更流行的库」**——见 §1，本项目的技术选型是刻意的
-- **纯文档改动、纯格式化**
-- 前端 lint 抓得到的（组件文件夹形式、依赖数组、a11y 基础项）→ 不报
-- **「应该用 `light-dark()` / `@layer` / 四层 token 命名」**——本项目的主题是
+- **不用 `light-dark()` / `@layer` / 四层 token 命名**——本项目的主题是
   `html[data-theme]` 手动切换，`light-dark()` 靠 computed `color-scheme` 判定，
   与之不通；token 真源是 `apps/web/app/globals.css` 的 `@theme`（Tailwind v4 已无
   `tailwind.config.ts`），引入第二套命名会打架。
   理由与插件边界见 `AGENTS.md §10.1`
-- **「应该用 `modern-web-guidance` 指南里的 X」**——该插件在 argus 只开放了
-  a11y / 平台 UI 原语 / 环境适配三块，其余建议不采（`AGENTS.md §10.1`）
+- **`modern-web-guidance` 插件在 argus 只采 a11y / 平台 UI 原语 / 环境适配三块**，
+  其余建议不采（`AGENTS.md §10.1`）
 
-## 6. 审查时的项目事实
+## 6. 项目事实
 
 - **测试用内存 SQLite**（`tests/conftest.py` 的 `db_session`），
   **绝不碰开发库** `apps/api/argus.db`。
@@ -135,7 +93,7 @@
   `(api_key, base_url)` 分桶，不按 user_id——改了 key 必须拿到新 client。
   **接口永不回显密钥内容**（`/api/v1/settings/credentials` 只回
   `configured` + `source`；base_url 与模型名不是秘密，直接回显）。
-- **凭据的两条硬边界**（审查改动时重点看这两条）：
+- **凭据的两条硬边界**（改凭据相关代码时必须守住）：
   1. **key 与 base_url 必须成对解析**（`credentials._pair`）——用户配了
      其中一个，两个都从用户层取。各自独立回落会把**用户的 key 发到部署的
      中转站**，或把**部署的 key 发到用户指定的地址**，且不报错。
@@ -149,29 +107,81 @@
 - **前端 lint 真的会跑**：`eslint app components lib`，配置在 `apps/web/eslint.config.mjs`。
   （`next lint` 在 Next 16 已废弃，项目用的是 flat config 的 `eslint`。）
 - **主题机制**：`globals.css` 的 `:root` **不**声明 `color-scheme`，只有
-  `html[data-theme='dark']` 声明 `color-scheme: dark`。审查时看到「缺少
-  `color-scheme`」的建议，要先看 §5 的插件边界——**这是现状不是遗漏**，
+  `html[data-theme='dark']` 声明 `color-scheme: dark`。这是现状不是遗漏（见 §5），
   但亮色模式下原生控件跟随系统确实是真问题（待办 T1）。
 - **已实测的 a11y 缺口**（skip link / live region / focus trap / `forced-colors`
   / 3 处 `:focus` / 平台 UI 原语的 a11y 语义）逐条带 `file:line` 列在
-  `docs/TODO-frontend-a11y-platform-ui.md`——**改到对应文件时先看那里**，
-  别把已知问题当新发现报，也别重复报。
+  `docs/TODO-frontend-a11y-platform-ui.md`——**改到对应文件时先看那里**。
 
-## 7. 与 AGENTS.md 的分工
+### 后端
 
-`AGENTS.md` 是**人类开发规范**，官方 CR 读不到它——仓库同时存在
-`AGENTS.md` 和 `CLAUDE.md` 时，Claude Code 默认**只读 `CLAUDE.md`**。
+- **错误分类**统一在 `app/services/errors*.py`：`classify_llm_error` /
+  `classify_tool_error` / `classify_embedding_error`。前端的错误提示由**错误码**决定，
+  没经过分类的错误，用户只会看到「处理时发生内部错误」。
+- **类型与 lint**：mypy strict（`pyproject.toml` 的 `[tool.mypy] strict = true`），
+  ruff 覆盖 `app/ tests/ alembic/`。
+- **时间**：本项目是 SQLite，`CURRENT_TIMESTAMP` 就是 UTC；存储层统一用 UTC aware，
+  不依赖 SQLite 的具体行为——绑到 Postgres 的 `timestamptz` 时按会话 TimeZone 解释，
+  同一段代码在两个库上会静默差 8 小时。
+- **补偿**：一次摄取写四处状态（见 §2）。补偿代码若写在 `try` 块内部，而原始异常恰好来自
+  它要清理的资源，补偿第一行就会抛、整段不执行。
 
-**所以：CR 规则一律写在本文件与 `.claude/rules/` 下。**
-`AGENTS.md` 里若出现与本文件冲突的 CR 相关内容，以本文件为准。
+### 前端
+
+- **组件组织**：每个组件一个 PascalCase 文件夹，入口 `index.tsx`。改版页的组件文件夹里
+  只有 `index.tsx`；旧页的组件另有 `index.module.css`。例外：
+  - `components/ui/<name>.tsx`：shadcn CLI 生成，单文件、无 css
+  - 画板图标模块（一组 SVG 的集合，不是单个组件）：`explore/icons.tsx`、
+    `library/components/LibraryIcons/`、`settings/components/SettingsIcons/`
+  - 页面目录下的非组件模块：如 `explore/steps.ts`、`explore/useRunClock.ts`、`library/lib/*.ts`
+- **两套样式**（UI 改版 2026-11 定）：
+
+  | 范围 | 写法 |
+  |---|---|
+  | 改版页：`explore/` `report/[id]/` `reports/` `library/` `settings/`、`components/shell/` `components/argus/` | 只用 Tailwind 工具类 + 设计 token，不建 CSS 文件 |
+  | 旧页：`dashboard/` `notifications/`、`(auth)/login/` | 现有 `.module.css`，在旧页里新增样式也用它 |
+
+- **设计 token**：真源是 `apps/web/app/globals.css`（Tailwind v4，无 `tailwind.config.ts`）。
+  改版页用 `@theme inline` 映射出的工具类（`bg-panel` `text-title` `bg-evidence-tint` …），
+  任意值里可以引用变量（如 `shadow-[0_0_0_0.5px_var(--ring)]`）；旧页的 `.module.css`
+  用桥接变量 `var(--token-xxx, #fallback)`。
+- **组件库**：shadcn/ui，已有 `components/ui/{Button, Card, Input, Label, Badge, Separator}`；
+  新增走 `pnpm dlx shadcn@latest add <name>`。
+- **图标来源**：
+
+  | 范围 | 来源 |
+  |---|---|
+  | 改版页的通用 UI 图标 | `lucide-react` |
+  | 改版页里与画板形状不一致的图标 | 自绘 SVG 模块，path 逐字取自设计稿 `.dc.html`：上面三个图标模块 + `components/shell/Sidebar` 内联图标 |
+  | 旧页 | Google `Material Symbols Outlined`（本地 woff2），经 `<IconSpan>` |
+
+  画板要求形状一致，lucide 的 Check / TriangleAlert / Globe / Eye 等与画板不同，所以才有自绘模块；
+  已有自绘模块里的图标要复用，不另画一份。
+- **React**：19.3，React Compiler 未启用，全项目 `React.memo` 0 处；
+  `react-hooks/exhaustive-deps` 配为 `error`。
+- **架构**：Next.js App Router + 客户端交互，不用 React Server Components。
+- **设计稿**：改版页的依据在 `docs/design/handoff/`（`*.dc.html` 画板 + `tokens/tokens.css`），
+  精确值从 `.dc.html` 取；研究记录页 `reports/` 没有画板，按同一套设计语言做；旧页无设计稿。
+- **动效**：预设在 `lib/motion.ts`；改版页统一走 `MotionConfig reducedMotion="user"` + `motion-reduce:`。
+- **验证命令**：类型检查 `pnpm --filter web exec tsc --noEmit`（**必须带 `exec`**，不带是空命令）；
+  lint `pnpm --filter web lint`；构建 `pnpm --filter web build`。视觉还原度由用户在浏览器里看
+  （用户 2026-11-28 定）。本地跑起来的坑（端口必须 3000、`localhost` 解析到 `::1` 等）见 `docs/LOCAL-DEV.md` §1。
+
+### 提交钩子
+
+`git commit` 走 `apps/web/.husky/pre-commit`：总是跑 `pnpm run lint` + `pnpm exec tsc --noEmit`；
+staged 含 `apps/api/*` 时再跑 `uv run ruff check app/ tests/` + `uv run mypy app/`。
+commit-msg 跑 commitlint（Conventional Commits，scope 可选，header ≤ 100 字符）。
+
+## 7. 文档分工
+
+`AGENTS.md` 是**人类开发规范**，Claude Code 读不到它——仓库同时存在
+`AGENTS.md` 和 `CLAUDE.md` 时，默认**只读 `CLAUDE.md`**。
+所以 AI 写代码需要知道的项目事实写在本文件；两边冲突时以本文件为准。
 
 | 文件 | 用途 |
 |---|---|
-| `AGENTS.md` | 完整项目规范（人类阅读，~30KB，不在审查时加载） |
-| `CLAUDE.md`（本文件） | argus 审查规则：项目画像 + 跨模块语义 + 静默失败 + 文档断言 |
-| `.claude/rules/api.md` | argus 后端专项审查规则 |
-| `.claude/rules/web.md` | argus 前端专项审查规则 |
-| 全局 `~/.claude/CLAUDE.md` §5 | 跨项目通用审查口径（举证要求、严重度、Nit 上限、边界） |
-| 全局 `~/.claude/rules/cr-*.md` | 语言专项审查规则 |
+| `AGENTS.md` | 完整项目规范（人类阅读，~30KB） |
+| `CLAUDE.md`（本文件） | 项目事实 |
 | `apps/api/CONTRIBUTING.md` | 后端贡献指南（人类阅读） |
 | `apps/web/CONTRIBUTING.md` | 前端贡献指南（人类阅读） |

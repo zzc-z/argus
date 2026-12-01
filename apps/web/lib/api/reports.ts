@@ -41,13 +41,30 @@ export interface ReportCitationV {
    * **由后端算好**：拼法要跟「什么算一组」保持一致。
    */
   version_label: string
+  /** 用户资料的上传时间（ISO 8601 UTC）。**后端待补（BE-4）**：有就显示。 */
+  uploaded_at?: string
+  /** 公开网页的发布日期；没有就不给。**后端待补（BE-4）**：有就显示。 */
+  published_at?: string
+  /** 来源出处。**后端未下发，见 `docs/TODO-backend.md`**；语义同 `ReferenceV.origin`。 */
+  origin?: 'web' | 'upload' | 'url_import'
 }
 
 /** 报告摘要。列表页用——不含正文。 */
 export interface ReportSummaryV {
   id: number
-  /** 原始提问。报告的「标题」就是这个——后端不另存标题。 */
+  /** 原始提问。 */
   question: string
+  /**
+   * 用户自定义标题。null = 没改过，这时显示原问题。
+   *
+   * **不会有空串**：后端把「去空白后为空」一律存成 null，所以只有
+   * 「无标题」与「有标题」两种取值，界面不必单独判空串。
+   */
+  title: string | null
+  /** 追问指向的父报告 id。null = 这是首轮，不是追问。 */
+  parent_report_id: number | null
+  /** 置顶时间（ISO 8601）。null = 没置顶。 */
+  pinned_at: string | null
   session_id: string
   input_tokens: number
   output_tokens: number
@@ -86,14 +103,52 @@ export interface ReportListV {
 
 /** 列出我的报告。后端默认 limit=20，按创建时间倒序。 */
 export function fetchReports(
-  params: { limit?: number; offset?: number } = {},
+  params: { limit?: number; offset?: number; q?: string; pinned?: boolean } = {},
   signal?: AbortSignal,
 ): Promise<ReportListV> {
   const q = new URLSearchParams()
   if (params.limit != null) q.set('limit', String(params.limit))
   if (params.offset != null) q.set('offset', String(params.offset))
+  // 搜索关键词：后端对标题与原问题做包含匹配。
+  if (params.q) q.set('q', params.q)
+  // 只在 true 时传——pinned=false 与不传语义相同，少传一个更清楚。
+  if (params.pinned) q.set('pinned', 'true')
   const suffix = q.toString() ? `?${q}` : ''
   return apiFetch<ReportListV>(`/api/v1/reports${suffix}`, { signal })
+}
+
+/** 后端单页上限（`apps/api/app/gateway/reports.py` 的 `MAX_PAGE_SIZE`）。 */
+const MAX_PAGE_SIZE = 100
+
+export interface AllReportsV {
+  reports: ReportSummaryV[]
+  /** 报告总数超过了上限，`reports` 只是最近的那部分——页面要如实说明。 */
+  truncated: boolean
+}
+
+/** `fetchAllReports` 最多取多少份。 */
+export const ALL_REPORTS_CAP = 1000
+
+/**
+ * 逐页取回我的全部报告（最新在前），最多 `ALL_REPORTS_CAP` 份。
+ *
+ * 给概览这类要算全量统计的页面用。报告多了逐页拉会慢——后端汇总接口见
+ * `docs/TODO-backend.md` BE-11，就绪后换掉。
+ */
+export async function fetchAllReports(
+  signal?: AbortSignal,
+  /** 第一页回来、知道总数时调用一次（加载提示要显示「正在汇总 N 次研究」）。 */
+  onTotal?: (total: number) => void,
+): Promise<AllReportsV> {
+  const first = await fetchReports({ limit: MAX_PAGE_SIZE, offset: 0 }, signal)
+  onTotal?.(first.total)
+  const wanted = Math.min(first.total, ALL_REPORTS_CAP)
+  // 第一页拿到总数后，剩下的页并发取（最多再发 9 个请求）。
+  const offsets = Array.from({ length: Math.ceil(wanted / MAX_PAGE_SIZE) - 1 }, (_, i) => (i + 1) * MAX_PAGE_SIZE)
+  const rest = await Promise.all(offsets.map((offset) => fetchReports({ limit: MAX_PAGE_SIZE, offset }, signal)))
+  // 按偏移分页：取页期间新落盘一份，后面的页整体后移一位，边界那条会出现两次。按 id 去重。
+  const unique = new Map([first, ...rest].flatMap((page) => page.items.map((r) => [r.id, r] as const)))
+  return { reports: [...unique.values()].slice(0, ALL_REPORTS_CAP), truncated: first.total > ALL_REPORTS_CAP }
 }
 
 /** 取单份报告。仅限报告所有者——别人的 id 会 404。 */
@@ -114,5 +169,32 @@ export async function deleteReports(reportIds: readonly number[]): Promise<numbe
 
 /** 删一份报告。返回 204。 */
 export function deleteReport(reportId: number): Promise<void> {
-  return apiFetch<void>(`/api/v1/reports/${reportId}`, { method: 'DELETE' })
+  return apiFetch<undefined>(`/api/v1/reports/${reportId}`, { method: 'DELETE' })
+}
+
+/**
+ * 改报告标题。传空串 = 清除自定义标题，恢复显示原问题。
+ *
+ * 注意与 `deleteReport` 区分：那个是 `DELETE /api/v1/reports/{id}`，返回 204；
+ * 这里改的是 `PATCH`，返回改完的摘要 JSON。
+ */
+export function renameReport(reportId: number, title: string): Promise<ReportSummaryV> {
+  return apiFetch<ReportSummaryV>(`/api/v1/reports/${reportId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ title }),
+  })
+}
+
+/**
+ * 置顶。幂等——已置顶时后端不会改动原置顶时间。
+ *
+ * 与 `unpinReport` 的路径与方法不同（PUT vs DELETE），但都返回摘要 JSON。
+ */
+export function pinReport(reportId: number): Promise<ReportSummaryV> {
+  return apiFetch<ReportSummaryV>(`/api/v1/reports/${reportId}/pin`, { method: 'PUT' })
+}
+
+/** 取消置顶。幂等。 */
+export function unpinReport(reportId: number): Promise<ReportSummaryV> {
+  return apiFetch<ReportSummaryV>(`/api/v1/reports/${reportId}/pin`, { method: 'DELETE' })
 }

@@ -20,17 +20,17 @@
 
 import * as React from 'react'
 import { usePathname } from 'next/navigation'
+import { useTranslations } from 'use-intl'
 
-import { ErrorHeader } from '../../(dashboard)/error-404/components/ErrorHeader'
-import { ErrorDisplay } from '../../(dashboard)/error-404/components/ErrorDisplay'
-import { TraceIdBar } from '../../(dashboard)/error-404/components/TraceIdBar'
-import { ActionGroup } from '../../(dashboard)/error-404/components/ActionGroup'
-import { TelemetryDrawer } from '../../(dashboard)/error-404/components/TelemetryDrawer'
-import { StatusFooter } from '../../(dashboard)/error-404/components/StatusFooter'
-import type { TelemetrySnapshot } from '../../(dashboard)/error-404/mock'
+import { ErrorHeader } from '@/app/(dashboard)/error-404/components/ErrorHeader'
+import { ErrorDisplay } from '@/app/(dashboard)/error-404/components/ErrorDisplay'
+import { TraceIdBar } from '@/app/(dashboard)/error-404/components/TraceIdBar'
+import { ActionGroup } from '@/app/(dashboard)/error-404/components/ActionGroup'
+import { TelemetryDrawer } from '@/app/(dashboard)/error-404/components/TelemetryDrawer'
+import { StatusFooter } from '@/app/(dashboard)/error-404/components/StatusFooter'
+import type { TelemetrySnapshot } from '@/app/(dashboard)/error-404/mock'
 
-import { useHealthProbe, healthStatusText } from '@/lib/api/health'
-import { ERROR_500_SUBTITLE, ERROR_500_TITLE } from './mock'
+import { useHealthProbe, useHealthStatusText } from '@/lib/api/health'
 import styles from './page.module.css'
 
 /** trace id：页面加载时生成一次，之后保持不变。 */
@@ -45,6 +45,8 @@ export default function Error500Page() {
   // 时间戳同样固定在首次渲染——render 期间读时钟会拿到不同的值。
   const [epoch] = React.useState(() => Date.now())
   const health = useHealthProbe()
+  const serviceStatus = useHealthStatusText(health)
+  const t = useTranslations('errorPages')
 
   const snapshot = React.useMemo<TelemetrySnapshot>(
     () => ({
@@ -53,28 +55,28 @@ export default function Error500Page() {
       epoch,
       occurredAt: new Date(epoch).toISOString(),
       path: pathname,
-      userAgent: typeof navigator === 'undefined' ? '未知' : navigator.userAgent,
-      backendProbe: health.kind === 'ready' ? healthStatusText(health) : null,
+      userAgent: typeof navigator === 'undefined' ? t('unknownUserAgent') : navigator.userAgent,
+      backendProbe: health.kind === 'ready' ? serviceStatus : null,
       traceId,
-      suggestion: '稍后重试；若持续出现，请把上面的 trace id 提供给工程团队。',
-      summary: '服务端处理请求时发生错误',
+      suggestion: t('serverError.suggestion'),
+      summary: t('serverError.summary'),
     }),
-    [epoch, health, pathname, traceId],
+    [epoch, health.kind, pathname, serviceStatus, t, traceId],
   )
 
   return (
     <div className={styles.shell}>
-      <ErrorHeader serviceStatus={healthStatusText(health)} />
+      <ErrorHeader serviceStatus={serviceStatus} />
 
       <div className={styles.center}>
-        <ErrorDisplay title={ERROR_500_TITLE} subtitle={ERROR_500_SUBTITLE} />
+        <ErrorDisplay title={t('serverError.title')} subtitle={t('serverError.subtitle')} />
         <TraceIdBar traceId={traceId} path={pathname} />
         <ActionGroup />
       </div>
 
       <TelemetryDrawer snapshot={snapshot} />
 
-      <StatusFooter serviceStatus={healthStatusText(health)} />
+      <StatusFooter serviceStatus={serviceStatus} />
     </div>
   )
 }

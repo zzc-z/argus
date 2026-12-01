@@ -9,8 +9,15 @@
  * 剩下的都是**静态文案**与**类型定义**——它们不表示数据。
  */
 
+import type { useTranslations } from 'use-intl'
+
 import type { DashboardV, SettingsStatusV } from '@/lib/api/dashboard'
 import type { ReportSummaryV } from '@/lib/api/reports'
+import { formatYearMonthDay } from '@/lib/format/date'
+import type { Locale } from '@/lib/i18n/config'
+
+/** 本文件产出的文案都从字典 `dashboard.view` 取，由调用方（组件）把 `t` 传进来。 */
+export type ViewT = ReturnType<typeof useTranslations<'dashboard.view'>>
 
 /* ── 组件消费的类型 ─────────────────────────────────────────────── */
 
@@ -70,23 +77,7 @@ export interface ExploreReport {
   coverIcon: string
 }
 
-/* ── 文案常量 ───────────────────────────────────────────────────── */
-
-export const GREETING = '欢迎回来'
-
-export const KPI_LABELS = {
-  reports: '我的报告',
-  sources: '我的资料',
-  chunks: '检索切片',
-  tokens: '累计 Token',
-} as const
-
-export const KPI_SUBS = {
-  reports: '篇已生成',
-  sources: '份资料',
-  chunks: '个可检索片段',
-  tokens: '输入 + 输出',
-} as const
+/* ── 常量 ───────────────────────────────────────────────────────── */
 
 export const ACTIVITY_ICON = 'article'
 
@@ -102,7 +93,7 @@ export const EXPLORE_COVER_ICON = 'description'
  * 只有「检索切片」那张有进度条——向量化的完成率能从
  * `settings/status` 的 `embedded_chunk_count / chunk_count` 算出来。
  */
-export function toKpis(dashboard: DashboardV, settings: SettingsStatusV | null): Kpi[] {
+export function toKpis(dashboard: DashboardV, settings: SettingsStatusV | null, t: ViewT): Kpi[] {
   const totalTokens = dashboard.total_input_tokens + dashboard.total_output_tokens
   const embedded = settings?.vector_index.embedded_chunk_count ?? null
   const chunkTotal = dashboard.chunk_count
@@ -114,81 +105,85 @@ export function toKpis(dashboard: DashboardV, settings: SettingsStatusV | null):
   return [
     {
       id: 'reports',
-      label: KPI_LABELS.reports,
+      label: t('kpi.reports.label'),
       icon: 'auto_stories',
       value: formatNumber(dashboard.report_count),
-      sub: KPI_SUBS.reports,
+      sub: t('kpi.reports.sub'),
       footerIcon: 'verified',
       footerIconTone: 'primary',
-      footerPrefix: '最近一篇 ',
+      footerPrefix: t('kpi.reports.prefix'),
       footerHighlight: dashboard.latest_report_at
-        ? formatRelative(dashboard.latest_report_at)
-        : '暂无',
-      footerSuffix: ' 生成',
+        ? formatRelative(dashboard.latest_report_at, t)
+        : t('none'),
+      footerSuffix: t('kpi.reports.suffix'),
     },
     {
       id: 'sources',
-      label: KPI_LABELS.sources,
+      label: t('kpi.sources.label'),
       icon: 'database',
       value: formatNumber(dashboard.source_count),
-      sub: KPI_SUBS.sources,
+      sub: t('kpi.sources.sub'),
       footerIcon: 'database',
       footerIconTone: 'secondary',
-      footerPrefix: '外部能力 ',
-      footerHighlight: providerSummary(settings),
-      footerSuffix: ' 已就绪',
+      footerPrefix: t('kpi.sources.prefix'),
+      footerHighlight: providerSummary(settings, t),
+      footerSuffix: t('kpi.sources.suffix'),
     },
     {
       id: 'chunks',
-      label: KPI_LABELS.chunks,
+      label: t('kpi.chunks.label'),
       icon: 'layers',
       value: formatNumber(chunkTotal),
-      sub: KPI_SUBS.chunks,
+      sub: t('kpi.chunks.sub'),
       footerIcon: 'insights',
       footerIconTone: 'secondary',
-      footerPrefix: '已向量化 ',
-      footerHighlight: embedded === null ? '未知' : formatNumber(embedded),
-      footerSuffix: ' 个',
+      footerPrefix: t('kpi.chunks.prefix'),
+      footerHighlight: embedded === null ? t('unknown') : formatNumber(embedded),
+      footerSuffix: t('kpi.chunks.suffix'),
       progress,
     },
     {
       id: 'tokens',
-      label: KPI_LABELS.tokens,
+      label: t('kpi.tokens.label'),
       icon: 'bolt',
       value: formatNumber(totalTokens),
-      sub: KPI_SUBS.tokens,
+      sub: t('kpi.tokens.sub'),
       footerIcon: 'bolt',
       footerIconTone: 'success',
-      footerPrefix: '输入 ',
+      footerPrefix: t('kpi.tokens.prefix'),
       footerHighlight: formatNumber(dashboard.total_input_tokens),
-      footerSuffix: ` / 输出 ${formatNumber(dashboard.total_output_tokens)}`,
+      footerSuffix: t('kpi.tokens.suffix', { output: formatNumber(dashboard.total_output_tokens) }),
     },
   ]
 }
 
 /** 最近活动流——一条报告一条。 */
-export function toActivities(reports: ReportSummaryV[]): ActivityItem[] {
+export function toActivities(reports: ReportSummaryV[], t: ViewT): ActivityItem[] {
   return reports.map((r, index) => ({
     id: String(r.id),
     icon: ACTIVITY_ICON,
     iconBox: index === 0 ? 'primary' : 'default',
-    title: r.question,
-    meta: `输入 ${formatNumber(r.input_tokens)} / 输出 ${formatNumber(r.output_tokens)} tokens · 耗时 ${formatElapsed(r.elapsed_ms)}`,
-    badgeText: `${r.citation_count} 条引用`,
+    title: r.title ?? r.question,
+    meta: t('activityMeta', {
+      input: formatNumber(r.input_tokens),
+      output: formatNumber(r.output_tokens),
+      elapsed: formatElapsed(r.elapsed_ms, t),
+    }),
+    badgeText: t('citationBadge', { count: r.citation_count }),
     badgeTone: index === 0 ? 'highlight' : 'muted',
-    timestamp: formatRelative(r.created_at),
+    timestamp: formatRelative(r.created_at, t),
     highlight: index === 0,
   }))
 }
 
 /** 「继续您的研究探索」卡片。 */
-export function toExploreReports(reports: ReportSummaryV[]): ExploreReport[] {
+export function toExploreReports(reports: ReportSummaryV[], t: ViewT): ExploreReport[] {
   return reports.map((r) => ({
     id: r.id,
-    title: r.question,
-    activity: formatRelative(r.created_at),
+    title: r.title ?? r.question,
+    activity: formatRelative(r.created_at, t),
     citations: r.citation_count,
-    elapsed: formatElapsed(r.elapsed_ms),
+    elapsed: formatElapsed(r.elapsed_ms, t),
     inputTokens: r.input_tokens,
     outputTokens: r.output_tokens,
     sessionShort: r.session_id.slice(0, 8),
@@ -209,8 +204,8 @@ export function formatNumber(n: number): string {
  * 页头 meta 行用它显示「今天」。不带时区转换——要的是用户本地日历上的
  * 那天，不是 UTC 的那天。
  */
-export function formatToday(d: Date): string {
-  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
+export function formatToday(d: Date, locale: Locale): string {
+  return formatYearMonthDay(d, locale)
 }
 
 /**
@@ -219,31 +214,31 @@ export function formatToday(d: Date): string {
  * 手写而不是用 `Intl.RelativeTimeFormat`——措辞与阈值在项目里是统一的
  * （见 `sources/lib/sourceTypes.ts` 的同名函数），手写反而一致。
  */
-export function formatRelative(iso: string, now: Date = new Date()): string {
+export function formatRelative(iso: string, t: ViewT, now: Date = new Date()): string {
   const then = new Date(iso)
   if (Number.isNaN(then.getTime())) return '—'
 
   const seconds = Math.max(0, (now.getTime() - then.getTime()) / 1000)
-  if (seconds < 60) return '刚刚'
+  if (seconds < 60) return t('justNow')
   const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes} 分钟前`
+  if (minutes < 60) return t('minutesAgo', { count: minutes })
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours} 小时前`
+  if (hours < 24) return t('hoursAgo', { count: hours })
   const days = Math.floor(hours / 24)
-  if (days < 30) return `${days} 天前`
-  return `${Math.floor(days / 30)} 个月前`
+  if (days < 30) return t('daysAgo', { count: days })
+  return t('monthsAgo', { count: Math.floor(days / 30) })
 }
 
 /** 耗时。毫秒保留整数，秒保留一位小数。 */
-export function formatElapsed(ms: number): string {
-  if (!Number.isFinite(ms) || ms < 0) return '未知'
+export function formatElapsed(ms: number, t: ViewT): string {
+  if (!Number.isFinite(ms) || ms < 0) return t('unknown')
   if (ms < 1000) return `${Math.round(ms)}ms`
-  return `${(ms / 1000).toFixed(1)} 秒`
+  return t('seconds', { value: (ms / 1000).toFixed(1) })
 }
 
 /** 外部能力就绪情况，如「2/3」。 */
-function providerSummary(settings: SettingsStatusV | null): string {
-  if (!settings || settings.providers.length === 0) return '未知'
+function providerSummary(settings: SettingsStatusV | null, t: ViewT): string {
+  if (!settings || settings.providers.length === 0) return t('unknown')
   const ready = settings.providers.filter((p) => p.configured).length
   return `${ready}/${settings.providers.length}`
 }

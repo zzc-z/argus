@@ -28,7 +28,7 @@ user scope）。它是纯 skill 形态：**无 hook、无 MCP、无自动注入*
 - **三块明确不用**：CSS 架构 / dark mode 主题机制 / token 体系 —— 解法与 argus
   架构不兼容（详见本文 §1.3、§3）。
 
-**在本项目使用时的边界**（已写入 `AGENTS.md §10.1` 与 `.claude/rules/web.md`）：
+**在本项目使用时的边界**（已写入 `AGENTS.md §10.1` 与根 `CLAUDE.md` §5）：
 只查 a11y、平台 UI 原语、forced-colors / reduced-motion 这类环境适配；
 不查不改主题机制、`light-dark()`、token 体系、`@layer`、CSS 架构。
 指南与 W1/W2/W3 冲突时以 argus 规则为准。
@@ -105,7 +105,7 @@ argus 大量用 `box-shadow` 做层次（`box-shadow: 0 1px 2px rgba(0,0,0,0.04)
 
 ### 2.5 3 处 `:focus` 而非 `:focus-visible`
 
-**实测**（与 `.claude/rules/web.md` W7 相悖）：
+**实测**（与全局 `rules/gen-css.md`「交互元素要有 `:focus-visible` 样式」相悖）：
 - `app/(auth)/login/components/EmailInput/index.module.css:48`
 - `app/(auth)/login/components/SsoPanel/index.module.css:110`
 - `app/(dashboard)/add-sources/components/UrlRssTabs/index.module.css:77`
@@ -127,8 +127,7 @@ argus 大量用 `box-shadow` 做层次（`box-shadow: 0 1px 2px rgba(0,0,0,0.04)
 ### 2.7 （不算缺口，记录一下）a11y 底子比预期好
 
 `lang="zh-CN"`、38 处 `aria-label`、8 处 `role="alert"`、6 处
-`:focus-visible`、`inert` 用法 —— `.claude/rules/web.md` W7 与全局
-`cr-react.md` R7 那几条硬底线基本都守住了。
+`:focus-visible`、`inert` 用法 —— 全局 `rules/gen-react.md` 的可访问性要求基本都守住了。
 
 **缺口不在硬底线，在深度**（§2.1–§2.6）。
 
@@ -244,9 +243,8 @@ argus 大量用 `box-shadow` 做层次（`box-shadow: 0 1px 2px rgba(0,0,0,0.04)
 
 ## 相关
 
-- `CLAUDE.md` §2 跨模块语义一致性 / §4 文档断言 / §6 审查时的项目事实
-- `.claude/rules/web.md` W2（token 规范）、W7（a11y 补充）
-- `~/.claude/rules/cr-react.md` R7（可访问性硬底线）、What NOT to Flag
+- `CLAUDE.md` §2 跨模块一致性 / §4 文档断言 / §6 项目事实
+- 全局 `rules/gen-react.md`、`gen-css.md` 的 token 与可访问性条目
 - `modern-web-guidance` 指南：
   `accessibility/accessibility.md`、`ui-components/dialog.md`、
   `ui-components/menu.md`、`visual-design/color.md`、`ui-behaviors/motion.md`

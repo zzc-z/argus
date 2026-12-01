@@ -4,7 +4,7 @@ import * as React from 'react'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 
-import { API_BASE, ApiError, apiFetch } from '@/lib/api/client'
+import { API_BASE, apiFetch, isUnauthorized } from '@/lib/api/client'
 import { clearChunkCache } from '@/lib/api/sources'
 
 /** 与后端 `app/schemas/user.py` 的 MeResponse 对齐。 */
@@ -58,7 +58,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       // **只有 401 能证明「没登录」**。其余（网络挂、后端 500、发版重启）
       // 归 unreachable —— 守卫看到它不会把用户踢去 OAuth。
-      if (err instanceof ApiError && err.status === 401) {
+      if (isUnauthorized(err)) {
         setUser(null)
         setStatus('anonymous')
       } else {
@@ -102,13 +102,12 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     //
     // `next` 让登录完成后回到用户原本要去的页面——后端把它存进**签名**
     // cookie（app/gateway/auth.py 的 OAuthFlowState.next_path），所以中间人
-    // 改不了目标。不传就落 /dashboard。
+    // 改不了目标。没有原本要去的页面时落新建研究页：后端自己的默认值是
+    // /dashboard，那页改版后已没有入口，所以这里总是显式传 next。
     // @next/next/no-location-assign-relative-destination 禁的是站内路由，
     // 这里是站外 API，规则误报。
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.href = `${API_BASE}/api/v1/auth/github/login${
-      next ? `?next=${encodeURIComponent(next)}` : ''
-    }`
+    window.location.href = `${API_BASE}/api/v1/auth/github/login?next=${encodeURIComponent(next ?? '/explore')}`
   }, [])
 
   /**

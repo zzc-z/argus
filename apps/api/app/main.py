@@ -12,11 +12,14 @@ API 前缀统一 /api/v1（2026-10-06 决策），由各router 自己声明 pref
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from typing import cast
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.config import get_settings
+from app.db import get_sessionmaker
 from app.gateway import (
     auth_router,
     credentials_router,
@@ -28,9 +31,13 @@ from app.gateway import (
     users_router,
 )
 from app.security import SecurityHeadersMiddleware, build_security_headers
+from app.services.ingest import recover_stuck_ingests
 from app.services.llm import assert_distinct_judge_and_writer
+from app.services.vectorstore import get_vector_engine
 
 _settings = get_settings()
+
+logger = logging.getLogger(__name__)
 
 
 def _configure_logging() -> None:
@@ -93,9 +100,102 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     唯一挡得住的时机是启动时。放在这里而不是 ``get_anthropic_client()``：
     客户端创建发生在**每次研究请求**里，而测试环境用的是占位 key，
     在那里断言会把测试全部拦下。
+
+    ## 启动时回收卡住的摄取
+
+    摄取是 ``asyncio.create_task`` 跑在本进程里的，进程一重启那些任务
+    就没了，资料永远停在中间态（前端资料库页会一直轮询）。
+
+    **依赖必须走注入，不能直接调 ``SessionLocal()`` / ``get_vector_engine()``**：
+    那是普通函数调用，``dependency_overrides`` 对它无效——测试里回收会
+    静悄悄连上开发库 ``argus.db``（见 ``gateway/research.py`` 里「向量
+    engine 必须走 Depends 注入」那条注释）。所以这里用
+    ``app.dependency_overrides`` 里取覆盖值的方式拿依赖。
+
+    **test 环境整个跳过**：``TestClient(app)`` 会跑 lifespan，而不少测试
+    直接构造它（不挂 ``api_db`` fixture）——那时覆盖表是空的，回收会连上
+    **开发库** ``argus.db``，把里面超时的资料改掉。项目规矩是「测试绝不
+    碰开发数据库」（见 ``tests/conftest.py``）。回收逻辑本身照旧由
+    ``tests/test_stuck_ingest_recovery.py`` 直接调那个可测函数来覆盖。
     """
     assert_distinct_judge_and_writer()
+    if get_settings().app_env != "test":
+        await _recover_stuck_ingests(_app)
     yield
+
+
+async def _recover_stuck_ingests(app: FastAPI) -> None:
+    """启动时回收卡住的摄取。**任何失败都不能让 API 起不来**。
+
+    ## 为什么整段吞掉
+
+    一条卡住的资料不该让整个 API 起不来——那是一条脏数据把整个服务
+    拖垮，比留着它慢慢处理更糟。真正的故障（DB 连不上）会在
+    ``/readyz`` 上暴露出来，不该由启动过程来承担。
+
+    但**不能静悄悄咽掉**：``logger.exception`` 留下堆栈，否则「资料
+    还停在中间态」这件事没有任何线索。
+
+    ## 取依赖也在 try 里面
+
+    ``get_vector_engine()`` 会**建一条新连接**（加载 sqlite-vec 扩展）。
+    库文件不可写、扩展加载失败——这些都在 try 外面的话，异常会从
+    lifespan 冒出去，整个 API 起不来。取依赖失败与回收失败是同一类
+    问题：都不该挡住启动。
+    """
+    try:
+        session_factory = _resolve_sessionmaker(app)
+        vec_engine = _resolve_vector_engine(app)
+        async with session_factory() as db:
+            recovered = await recover_stuck_ingests(db, vec_engine)
+        if recovered:
+            logger.info("启动时回收了 %d 份卡住的摄取", len(recovered))
+    except Exception:
+        logger.exception("启动时回收卡住的摄取失败，本次跳过")
+
+
+def _resolve_sessionmaker(app: FastAPI) -> async_sessionmaker[AsyncSession]:
+    """取后台任务用的 session 工厂，**优先用测试覆盖的那份**。
+
+    ``app.dependency_overrides`` 是 FastAPI 存「依赖 → 替代实现」的表。
+    这里手动查它而不是走 ``Depends``——lifespan 不是路由，没有依赖
+    求解器帮忙。查不到就用 ``get_sessionmaker()`` 的真实实现。
+    """
+    override = app.dependency_overrides.get(get_sessionmaker)
+    if override is not None:
+        return cast("async_sessionmaker[AsyncSession]", override())
+    return get_sessionmaker()
+
+
+def _resolve_vector_engine(app: FastAPI) -> AsyncEngine:
+    """取向量 engine，**优先用测试覆盖的那份**。理由同 :func:`_resolve_sessionmaker`。
+
+    ## 覆盖必须给 AsyncEngine
+
+    向量那一侧是异步 API（``ensure_vector_table`` / ``purge_index_entries``
+    都用 ``async with engine.begin()``），同步 Engine 上调会报
+    ``TypeError: 'contextlib._GeneratorContextManager' object does not
+    support the asynchronous context manager protocol``（实测）。
+
+    注意 conftest 的 ``api_db`` fixture 存的是 ``lambda: db_session.get_bind()``
+    ——那返回的是**同步** Engine（SQLAlchemy 2.0 的行为）。所以它不满足
+    这个要求。
+
+    ## 覆盖不合法时**不回落到真实实现**
+
+    回落到 ``get_vector_engine()`` 就是连上开发库 ``argus.db``——那正是
+    这个函数要防的那件事，宁可报错。报错会被调用方吞掉（启动不挂），
+    且留下日志。
+    """
+    override = app.dependency_overrides.get(get_vector_engine)
+    if override is not None:
+        engine = override()
+        if not isinstance(engine, AsyncEngine):
+            raise TypeError(
+                f"向量 engine 的测试覆盖返回了 {type(engine).__name__}，需要 AsyncEngine"
+            )
+        return engine
+    return get_vector_engine()
 
 
 app = FastAPI(

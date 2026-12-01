@@ -1,13 +1,16 @@
 'use client'
 
 import { useState } from 'react'
+import { useTranslations } from 'use-intl'
 
 import { SourceIcon } from '@/components/argus/SourceIcon'
 import type { ReferenceV } from '@/lib/api/sse'
+import { safeHttpUrl } from '@/lib/safeUrl'
 
 import { ChevronDownIcon, WarnIcon } from '../../icons'
 import { citationsByAppearance, displayUrl, iconSpecOf, isPublicSource } from '../../sources'
 import type { DoubtInfo } from '../ReportBody'
+import { CitationNameLink } from '../SourcePopover'
 
 /**
  * 报告末尾的来源清单。
@@ -23,6 +26,10 @@ import type { DoubtInfo } from '../ReportBody'
 /** 折叠时露出的行数（画板露 3 行）。 */
 const VISIBLE_ROWS = 3
 
+const NAMESPACE = 'research.sourceList'
+
+type SourceListTranslator = ReturnType<typeof useTranslations<typeof NAMESPACE>>
+
 export interface SourceListProps {
   /** 正文，用来按角标首次出现的顺序排。 */
   text: string
@@ -37,6 +44,7 @@ export interface SourceListProps {
 }
 
 export function SourceList({ text, citations, doubtful, onSelectCitation }: SourceListProps) {
+  const t = useTranslations(NAMESPACE)
   const [expanded, setExpanded] = useState(false)
   if (citations.length === 0) return null
 
@@ -51,10 +59,10 @@ export function SourceList({ text, citations, doubtful, onSelectCitation }: Sour
           id="report-sources"
           className="m-0 text-[19px] leading-7 font-semibold tracking-[-0.01em] text-title"
         >
-          来源
+          {t('title')}
         </h2>
         <span className="text-[12.5px] text-body-secondary">
-          共 {ordered.length} 处引用，按在报告里出现的顺序
+          {t('subtitle', { count: ordered.length })}
         </span>
       </div>
       <ol className="m-0 list-none rounded-card bg-surface p-1 shadow-[0_0_0_0.5px_var(--ring),var(--shadow-stack-list)]">
@@ -75,7 +83,7 @@ export function SourceList({ text, citations, doubtful, onSelectCitation }: Sour
               onClick={() => setExpanded((prev) => !prev)}
               className="flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-row border-0 bg-transparent text-[13px] text-control hover:bg-muted"
             >
-              {expanded ? '收起' : `展开其余 ${hidden} 处引用`}
+              {expanded ? t('collapse') : t('expand', { count: hidden })}
               <span className={`flex transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}>
                 <ChevronDownIcon size={13} strokeWidth={2.2} />
               </span>
@@ -98,6 +106,7 @@ function SourceRow({
   divided: boolean
   onSelect: ((reference: ReferenceV) => void) | undefined
 }) {
+  const t = useTranslations(NAMESPACE)
   const publicSource = isPublicSource(citation)
   const spec = iconSpecOf(citation)
 
@@ -112,13 +121,13 @@ function SourceRow({
       <SourceIcon {...spec} size={spec.sourceType ? 24 : 22} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13.5px] font-semibold text-title">
-          {citation.title}
+          <CitationNameLink citation={citation} text={citation.title} />
         </span>
         <span className="flex items-center gap-2 text-[12.5px] text-body-secondary">
-          <span className="truncate">{subtitleOf(citation)}</span>
+          <span className="truncate">{subtitleOf(citation, t)}</span>
           {doubtCount > 0 ? (
             <span className="inline-flex shrink-0 items-center gap-1 text-caution">
-              <WarnIcon size={11} strokeWidth={2.4} />有 {doubtCount} 处引用存疑
+              <WarnIcon size={11} strokeWidth={2.4} />{t('doubtful', { count: doubtCount })}
             </span>
           ) : null}
         </span>
@@ -129,14 +138,14 @@ function SourceRow({
           publicSource ? 'bg-muted text-body-secondary' : 'bg-evidence-tint text-evidence-text'
         }`}
       >
-        {publicSource ? '公开网络' : '你的资料'}
+        {publicSource ? t('publicWeb') : t('yourDocuments')}
       </span>
       <OpenAction citation={citation} onSelect={onSelect} />
     </li>
   )
 }
 
-/** 公开来源链到原网页；用户资料没有 URL，有抽屉时打开抽屉，没有就不显示。 */
+/** 公开来源链到原网页（URL 不安全就不显示）；用户资料没有 URL，有抽屉时打开抽屉，没有就不显示。 */
 function OpenAction({
   citation,
   onSelect,
@@ -144,15 +153,19 @@ function OpenAction({
   citation: ReferenceV
   onSelect: ((reference: ReferenceV) => void) | undefined
 }) {
+  const t = useTranslations(NAMESPACE)
   if (isPublicSource(citation)) {
+    // URL 来自联网搜索，只放行 http(s)；不合格就不渲染链接（F9）。
+    const href = safeHttpUrl(citation.url)
+    if (!href) return null
     return (
       <a
-        href={citation.url}
+        href={href}
         target="_blank"
         rel="noreferrer noopener"
         className="text-[12.5px] whitespace-nowrap text-title no-underline hover:underline"
       >
-        打开原文 ↗
+        {t('openOriginalExternal')}
       </a>
     )
   }
@@ -163,14 +176,15 @@ function OpenAction({
       onClick={() => onSelect(citation)}
       className="cursor-pointer border-0 bg-transparent p-0 text-[12.5px] whitespace-nowrap text-title hover:underline"
     >
-      打开原文
+      {t('openOriginal')}
     </button>
   )
 }
 
 /** 副标题：公开来源写站点 + 路径；用户资料写页码（无页码退回段落）与版本。 */
-function subtitleOf(citation: ReferenceV): string {
+function subtitleOf(citation: ReferenceV, t: SourceListTranslator): string {
   if (isPublicSource(citation)) return displayUrl(citation.url ?? '')
-  const where = citation.page != null ? `第 ${citation.page} 页` : `第 ${citation.chunk_index + 1} 段`
-  return citation.version_label ? `${citation.version_label}，${where}` : where
+  const where =
+    citation.page != null ? t('page', { page: citation.page }) : t('paragraph', { index: citation.chunk_index + 1 })
+  return citation.version_label ? t('versionWhere', { version: citation.version_label, where }) : where
 }

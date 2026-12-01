@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { IconSpan } from '@/components/common/IconSpan'
 import { Label } from '@/components/ui'
+import { useTranslations } from 'use-intl'
 import styles from './index.module.css'
 
 export interface EmailInputProps {
@@ -18,6 +19,7 @@ export interface EmailInputProps {
  * by page.tsx on Enter).
  */
 export function EmailInput({ id, label, placeholder }: EmailInputProps) {
+  const t = useTranslations('auth.form')
   return (
     <div>
       <Label htmlFor={id} className={styles.label}>
@@ -35,7 +37,7 @@ export function EmailInput({ id, label, placeholder }: EmailInputProps) {
           className={styles.input}
         />
         <button type="submit" className={styles.send}>
-          <span className={styles.sendText}>发送</span>
+          <span className={styles.sendText}>{t('send')}</span>
           <IconSpan name="send" size={14} />
         </button>
       </div>

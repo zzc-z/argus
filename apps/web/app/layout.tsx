@@ -1,6 +1,10 @@
 import type { Metadata } from 'next'
 import { Geist, Instrument_Sans, Inter, JetBrains_Mono } from 'next/font/google'
 import { MotionProvider } from '@/components/shell/MotionProvider'
+import { getMetaTranslator, getServerLocale } from '@/lib/i18n/server'
+import { LocaleProvider } from '@/lib/i18n/LocaleProvider'
+import { getServerTheme } from '@/lib/theme/server'
+import { ThemeProvider } from '@/lib/theme/ThemeProvider'
 import { NotificationsProvider } from '@/lib/notifications'
 import { UserProvider } from '@/lib/auth'
 import './globals.css'
@@ -47,32 +51,39 @@ const inter = Inter({
   weight: ['400', '500', '600'],
 })
 
-// 这里原本写死 `'登录 - Argus 多智能体深度研报平台'`——所有页签（包括
-// add-sources / sources）都显示「登录」，是登录页遗留的默认值。
 // 用 template：子路由的 title 会顶在前面，只有 login 页自己需要完整标题。
-export const metadata: Metadata = {
-  title: {
-    default: 'Argus 多智能体深度研报平台',
-    template: '%s | Argus',
-  },
-  description: '面向工程师与研究员的 AI 洞察引擎',
+// 按 cookie 里的语言出标题；切换语言时 LocaleProvider 会 refresh，标题随之更新。
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getMetaTranslator()
+  return {
+    title: { default: t('title'), template: '%s | Argus' },
+    description: t('description'),
+  }
 }
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+// 读 cookie 会让全站改为按请求渲染。这是有意的：语言与主题要在服务端就定下来，
+// 首屏 HTML 才是用户选的语言与主题（不闪）；页面都要登录后才能用，静态预渲染本来收益就低。
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const [locale, theme] = await Promise.all([getServerLocale(), getServerTheme()])
   return (
     <html
-      lang="zh-CN"
+      lang={locale}
+      data-theme={theme ?? 'light'}
       className={`${geist.variable} ${jetbrainsMono.variable} ${inter.variable} ${instrumentSans.variable} h-full`}
     >
       {/* 字体已由上方 next/font 的 geist / jetbrainsMono 变量注入。
           不要再加 Google Fonts 的 <link>——那会重复请求一次，
           并绕过 next/font 的自托管与预加载优化。 */}
       <body className="min-h-screen bg-(--token-background) text-(--token-on-background) antialiased">
-        <UserProvider>
-          <NotificationsProvider>
-            <MotionProvider>{children}</MotionProvider>
-          </NotificationsProvider>
-        </UserProvider>
+        <LocaleProvider initialLocale={locale}>
+          <ThemeProvider initialTheme={theme}>
+            <UserProvider>
+              <NotificationsProvider>
+                <MotionProvider>{children}</MotionProvider>
+              </NotificationsProvider>
+            </UserProvider>
+          </ThemeProvider>
+        </LocaleProvider>
       </body>
     </html>
   )

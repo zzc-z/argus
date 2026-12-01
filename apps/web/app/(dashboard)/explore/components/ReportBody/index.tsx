@@ -1,11 +1,16 @@
 'use client'
 
-import { useState } from 'react'
+import { createContext, useContext, useState, type Dispatch, type SetStateAction } from 'react'
 
 import { CitationBadge, CitationHighlight } from '@/components/argus/CitationBadge'
+import type { FeedbackVote } from '@/components/argus/FeedbackButtons'
+import { InlineTokens, MarkdownBlocks } from '@/components/argus/MarkdownBlocks'
+import { occurrenceKeys } from '@/components/argus/MarkdownBlocks/keys'
+import { SourcePreview } from '@/components/argus/SourcePreview'
 import type { ReferenceV } from '@/lib/api/sse'
-import { parseBlocks, parseInline, type Block, type InlineToken } from '@/lib/markdown/parse'
+import { parseBlocks } from '@/lib/markdown/parse'
 
+import { previewTargetOf, type PreviewTarget } from '../../sources'
 import { SourcePopover } from '../SourcePopover'
 
 /**
@@ -81,6 +86,26 @@ export interface ReportBodyProps {
   streaming?: boolean
 }
 
+/**
+ * 来源卡的点赞点踩状态。来源卡一收起就卸载，状态不能放卡里，也不能放单个角标里
+ * （同一个编号在正文里会出现多次，应该共用一份）——放在 `ReportBody`，经 context 下发。
+ * BE-5 未就绪，只在页面内存里，不落库。
+ */
+type CiteVotes = Readonly<Record<number, FeedbackVote | null>>
+// 拆成「值」与「setState」两个 context：各自引用稳定，Provider 的 value 不必每次渲染新建。
+const CiteVotesContext = createContext<CiteVotes>({})
+const CiteSetVotesContext = createContext<Dispatch<SetStateAction<CiteVotes>> | null>(null)
+
+/**
+ * 资料预览抽屉的状态，同样放在 `ReportBody`（来源卡卸载后抽屉要留着）。
+ * `target` 在关闭后保留，抽屉退场动画期间内容不闪；`open` 单独控制显隐。
+ */
+interface CitePreview {
+  target: PreviewTarget | null
+  open: boolean
+}
+const CiteSetPreviewContext = createContext<Dispatch<SetStateAction<CitePreview>> | null>(null)
+
 export function ReportBody({
   text,
   citations,
@@ -89,202 +114,46 @@ export function ReportBody({
   doubtfulSentences = NO_SENTENCES,
   streaming = false,
 }: ReportBodyProps) {
+  const [votes, setVotes] = useState<CiteVotes>({})
+  const [preview, setPreview] = useState<CitePreview>({ target: null, open: false })
   const blocks = parseBlocks(text)
   const showCursor = streaming && text.length > 0
-  const blockKeys = occurrenceKeys(blocks.map(blockTextOf))
 
   return (
     // 外层 `ResearchReport` 已经是 `<article aria-label="研究报告">`，这里不再重复地标。
-    <div className="text-[16px] leading-[29px] text-body">
-      {blocks.map((block, pos) => (
-        <BlockView
-          key={blockKeys[pos]}
-          block={block}
-          citations={citations}
-          onSelect={onSelectCitation}
-          doubtful={doubtful}
-          doubtfulSentences={doubtfulSentences}
-          cursor={showCursor && pos === blocks.length - 1}
-        />
-      ))}
-    </div>
+    <CiteVotesContext.Provider value={votes}>
+      <CiteSetVotesContext.Provider value={setVotes}>
+        <CiteSetPreviewContext.Provider value={setPreview}>
+          <div className="text-[16px] leading-[29px] text-body">
+            <MarkdownBlocks
+              blocks={blocks}
+              cursor={showCursor}
+              renderInline={(value) => (
+                <InlineWithCitations
+                  text={value}
+                  citations={citations}
+                  onSelect={onSelectCitation}
+                  doubtful={doubtful}
+                  doubtfulSentences={doubtfulSentences}
+                />
+              )}
+            />
+          </div>
+          <SourcePreview
+            sourceId={preview.target?.sourceId ?? null}
+            open={preview.open}
+            onClose={() => setPreview((prev) => ({ ...prev, open: false }))}
+            {...(preview.target
+              ? {
+                  highlightChunkId: preview.target.highlightChunkId,
+                  ...(preview.target.webSummary ? { webSummary: preview.target.webSummary } : {}),
+                }
+              : {})}
+          />
+        </CiteSetPreviewContext.Provider>
+      </CiteSetVotesContext.Provider>
+    </CiteVotesContext.Provider>
   )
-}
-
-interface BlockViewProps {
-  block: Block
-  citations: Map<number, ReportCitation>
-  onSelect: (reference: ReferenceV) => void
-  doubtful: ReadonlyMap<number, DoubtInfo> | undefined
-  doubtfulSentences: readonly string[]
-  cursor: boolean
-}
-
-function BlockView({
-  block,
-  citations,
-  onSelect,
-  doubtful,
-  doubtfulSentences,
-  cursor,
-}: BlockViewProps) {
-  // 列表项的 key 由内容派生（同样的输入总得到同样的 key），不用数组下标。
-  const itemKeys = occurrenceKeys(listItemsOf(block))
-  const rowKeys = occurrenceKeys(tableRowsOf(block))
-  const headerKeys = occurrenceKeys(tableCellsOf(block))
-  // 每行的单元格各自派生 key——**不能**共用表头那一份：同一列在两行里
-  // 内容相同是常事（表头与首行同字），共用 key 会让 React 报「重复 key」。
-  const cellKeyRows = block.kind === 'table' ? block.rows.map((row) => occurrenceKeys(row)) : []
-  const inline = (value: string) => (
-    <InlineWithCitations
-      text={value}
-      citations={citations}
-      onSelect={onSelect}
-      doubtful={doubtful}
-      doubtfulSentences={doubtfulSentences}
-    />
-  )
-
-  switch (block.kind) {
-    case 'heading': {
-      const Tag = HEADING_TAG[block.level]
-      const size = HEADING_SIZE[block.level]
-      return (
-        <Tag className={`${size} mt-[22px] mb-2 font-semibold tracking-[-0.01em] text-title first:mt-0`}>
-          {inline(block.text)}
-          {cursor ? <Cursor /> : null}
-        </Tag>
-      )
-    }
-    case 'ul':
-      return (
-        <ul className="my-3 list-disc pl-6">
-          {block.items.map((item, pos) => (
-            <li key={itemKeys[pos]}>{inline(item)}</li>
-          ))}
-        </ul>
-      )
-    case 'ol':
-      return (
-        <ol className="my-3 list-decimal pl-6">
-          {block.items.map((item, pos) => (
-            <li key={itemKeys[pos]}>{inline(item)}</li>
-          ))}
-        </ol>
-      )
-    case 'paragraph':
-      return (
-        <p className="my-0">
-          {inline(block.text)}
-          {cursor ? <Cursor /> : null}
-        </p>
-      )
-    case 'table':
-      return (
-        <div className="my-4 overflow-x-auto">
-          <table className="w-full border-collapse text-[14px] leading-6">
-            <thead>
-              <tr>
-                {block.header.map((h, pos) => (
-                  <th
-                    key={headerKeys[pos]}
-                    className="border-b border-divider px-2 py-1.5 text-left font-semibold text-title"
-                  >
-                    {inline(h)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {block.rows.map((row, rowPos) => (
-                <tr key={rowKeys[rowPos]}>
-                  {row.map((cell, cellPos) => (
-                    <td
-                      key={cellKeyRows[rowPos]?.[cellPos]}
-                      className="border-b border-divider px-2 py-1.5 align-top"
-                    >
-                      {inline(cell)}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )
-    case 'code':
-      // 代码原样显示：不解析角标与粗体（代码里的 `[1]` 是数组下标，不是引用）。
-      return (
-        <pre className="my-3 overflow-x-auto rounded-row bg-subtle px-3.5 py-3 font-code text-[13px] leading-[21px] text-title shadow-[inset_0_0_0_0.5px_var(--ring)]">
-          <code>{block.code}</code>
-          {cursor ? <Cursor /> : null}
-        </pre>
-      )
-    default:
-      return null
-  }
-}
-
-/** 标题标签。查表而不是嵌套三元——嵌套三元在 lint 里是错的。 */
-const HEADING_TAG: Record<2 | 3 | 4, 'h2' | 'h3' | 'h4'> = { 2: 'h2', 3: 'h3', 4: 'h4' }
-
-/** 标题字号。 */
-const HEADING_SIZE: Record<2 | 3 | 4, string> = {
-  2: 'text-[19px] leading-7',
-  3: 'text-[17px] leading-7',
-  4: 'text-[16px] leading-7',
-}
-
-/** 列表项的纯文本。用来派生稳定的 React key。 */
-function listItemsOf(block: Block): string[] {
-  if (block.kind === 'ul' || block.kind === 'ol') return block.items
-  return []
-}
-
-/** 表头单元格。 */
-function tableCellsOf(block: Block): string[] {
-  if (block.kind === 'table') return block.header
-  return []
-}
-
-/** 表行的纯文本。 */
-function tableRowsOf(block: Block): string[] {
-  if (block.kind === 'table') return block.rows.map((r) => r.join(' | '))
-  return []
-}
-
-/** 块的纯文本。用来派生稳定的 React key。 */
-function blockTextOf(block: Block): string {
-  switch (block.kind) {
-    case 'heading':
-    case 'paragraph':
-      return block.text
-    case 'ul':
-    case 'ol':
-      return block.items.join('')
-    case 'table':
-      return block.rows.map((r) => r.join('')).join('')
-    case 'code':
-      return block.code
-    default:
-      return ''
-  }
-}
-
-/**
- * 给一组内容派生互不相同的 key。
- *
- * 内容相同的两项要能区分开（两份一模一样的段落是可能的），所以同内容
- * 的第 N 项带 `#N` 后缀。同样的输入永远得到同样的 key——这是 key 稳定
- * 的前提，比数组下标可靠（下标会随中间插入而错位）。
- */
-function occurrenceKeys(items: readonly string[]): string[] {
-  const seen = new Map<string, number>()
-  return items.map((item) => {
-    const count = seen.get(item) ?? 0
-    seen.set(item, count + 1)
-    return `${item}#${count}`
-  })
 }
 
 interface InlineWithCitationsProps {
@@ -309,7 +178,16 @@ function InlineWithCitations({
   return (
     <>
       {segments.map((segment) => {
-        const body = renderInlineTokens(segment.text, citations, onSelect, doubtful)
+        // 行内格式（粗体 / 行内代码）由 `InlineTokens` 切；token 内的文字再在这里切角标。
+        // 行内代码不经 `renderText`，里面的 `[1]`（数组下标）不会被当成角标。
+        const body = (
+          <InlineTokens
+            text={segment.text}
+            renderText={(value) => (
+              <CitedText value={value} citations={citations} onSelect={onSelect} doubtful={doubtful} />
+            )}
+          />
+        )
         if (!segment.doubtful) return <span key={segment.key}>{body}</span>
         return (
           <span
@@ -380,51 +258,18 @@ function splitDoubtful(text: string, sentences: readonly string[]): Segment[] {
   return parts
 }
 
-interface InlineTokenViewProps {
-  token: InlineToken
+interface CitedTextProps {
+  value: string
   citations: Map<number, ReportCitation>
   onSelect: (reference: ReferenceV) => void
   doubtful: ReadonlyMap<number, DoubtInfo> | undefined
 }
 
-function renderInlineTokens(
-  text: string,
-  citations: Map<number, ReportCitation>,
-  onSelect: (reference: ReferenceV) => void,
-  doubtful: ReadonlyMap<number, DoubtInfo> | undefined,
-): React.ReactNode[] {
-  const tokens = parseInline(text)
-  const tokenKeys = occurrenceKeys(tokens.map((t) => `${t.kind}:${t.value}`))
-  return tokens.map((token, pos) => (
-    <InlineTokenView
-      key={tokenKeys[pos]}
-      token={token}
-      citations={citations}
-      onSelect={onSelect}
-      doubtful={doubtful}
-    />
-  ))
-}
-
-function InlineTokenView({
-  token,
-  citations,
-  onSelect,
-  doubtful,
-}: InlineTokenViewProps) {
-  // 行内代码里的方括号是**内容**不是引用——`` `data[1]` `` 的 [1] 指的是
-  // 数组下标，切成角标会让用户点到一个毫不相干的资料。整段不切。
-  if (token.kind === 'code') {
-    return (
-      <code className="rounded-[4px] bg-muted px-1 py-0.5 font-code text-[14px] text-title">
-        {token.value}
-      </code>
-    )
-  }
-
-  const groups = splitCitedGroups(token.value)
+/** 一个行内 token 里的文字：切出「被引句 + 角标」，粗体里的角标同样是引用。 */
+function CitedText({ value, citations, onSelect, doubtful }: CitedTextProps) {
+  const groups = splitCitedGroups(value)
   const groupKeys = occurrenceKeys(groups.map((g) => `${g.plain}|${g.lead}|${g.ids.join(',')}`))
-  const rendered = groups.map((group, pos) => (
+  return groups.map((group, pos) => (
     <CitedGroup
       key={groupKeys[pos]}
       group={group}
@@ -433,11 +278,6 @@ function InlineTokenView({
       doubtful={doubtful}
     />
   ))
-
-  // 粗体里的角标仍然是引用——模型写「**结论 [1] 成立**」是常见写法，
-  // 把角标渲染成按钮的同时保留加粗，两者不冲突。
-  if (token.kind === 'bold') return <strong className="font-semibold text-title">{rendered}</strong>
-  return rendered
 }
 
 /**
@@ -555,6 +395,9 @@ interface CiteBadgeProps {
 
 function CiteBadge({ id, citations, onSelect, doubtful, onOpenChange }: CiteBadgeProps) {
   const entry = citations.get(id)
+  const votes = useContext(CiteVotesContext)
+  const setVotes = useContext(CiteSetVotesContext)
+  const setPreview = useContext(CiteSetPreviewContext)
 
   // 编号对不上引用表时退回裸字符。后端 citation.py 明确说 [n] 只是 prompt
   // 里的软约束，模型可能编造或漏标编号——不能崩，也不能吞掉这个号。
@@ -584,23 +427,16 @@ function CiteBadge({ id, citations, onSelect, doubtful, onOpenChange }: CiteBadg
             error={entry.error}
             href={reference.url}
             doubtReason={doubt?.reason}
+            vote={votes[id] ?? null}
+            onVote={setVotes ? (next) => setVotes((prev) => ({ ...prev, [id]: next })) : undefined}
+            onPreview={
+              setPreview
+                ? () => setPreview({ target: previewTargetOf(reference), open: true })
+                : undefined
+            }
           />
         }
       />
     </span>
-  )
-}
-
-/**
- * 流式光标：2px 宽、18px 高的实心绿竖条（画板 MacV3 段尾）。
- *
- * 设计稿里实心绿只给它和展开的角标用；规范明写「没有闪烁光标」，所以不闪。
- */
-function Cursor() {
-  return (
-    <span
-      aria-hidden="true"
-      className="ml-0.5 inline-block h-[18px] w-0.5 rounded-[1px] bg-evidence align-[-3px]"
-    />
   )
 }

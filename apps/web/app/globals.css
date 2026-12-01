@@ -3,8 +3,8 @@
 /**
  * 暗色变体指向 `data-theme="dark"`，不是 `.dark` 类。
  *
- * 项目的主题机制是 ThemeToggle 往 `<html>` 上写 `data-theme` 属性
- * （components/common/ThemeToggle）——它**从不**加 `.dark` 类。
+ * 项目的主题机制是 `<html>` 上的 `data-theme` 属性：根 layout 按 cookie 服务端
+ * 直出，切换时由 lib/theme/ThemeProvider 改写——**从不**加 `.dark` 类。
  * 指向 `.dark` 的话 `dark:` 变体在本项目里是死的：写了不生效，
  * 而且 debug 时很难想到是这个 mismatch。
  */
@@ -149,6 +149,33 @@
   --color-emerald-600: #059669;
   --color-purple-400: #c084fc;
   --color-neutral-400: #a3a3a3;
+
+  /* ── 加载态（components/argus/Loader）────────────────────────
+     Tailwind 内置的 animate-pulse 是呼吸式闪烁（设计规范明确不要），
+     内置项里也没有「延迟出现」与扫光，所以补这两条。
+     loader-in：等 0.2s 再用 --dur-fold 淡入——短于 0.2s 的加载根本不露面，
+     避免一闪而过；fill-mode both 让它在等待期间保持透明。
+     loader-shimmer：一道柔光从左扫到右，起止位置都在可视区外（按 250% 背景宽算）。 */
+  --animate-loader-in: loader-in var(--dur-fold) var(--ease-out) 0.2s both;
+  --animate-loader-shimmer: loader-shimmer 1.8s ease-in-out infinite;
+
+  @keyframes loader-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes loader-shimmer {
+    from {
+      background-position: 125% 0;
+    }
+    to {
+      background-position: -25% 0;
+    }
+  }
 }
 
 /*
@@ -270,6 +297,29 @@ body {
   background-size: 24px 24px;
 }
 
+/* ── 细滚动条（来源卡引文区等窄容器） ──
+   Firefox 用 `scrollbar-width` / `scrollbar-color`，Chromium / Safari 用伪元素。
+   写在这里而不是 Tailwind 变体：伪元素变体（`::-webkit-scrollbar:`）在
+   Tailwind v4 里要写成静态类名才被扫到，拼接的字符串常量扫不到。 */
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--text-tertiary) transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background-color: var(--text-tertiary);
+}
+
 /* ── Status / badge / pill — 强制一行展示，禁止换行 ── */
 .status-badge,
 [class*='_status_'],
@@ -301,13 +351,17 @@ body {
   --color-sidebar-active: var(--sidebar-active);
   --color-sidebar-new: var(--sidebar-new-bg);
   --color-sidebar-kbd: var(--sidebar-kbd-bg);
-  --color-sidebar-recent: var(--sidebar-recent-text);
+  --color-sidebar-recent: var(--sidebar-thread-text);
+  --color-graph-research: var(--graph-research);
+  --color-graph-mine: var(--graph-mine);
+  --color-graph-web: var(--graph-web);
+  --color-graph-link: var(--graph-link);
   --color-sidebar-avatar: var(--sidebar-avatar-bg);
   --color-sidebar-logo-dot: var(--sidebar-logo-dot);
   --color-toolbar-search: var(--toolbar-search-bg);
   --color-toolbar-search-text: var(--toolbar-search-text);
   --color-toolbar-pill: var(--toolbar-pill-bg);
-  /* 控件文字（工具栏胶囊按钮、侧边栏最近研究）：#30343C / 暗 #C8CACF */
+  /* 控件文字（工具栏胶囊按钮等）：#30343C / 暗 #C8CACF */
   --color-control: var(--sidebar-recent-text);
   /* 安静的界面文字（未开始的步骤、搜索框占位）：#6B717C / 暗 #8E939B */
   --color-quiet: var(--toolbar-search-text);
@@ -453,6 +507,15 @@ body {
     0 1px 3px rgb(20 22 26 / 8%);
   --sidebar-kbd-bg: rgb(0 0 0 / 6%);
   --sidebar-recent-text: #30343c;
+  /* 最近研究条目的字色。画板直接用 --sidebar-recent-text（#30343c），与导航字色几乎一样深；
+     2026-11-29 按用户要求调浅一档，拉开「导航 > 最近研究 > 分组标题」三层。--sidebar-recent-text 还给工具栏胶囊等控件用，不动它 */
+  --sidebar-thread-text: #4a4f58;
+  /* 知识图谱三类节点（docs/design/proposals/new-modules.html）。三色过了 dataviz 校验脚本
+     （亮色底 #fcfcfb、暗色底 #1f2024 各一遍：明度带、彩度、色盲区分、对比度全过） */
+  --graph-research: #08875a;
+  --graph-mine: #2f63d6;
+  --graph-web: #c2621a;
+  --graph-link: #c9cdd4;
   --sidebar-avatar-bg: #2a2d34;
   --sidebar-logo-dot: #fff;
   /* 工具栏专用（components/Toolbar.dc.html / dark/ToolbarDark.dc.html） */
@@ -734,7 +797,7 @@ body {
 }
 
 /* ── Dark theme tokens (Material 3 dark palette) ──
-   Activated by `html[data-theme="dark"]`; ThemeToggle writes this attr.
+   Activated by `html[data-theme="dark"]`; set by the root layout (cookie) and lib/theme/ThemeProvider.
    Values mirror the light palette above via Material 3 standard
    inversion (light surfaces become dark, on-* colors flip contrast).
    Login page lives outside (dashboard) layout so it inherits the html
@@ -760,6 +823,11 @@ html[data-theme='dark'] {
     inset 0 -1px 0 rgb(0 0 0 / 4%), 0 1px 3px rgb(0 0 0 / 24%);
   --sidebar-kbd-bg: rgb(255 255 255 / 8%);
   --sidebar-recent-text: #c8cacf;
+  --sidebar-thread-text: #b4b7bd;
+  --graph-research: #2fa779;
+  --graph-mine: #5b8def;
+  --graph-web: #d27838;
+  --graph-link: rgb(255 255 255 / 18%);
   --sidebar-avatar-bg: #4a4c53;
   --sidebar-logo-dot: #2c2d32;
   --toolbar-search-bg: rgb(255 255 255 / 7%);

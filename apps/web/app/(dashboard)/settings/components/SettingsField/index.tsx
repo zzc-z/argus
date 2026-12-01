@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { useTranslations } from 'use-intl'
 
 import { ChevronsGlyph, ClearGlyph, EyeGlyph, EyeOffGlyph, InfoBadgeGlyph } from '../SettingsIcons'
 
@@ -45,6 +46,8 @@ const SELECT_BASE =
   'rounded-[8px] bg-surface shadow-select'
 const ICON_BUTTON =
   'flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[6px] focus-visible:ring-2 focus-visible:ring-evidence'
+
+const FIELDS_NS = 'settings.fields'
 
 export interface SettingsRowProps {
   label: string
@@ -260,6 +263,7 @@ function SecretBox({
   onBlur,
   onClear,
 }: SecretBoxProps) {
+  const t = useTranslations(FIELDS_NS)
   const [revealed, setRevealed] = useState(false)
   const editing = mode === 'editing'
   // 打码字符的字距：已保存的掩码 .04em，输入新密钥时 .12em，明文和空框不加。
@@ -287,7 +291,7 @@ function SecretBox({
         <button
           type="button"
           onClick={onClear}
-          aria-label="清空，保留原来的密钥"
+          aria-label={t('clearKey')}
           className={`${ICON_BUTTON} cursor-pointer`}
         >
           <ClearGlyph size={15} />
@@ -306,12 +310,13 @@ interface EyeButtonProps {
 
 /** 眼睛按钮。已保存且没动时只是个灰色摆设（画板：只显示掩码，输入新密钥后才能切换）。 */
 function EyeButton({ mode, revealed, onToggle }: EyeButtonProps) {
+  const t = useTranslations(FIELDS_NS)
   if (mode === 'saved') {
     return (
       <button
         type="button"
         disabled
-        aria-label="显示密钥"
+        aria-label={t('showKey')}
         className={`${ICON_BUTTON} text-key-eye-muted cursor-default`}
       >
         <EyeOffGlyph size={16} />
@@ -323,7 +328,7 @@ function EyeButton({ mode, revealed, onToggle }: EyeButtonProps) {
     <button
       type="button"
       onClick={onToggle}
-      aria-label={revealed ? '隐藏密钥' : '显示密钥'}
+      aria-label={revealed ? t('hideKey') : t('showKey')}
       aria-pressed={revealed}
       className={`${ICON_BUTTON} cursor-pointer ${tone}`}
     >
@@ -339,11 +344,12 @@ function EyeButton({ mode, revealed, onToggle }: EyeButtonProps) {
  * 显示，键盘聚焦同样弹出（不用 `title` 属性——它读屏与触屏都不可靠）。
  */
 export function AgentHint({ names }: { names: string }) {
+  const t = useTranslations(FIELDS_NS)
   return (
     <span className="group relative inline-flex">
       <button
         type="button"
-        aria-label={`由 ${names} 使用`}
+        aria-label={t('usedBy', { names })}
         className="text-toolbar-search-text focus-visible:ring-evidence flex h-[14px] w-[14px] cursor-help items-center justify-center rounded-full focus-visible:ring-2"
       >
         <InfoBadgeGlyph />
@@ -352,7 +358,7 @@ export function AgentHint({ names }: { names: string }) {
         role="tooltip"
         className="bg-glass text-title shadow-popover pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 hidden -translate-x-1/2 whitespace-nowrap rounded-[8px] px-2.5 py-1 text-[12px] group-focus-within:block group-hover:block"
       >
-        由 {names} 使用
+        {t('usedBy', { names })}
       </span>
     </span>
   )

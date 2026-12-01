@@ -17,17 +17,23 @@
 
 import { useRouter } from 'next/navigation'
 import { use, useEffect, useRef, useState } from 'react'
+import { useLocale, useTranslations } from 'use-intl'
 
+import { ReportFeedback } from '@/components/argus/FeedbackButtons'
 import { Toolbar } from '@/components/shell/Toolbar'
 import { fetchReport, type ReportCitationV, type ReportDetailV } from '@/lib/api/reports'
 import type { ReferenceV } from '@/lib/api/sse'
 import { fetchChunks } from '@/lib/api/sources'
+import { formatClockLoose, formatYearMonthDay } from '@/lib/format/date'
+import type { Locale } from '@/lib/i18n/config'
 
 import { CollapsibleComposer } from '../../explore/components/CollapsibleComposer'
 import { ReportBody, type DoubtInfo, type ReportCitation } from '../../explore/components/ReportBody'
 import { SourceList } from '../../explore/components/SourceList'
-import { SLASH_COMMANDS, type SlashCommand } from '../../explore/constants'
+import { slashCommands, type SlashCommand } from '../../explore/constants'
 import { formatDuration } from '../../explore/formatElapsed'
+
+import { ReportSkeleton } from './components/ReportSkeleton'
 
 /**
  * 加载结果 + 它属于哪个 id。加载中从 `loadedFor !== reportId` 推导，
@@ -46,6 +52,7 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
   const { id } = use(params)
   const reportId = Number(id)
   const idValid = Number.isInteger(reportId) && reportId > 0
+  const t = useTranslations('research.reportPage')
 
   const [result, setResult] = useState<LoadResult | null>(null)
 
@@ -62,7 +69,8 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
         if (cancelled) return
         setResult({
           kind: 'error',
-          message: err instanceof Error ? err.message : '加载失败',
+          // 空串 = 没有具体原因，渲染时补兜底文案（effect 不依赖 t，切语言不重拉）。
+          message: err instanceof Error ? err.message : '',
           loadedFor: reportId,
         })
       }
@@ -74,12 +82,11 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
     }
   }, [reportId, idValid])
 
-  if (!idValid) return <PageState title="报告" text="报告编号无效" alert />
-  if (!result || result.loadedFor !== reportId) {
-    return <PageState title="报告" text="正在加载报告…" />
-  }
+  if (!idValid) return <PageState title={t('title')} text={t('invalidId')} alert />
+  if (!result || result.loadedFor !== reportId) return <ReportSkeleton />
+
   if (result.kind === 'error') {
-    return <PageState title="报告" text={`报告加载失败：${result.message}`} alert />
+    return <PageState title={t('title')} text={t('loadFailed', { message: result.message || t('loadFailedFallback') })} alert />
   }
   return <ReportView report={result.report} />
 }
@@ -89,6 +96,8 @@ function ReportView({ report }: { report: ReportDetailV }) {
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const router = useRouter()
+  const t = useTranslations('research.reportPage')
+  const locale = useLocale()
   const [promptValue, setPromptValue] = useState('')
   const [copied, setCopied] = useState(false)
   const { bodies, loading, prefetch } = useChunkBodies()
@@ -108,11 +117,16 @@ function ReportView({ report }: { report: ReportDetailV }) {
 
   // 追问是一次**新的研究**：带着原问题跳到 `/explore` 预填，不自动提交——
   // 自动提交等于替用户花掉一次模型调用。
+  //
+  // **问题文本照旧拼**（后端存的是完整 question 文本，界面展示、搜索、
+  // 图谱标签都还在用它），但**归属靠 `parent` 参数**：研究页把它作为
+  // `parent_report_id` 传给后端，多轮追问按 id 归组，不靠文本推测。
   const handleSubmit = (value: string) => {
     const trimmed = value.trim()
     if (!trimmed) return
+    // 「追问：」是被解析的数据格式（lib/research/threads.ts 的 FOLLOW_UP_MARK），不随界面语言变。
     const next = `${report.question}\n\n追问：${trimmed}`
-    router.push(`/explore?question=${encodeURIComponent(next)}`)
+    router.push(`/explore?question=${encodeURIComponent(next)}&parent=${report.id}`)
   }
 
   const handleCopy = async () => {
@@ -128,18 +142,21 @@ function ReportView({ report }: { report: ReportDetailV }) {
 
   return (
     <div ref={scrollRef} className="flex h-full flex-col overflow-y-auto">
-      <Toolbar title={report.question} />
+      <Toolbar title={report.title ?? report.question} />
 
       <div className="px-12 pt-4">
         <div className="mx-auto w-full max-w-[760px]">
           <h1 className="m-0 text-[26px] leading-9 font-semibold tracking-[-0.016em] text-title">
-            {report.question}
+            {report.title ?? report.question}
           </h1>
 
           <div className="mt-[18px] flex items-center gap-3 text-[12.5px] text-body-secondary">
             <span>
-              {formatDate(report.created_at)} 完成，{formatDuration(report.elapsed_ms)}
-              {report.truncated ? '，正文被截断' : ''}
+              {t('completed', {
+                date: formatDate(report.created_at, locale),
+                duration: formatDuration(report.elapsed_ms, locale),
+              })}
+              {report.truncated ? t('truncated') : ''}
             </span>
             <span className="flex-1" />
             <button
@@ -147,17 +164,21 @@ function ReportView({ report }: { report: ReportDetailV }) {
               onClick={handleCopy}
               className="h-7 cursor-pointer rounded-pill bg-toolbar-pill px-3 text-[12.5px] text-control shadow-toolbar-pill transition-opacity hover:opacity-85"
             >
-              {copied ? '已复制' : '复制 Markdown'}
+              {copied ? t('copied') : t('copyMarkdown')}
             </button>
           </div>
 
-          <article className="relative mt-[26px]" aria-label="研究报告">
+          <article className="relative mt-[26px]" aria-label={t('reportLabel')}>
             <ReportBody
+              key={`body-${report.id}`}
               text={report.content}
               citations={citationMap}
               onSelectCitation={prefetch}
               doubtful={NO_DOUBTS}
             />
+            {/* 换一篇报告时重置选中态；BE-5 未就绪，暂不保存。 */}
+            {/* 与上面的 ReportBody 是兄弟节点，key 要加前缀区分，否则同为 report.id 会冲突。 */}
+            <ReportFeedback key={`feedback-${report.id}`} />
             <SourceList text={report.content} citations={references} doubtful={NO_DOUBTS} />
           </article>
           {/* 报告末尾的哨兵：追问框据它判断用户是否读到底。 */}
@@ -170,7 +191,7 @@ function ReportView({ report }: { report: ReportDetailV }) {
         onChange={setPromptValue}
         onSubmit={handleSubmit}
         slashVisible={promptValue === '/'}
-        slashCommands={SLASH_COMMANDS}
+        slashCommands={slashCommands(locale)}
         onSlashSelect={(cmd: SlashCommand) => setPromptValue(`${cmd.template} `)}
         inputRef={inputRef}
         scrollRef={scrollRef}
@@ -180,7 +201,7 @@ function ReportView({ report }: { report: ReportDetailV }) {
   )
 }
 
-/** 加载中 / 出错：外壳不变，正文位置一行字。 */
+/** 出错：外壳不变，正文位置一行字。 */
 function PageState({ title, text, alert = false }: { title: string; text: string; alert?: boolean }) {
   return (
     <div className="flex h-full flex-col">
@@ -234,9 +255,8 @@ function toReference(citation: ReportCitationV): ReferenceV {
 }
 
 /** ISO → `2026年11月28日 14:32`（本地时区）。非法时间戳原样返回。 */
-function formatDate(iso: string): string {
+function formatDate(iso: string, locale: Locale): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  const time = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
-  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${time}`
+  return `${formatYearMonthDay(d, locale)} ${formatClockLoose(d, locale)}`
 }
