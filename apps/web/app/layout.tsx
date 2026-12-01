@@ -3,6 +3,8 @@ import { Geist, Instrument_Sans, Inter, JetBrains_Mono } from 'next/font/google'
 import { MotionProvider } from '@/components/shell/MotionProvider'
 import { getMetaTranslator, getServerLocale } from '@/lib/i18n/server'
 import { LocaleProvider } from '@/lib/i18n/LocaleProvider'
+import { getServerTheme } from '@/lib/theme/server'
+import { ThemeProvider } from '@/lib/theme/ThemeProvider'
 import { NotificationsProvider } from '@/lib/notifications'
 import { UserProvider } from '@/lib/auth'
 import './globals.css'
@@ -59,13 +61,14 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 }
 
-// 读 cookie 会让全站改为按请求渲染。这是有意的：语言要在服务端就定下来，
-// 首屏 HTML 才是用户选的语言；页面都要登录后才能用，静态预渲染本来收益就低。
+// 读 cookie 会让全站改为按请求渲染。这是有意的：语言与主题要在服务端就定下来，
+// 首屏 HTML 才是用户选的语言与主题（不闪）；页面都要登录后才能用，静态预渲染本来收益就低。
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const locale = await getServerLocale()
+  const [locale, theme] = await Promise.all([getServerLocale(), getServerTheme()])
   return (
     <html
       lang={locale}
+      data-theme={theme ?? 'light'}
       className={`${geist.variable} ${jetbrainsMono.variable} ${inter.variable} ${instrumentSans.variable} h-full`}
     >
       {/* 字体已由上方 next/font 的 geist / jetbrainsMono 变量注入。
@@ -73,11 +76,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           并绕过 next/font 的自托管与预加载优化。 */}
       <body className="min-h-screen bg-(--token-background) text-(--token-on-background) antialiased">
         <LocaleProvider initialLocale={locale}>
-          <UserProvider>
-            <NotificationsProvider>
-              <MotionProvider>{children}</MotionProvider>
-            </NotificationsProvider>
-          </UserProvider>
+          <ThemeProvider initialTheme={theme}>
+            <UserProvider>
+              <NotificationsProvider>
+                <MotionProvider>{children}</MotionProvider>
+              </NotificationsProvider>
+            </UserProvider>
+          </ThemeProvider>
         </LocaleProvider>
       </body>
     </html>

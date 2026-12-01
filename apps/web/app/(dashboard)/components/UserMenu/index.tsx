@@ -8,6 +8,7 @@ import { useLocale, useTranslations } from 'use-intl'
 import { FOCUS_RING, HOVER_BG } from '@/components/shell/styles'
 import { useUser } from '@/lib/auth'
 import { useSetLocale } from '@/lib/i18n/setLocaleContext'
+import { useTheme } from '@/lib/theme/themeContext'
 
 /**
  * 侧边栏底栏的用户菜单：头像 + 名字，悬停或聚焦弹出卡片（通知中心、设置、深色模式、退出登录）。
@@ -45,9 +46,6 @@ function safeAvatar(url: string | null): string | null {
   return /^https?:\/\//i.test(url) ? url : null
 }
 
-/** localStorage 里存主题的键。与 components/common/ThemeToggle（登录页在用）同一个。 */
-const THEME_KEY = 'argus.theme'
-
 /** 关闭延迟：鼠标从头像移向卡片时会短暂经过间隙，立即关会闪一下。 */
 const CLOSE_DELAY_MS = 140
 
@@ -58,7 +56,6 @@ export function UserMenu() {
   const setLocale = useSetLocale()
   const [open, setOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
-  const [dark, setDark] = useState(false)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const cancelClose = () => {
@@ -85,22 +82,10 @@ export function UserMenu() {
     }
   }, [])
 
-  // 主题：机制与 components/common/ThemeToggle 相同（localStorage + `<html data-theme>`）。
-  // 本组件在改版页常驻（卡片收起时触发器也在），所以页面加载时由这里把存的主题写回 `<html>`。
-  useEffect(() => {
-    const isDark = window.localStorage.getItem(THEME_KEY) === 'dark'
-    document.documentElement.dataset.theme = isDark ? 'dark' : 'light'
-    // localStorage 只在浏览器侧可读，首帧只能先按亮色渲染、挂载后再同步。
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDark(isDark)
-  }, [])
-
-  const toggleTheme = () => {
-    const next = !dark
-    setDark(next)
-    document.documentElement.dataset.theme = next ? 'dark' : 'light'
-    window.localStorage.setItem(THEME_KEY, next ? 'dark' : 'light')
-  }
+  // 主题由根 layout 按 cookie 服务端直出（lib/theme），这里只读当前值、切换时交给 ThemeProvider。
+  const { theme, setTheme } = useTheme()
+  const dark = theme === 'dark'
+  const toggleTheme = () => setTheme(dark ? 'light' : 'dark')
 
   const handleLogout = async () => {
     setLoggingOut(true)

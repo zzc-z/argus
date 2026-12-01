@@ -12,7 +12,7 @@
 
 - 语言存 cookie `argus.locale`（`zh-CN` | `en`，非法值回落 `zh-CN`）。
 - `app/layout.tsx` 是 async：`getServerLocale()` 读 cookie → `<html lang>` + `<LocaleProvider initialLocale>`。
-  代价：全站按请求渲染（官方文档：layout 里读 `cookies()` 即 dynamic）。生产构建未在本机验证（沙箱里 `pnpm build` 卡住）。
+  代价：全站按请求渲染（官方文档：layout 里读 `cookies()` 即 dynamic）。生产构建已在用户终端验证通过（见 §7）。
 - 切换：`useSetLocale()(next)` → 改 state（立即换文案）+ 写 cookie + 改 `<html lang>` + `router.refresh()`（让页签标题等服务端部分重出）。
 - 2026-12-01 实测：curl 带 `argus.locale=en` 请求 `/login`，SSR HTML 即英文、`lang="en"`；浏览器点切换无刷新生效，刷新后保持，无水合报错。
 
@@ -80,12 +80,12 @@
 
 ## 7. 已知待办
 
-- [ ] 生产构建在用户终端验证：`pnpm --filter web build`，看路由表是否全为 `ƒ`
+- [x] 生产构建验证（2026-12-01 用户终端）：编译通过，除 `/icon.svg` 外全部路由为 `ƒ`（按请求渲染），符合预期
 - [x] 登录后页面的浏览器验收（扫描未发现漏迁的界面文案；英文措辞与视觉排版待用户过目）
 - [x] `use-intl` 版本号改 `^4.15.1`
-- [ ] 待用户定：死代码删不删——`(error)/error-500/mock.ts:16,20`、`dashboard/components/{Sidebar,TopBar}`、`notifications/mock.ts:69`、`settings/view.ts` 的 label/statusLabel
+- [x] 死代码已删（2026-12-01 用户定）：`(error)/error-500/mock.ts`（整个文件无人引用）、`dashboard/components/{Sidebar,TopBar}`、`notifications/mock.ts` 的 `typeOptions`、`settings/view.ts` 的 `toProviderStatus`/`ProviderStatus` 与诊断的 label/statusLabel，以及无人引用的旧 `lib/theme/ThemeContext.tsx`
 - [ ] 门禁：迁移改动行上的问题已清零；被改文件里旧代码原有的约 114 条问题按规则未顺手修
-- [ ] 主题闪屏（`lib/theme/ThemeContext.tsx:45-48` 注释）可用同一 cookie 机制根治——不在本次范围，待用户定
+- [x] 主题闪屏已根治（2026-12-01 用户定）：主题改存 cookie `argus.theme`，根 layout 用 `getServerTheme()`（`lib/theme/server.ts`）读取后直出 `<html data-theme>`；`lib/theme/ThemeProvider.tsx` + `useTheme()` 供 UserMenu / ThemeToggle 读写。老用户迁移：没有 cookie 时读一次 localStorage 旧键 `argus.theme`（`useSyncExternalStore`，服务端快照 null），是 dark 就写成 cookie——只有升级后首次访问会补一次。实测：SSR HTML 随 cookie 出 `data-theme`；迁移、切换、刷新保持均通过；无水合报错。审查后补两处：用户主动切换时删掉旧 localStorage 键（否则 cookie 日后丢失会复活旧偏好）；主题与语言 cookie 每次载入按服务端值重写续期（否则一年后静默重置）——均已实测
 
 ## 8. 代码审查（2026-12-01，首审 medium）
 
