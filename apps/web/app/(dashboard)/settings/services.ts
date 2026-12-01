@@ -5,9 +5,8 @@
  *   - `GET /settings/credentials` —— 每把密钥是不是你自己的（`masked_key_fields`）
  *   - `GET /settings/status` —— 向量索引规模（已嵌入切片 / 切片总数）
  *
- * `view.ts` 的 `toProviderStatus` 只给「配了没有」，分不出「用你的密钥」与
- * 「用共享密钥」，而设计稿的总览要说清这个区别，所以这里另起一份，
- * 不改 `view.ts`。
+ * 设计稿的总览要说清「用你的密钥」与「用共享密钥」的区别，所以按密钥来源判定，
+ * 而不是只看后端的「配了没有」。
  */
 
 import type { CredentialItemV, CredentialsV } from '@/lib/api/settings'

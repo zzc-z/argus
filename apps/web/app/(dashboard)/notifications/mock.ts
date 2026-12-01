@@ -66,16 +66,3 @@ export interface NotificationSection {
   live?: boolean
   items: NotificationWithMeta[]
 }
-
-/** 类型筛选项。取值是 `NotificationCategory` 的子集 + `all`。 */
-export const typeOptions = [
-  { value: 'all', label: '全部类型 (All)' },
-  { value: 'subscriptions', label: '主题订阅 (Subscriptions)' },
-  { value: 'reports', label: '研报交付 (Reports)' },
-  { value: 'system', label: '系统事件 (System)' },
-  { value: 'memory', label: '记忆演化 (Memory)' },
-  { value: 'weekly', label: '每周周报 (Weekly)' },
-  { value: 'ingestion', label: '向量化入库 (Ingestion)' },
-] as const
-
-export type TypeFilterValue = (typeof typeOptions)[number]['value']
