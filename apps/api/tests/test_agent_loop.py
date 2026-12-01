@@ -542,35 +542,30 @@ async def test_successful_run_walks_all_five_nodes(monkeypatch: pytest.MonkeyPat
     assert completed == ["supervisor", "researcher", "writer", "analyst", "critic"]
 
 
-def test_request_has_separate_thinking_budget() -> None:
-    """请求里必须单独限制 thinking 预算。
+def test_request_uses_adaptive_thinking_with_room_for_text() -> None:
+    """thinking 必须是 adaptive + effort，且总上限给正文留出余量。
 
-    ## 要防的回归
+    ## 要防的两种回归
 
-    不设 ``thinking`` 时扩展思考没有上限，会膨胀到把 ``max_tokens`` 吃光——
-    正文一个字都写不出来（实测：output_tokens=4096、正文 0 字、
-    stop_reason="max_tokens"），循环跑完就是 ``empty_response``。
+    1. **发 ``budget_tokens``**：Claude 5 系列官方 API 已移除这个字段，发了直接 400——
+       设置页配成直连官方时研究第一轮就失败（中转站兼容才掩盖了它）。
+    2. **思考吃光 ``max_tokens``**：旧实测在 max_tokens=4096、不限思考时正文 0 字
+       （确定性，重试没用）。adaptive 下没有独立的思考上限，所以总上限要比旧的 4096
+       大，并用 effort 收住思考深度。
 
-    **重试没用**：实测连打 5 次全部同样被吃光，是确定性的不是偶发的。
-
-    修复点是限制 thinking 预算，**不是**加大 ``max_tokens``（那只是让思考
-    吃更多）。实测三个预算都能出正文：
-    ``budget=1024`` → 6443 字、``budget=2048`` → 1523 字、
-    ``budget=3072`` → 4506 字。
-
-    反例实现：不带 thinking 参数 —— 这条会红。
+    反例实现：退回 ``{type: "enabled", budget_tokens: ...}``；去掉 thinking 参数；
+    去掉 effort；把 max_tokens 改回 4096 —— 这条都会红。
     """
     request = agent_module._build_turn_request(
         [{"role": "user", "content": "测试"}], agent_module.no_tools, _CREDS
     )
 
     thinking = request.get("thinking")
-    assert thinking is not None, "请求必须带 thinking 参数，否则思考会吃光 max_tokens"
-    assert thinking.get("type") == "enabled"
-    budget = thinking.get("budget_tokens")
-    assert isinstance(budget, int) and budget > 0, "thinking 必须有独立的预算上限"
-    # 预算不能等于总上限——那等于没限制，正文照样没地方写
-    assert budget < request["max_tokens"], "thinking 预算必须小于 max_tokens"
+    assert thinking is not None, "请求必须带 thinking 参数"
+    assert thinking.get("type") == "adaptive"
+    assert "budget_tokens" not in thinking, "Claude 5 系列官方 API 对 budget_tokens 返回 400"
+    assert request.get("output_config", {}).get("effort") in {"low", "medium", "high"}
+    assert request["max_tokens"] > 4096, "adaptive 无独立思考上限，总上限要给正文留余量"
 
 
 async def test_error_paths_stop_at_the_failing_node(monkeypatch: pytest.MonkeyPatch) -> None:

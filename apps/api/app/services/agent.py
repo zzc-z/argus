@@ -57,7 +57,7 @@ from app.services.agent_tools import (
 )
 from app.services.agent_turn import (
     MAX_OUTPUT_TOKENS,
-    THINKING_BUDGET_TOKENS,
+    THINKING_EFFORT,
     TurnChunk,
     TurnResult,
     _build_turn_request,
@@ -125,7 +125,7 @@ from app.services.tools import ToolSpec, available_tools
 __all__ = [
     "MAX_OUTPUT_TOKENS",
     "MAX_TURNS",
-    "THINKING_BUDGET_TOKENS",
+    "THINKING_EFFORT",
     "Evidence",
     "NodeTracker",
     "Stage",

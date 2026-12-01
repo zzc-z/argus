@@ -453,7 +453,15 @@ schema 与 ORM 声明**完全一致**（含新列）。
 
 ## 六、模型提供方（2026-11-30 读代码与官方文档核对，后端未改）
 
-### BE-19. 直连 Anthropic 官方 API 会被 `budget_tokens` 挡住（**先做**，改动小）
+### BE-19. 直连 Anthropic 官方 API 会被 `budget_tokens` 挡住（**已修 2026-11-30**，用户明确要求，属本阶段破例）
+
+> **落地**：`agent_turn._build_turn_request` 改为 `thinking: {type: "adaptive", display: "summarized"}` +
+> `output_config: {effort: "medium"}`（`THINKING_EFFORT`）；`MAX_OUTPUT_TOKENS` 4096 → 16000（adaptive 无独立思考上限）。
+> 测试 `test_request_uses_adaptive_thinking_with_room_for_text`、`test_request_asks_for_summarized_thinking`
+> 改为守新契约，放到旧实现上会红。ruff / mypy 通过；全量 pytest 1173 过、9 败，9 条在改动前代码上同样失败
+> （本机沙箱断网 + 测试环境凭据，集中在 Tavily / 搜索兜底，与本改动无关）。
+> **[未核实] 还没用真实 key 跑过**：官方 API 与中转站上 adaptive 是否都接受、medium effort 下正文长度是否够，
+> 都要实测一次（会产生少量费用）。下面是原始分析，保留作依据。
 
 - **现象**：设置页只填官方 key、中转站地址留空（→ base_url 为 None，走 `api.anthropic.com`），模型填
   `claude-sonnet-5` / `claude-haiku-5-5`，研究**第一轮就 400**。
@@ -494,6 +502,12 @@ schema 与 ORM 声明**完全一致**（含新列）。
   8. **能力检测接口**：`POST /api/v1/settings/credentials/test` 发一次带工具的小请求，返回
      `{ok, supports_tools, error_code}`；不支持工具调用时设置页直接提示「这个模型不能用于研究」。
 - **前端**（阶段内可先做）：设置页加「协议」选择与「测试连接」；接口未就绪前如实标「即将支持」。
+
+## 破例记录（2026-11-30）：直连官方 API 的 thinking 参数
+
+用户原话：「提交一下文档并且修复一下直连的问题」。改动范围只有主循环的请求构造（BE-19）：
+`app/services/agent_turn.py`、`app/services/agent.py`（再导出名 `THINKING_BUDGET_TOKENS` → `THINKING_EFFORT`）、
+`tests/test_agent_loop.py`、`tests/test_thinking_stream.py`。没有模型 / 迁移 / 接口契约变化。
 
 ## 本轮破例记录（2026-11-29）
 
