@@ -8,6 +8,7 @@ import { FeedbackButtons, type FeedbackVote } from '@/components/argus/FeedbackB
 import { MarkdownBlocks } from '@/components/argus/MarkdownBlocks'
 import { SourceIcon } from '@/components/argus/SourceIcon'
 import type { ReferenceV } from '@/lib/api/sse'
+import { formatCalendarDate } from '@/lib/format/date'
 import { parseBlocks } from '@/lib/markdown/parse'
 import { safeHttpUrl } from '@/lib/safeUrl'
 
@@ -422,16 +423,8 @@ function pageText(citation: ReferenceV): string {
  */
 function dateLineOf(citation: ReferenceV): string {
   if (isPublicSource(citation)) {
-    return citation.published_at ? `发布于 ${formatDay(citation.published_at)}` : ''
+    return citation.published_at ? `发布于 ${formatCalendarDate(citation.published_at)}` : ''
   }
-  return citation.uploaded_at ? `上传于 ${formatDay(citation.uploaded_at)}` : ''
+  return citation.uploaded_at ? `上传于 ${formatCalendarDate(citation.uploaded_at)}` : ''
 }
 
-/** `2026年11月28日`。纯日期（`2026-11-28`）按字面拆，不经 Date（UTC 零点在西半球会差一天）；非法值原样返回。 */
-function formatDay(value: string): string {
-  const plain = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
-  if (plain) return `${plain[1]}年${Number(plain[2])}月${Number(plain[3])}日`
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return value
-  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
-}

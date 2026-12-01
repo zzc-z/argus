@@ -60,6 +60,14 @@ function asNetworkError(err: unknown): never {
 }
 
 /**
+ * 是不是 401（没登录）。401 由布局层的 AuthGuard 处理（换成登录入口），调用方一般不再当失败报；
+ * 只有 401 能证明用户没登录，网络失败、后端 500 都不能。
+ */
+export function isUnauthorized(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 401
+}
+
+/**
  * 请求失败时给用户看的原因。只有接口错误和连不上有现成的中文说明；其余是本地处理数据时
  * 出的错，原样说出来——归到网络上会让真正的原因看不见。
  */

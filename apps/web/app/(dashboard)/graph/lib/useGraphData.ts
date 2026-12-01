@@ -11,7 +11,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-import { ApiError, reasonOf } from '@/lib/api/client'
+import { isUnauthorized, reasonOf } from '@/lib/api/client'
 import { fetchReport, fetchReports, type ReportDetailV } from '@/lib/api/reports'
 import { fetchSources } from '@/lib/api/sources'
 import { subscribeReportsChanged } from '@/lib/research/events'
@@ -83,11 +83,6 @@ export function useGraphData() {
     acceptPartial: () => setAccepted(state.failure),
     retry,
   }
-}
-
-/** 401 由布局层的 AuthGuard 处理（换成登录入口），这里不当失败报。 */
-function isUnauthorized(err: unknown): boolean {
-  return err instanceof ApiError && err.status === 401
 }
 
 async function loadGraph(cache: Cache, signal: AbortSignal, update: Update): Promise<void> {

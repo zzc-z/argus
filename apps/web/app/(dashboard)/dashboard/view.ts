@@ -11,6 +11,7 @@
 
 import type { DashboardV, SettingsStatusV } from '@/lib/api/dashboard'
 import type { ReportSummaryV } from '@/lib/api/reports'
+import { formatYearMonthDay } from '@/lib/format/date'
 
 /* ── 组件消费的类型 ─────────────────────────────────────────────── */
 
@@ -210,7 +211,7 @@ export function formatNumber(n: number): string {
  * 那天，不是 UTC 的那天。
  */
 export function formatToday(d: Date): string {
-  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
+  return formatYearMonthDay(d)
 }
 
 /**

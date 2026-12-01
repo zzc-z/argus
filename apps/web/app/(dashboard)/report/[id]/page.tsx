@@ -23,6 +23,7 @@ import { Toolbar } from '@/components/shell/Toolbar'
 import { fetchReport, type ReportCitationV, type ReportDetailV } from '@/lib/api/reports'
 import type { ReferenceV } from '@/lib/api/sse'
 import { fetchChunks } from '@/lib/api/sources'
+import { formatClockLoose, formatYearMonthDay } from '@/lib/format/date'
 
 import { CollapsibleComposer } from '../../explore/components/CollapsibleComposer'
 import { ReportBody, type DoubtInfo, type ReportCitation } from '../../explore/components/ReportBody'
@@ -247,6 +248,5 @@ function toReference(citation: ReportCitationV): ReferenceV {
 function formatDate(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  const time = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
-  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${time}`
+  return `${formatYearMonthDay(d)} ${formatClockLoose(d)}`
 }

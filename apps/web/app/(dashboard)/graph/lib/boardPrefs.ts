@@ -7,7 +7,7 @@
  * - 读出来的内容不合法就逐项回落到默认值；界面偏好不值得打断用户
  */
 
-import { useSyncExternalStore } from 'react'
+import { readStoredString, useStoredString } from '@/lib/hooks/useStoredString'
 
 import type { NodeKind } from './build'
 
@@ -28,24 +28,6 @@ const EVENT = 'argus:graph-prefs-changed'
 
 function storageKey(userId: number): string {
   return `${KEY_PREFIX}${userId}`
-}
-
-function subscribe(onChange: () => void): () => void {
-  window.addEventListener('storage', onChange)
-  window.addEventListener(EVENT, onChange)
-  return () => {
-    window.removeEventListener('storage', onChange)
-    window.removeEventListener(EVENT, onChange)
-  }
-}
-
-/** 读原始字符串；存储被禁用（隐私模式等）时当作没有。 */
-function read(userId: number): string {
-  try {
-    return window.localStorage.getItem(storageKey(userId)) ?? ''
-  } catch {
-    return ''
-  }
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -85,17 +67,13 @@ export interface BoardPrefsStore {
 }
 
 export function useBoardPrefs(userId: number | undefined): BoardPrefsStore {
+  const key = userId === undefined ? null : storageKey(userId)
   // 快照用原始字符串：useSyncExternalStore 按引用比较，每次 parse 出新对象会死循环。
-  const raw = useSyncExternalStore(
-    subscribe,
-    () => (userId === undefined ? '' : read(userId)),
-    () => '',
-  )
+  const [raw, write] = useStoredString(key, EVENT)
 
   const update: BoardPrefsStore['update'] = (change) => {
-    if (userId === undefined) return
-    window.localStorage.setItem(storageKey(userId), JSON.stringify(change(parse(read(userId)))))
-    window.dispatchEvent(new Event(EVENT))
+    if (key === null) return
+    write(JSON.stringify(change(parse(readStoredString(key)))))
   }
 
   return { prefs: parse(raw), update }

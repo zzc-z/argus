@@ -4,7 +4,7 @@ import * as React from 'react'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 
-import { API_BASE, ApiError, apiFetch } from '@/lib/api/client'
+import { API_BASE, apiFetch, isUnauthorized } from '@/lib/api/client'
 import { clearChunkCache } from '@/lib/api/sources'
 
 /** 与后端 `app/schemas/user.py` 的 MeResponse 对齐。 */
@@ -58,7 +58,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       // **只有 401 能证明「没登录」**。其余（网络挂、后端 500、发版重启）
       // 归 unreachable —— 守卫看到它不会把用户踢去 OAuth。
-      if (err instanceof ApiError && err.status === 401) {
+      if (isUnauthorized(err)) {
         setUser(null)
         setStatus('anonymous')
       } else {

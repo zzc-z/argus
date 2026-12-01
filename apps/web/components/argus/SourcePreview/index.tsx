@@ -6,6 +6,7 @@ import { FileText } from 'lucide-react'
 import { Loader } from '@/components/argus/Loader'
 import { MarkdownBlocks } from '@/components/argus/MarkdownBlocks'
 import { SideDrawer } from '@/components/argus/SideDrawer'
+import { reasonOf } from '@/lib/api/client'
 import { fetchChunks, fetchSource, type SourceTypeV, type SourceV } from '@/lib/api/sources'
 import { parseBlocks, type Block } from '@/lib/markdown/parse'
 import { safeHttpUrl } from '@/lib/safeUrl'
@@ -74,7 +75,7 @@ async function load(id: number, signal: AbortSignal): Promise<Outcome | null> {
     return { kind: 'ok', source, pages: stitchChunks(chunks).map(toDoc) }
   } catch (error) {
     if (signal.aborted) return null
-    return { kind: 'error', message: error instanceof Error ? error.message : '加载失败' }
+    return { kind: 'error', message: reasonOf(error) }
   }
 }
 

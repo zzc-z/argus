@@ -5,6 +5,8 @@
  * 列表（ChatGPT、Kimi 的历史记录）一致，越近越细。
  */
 
+import { formatClockLoose, formatMonthDaySpaced } from '@/lib/format/date'
+
 const DAY_MS = 24 * 60 * 60 * 1000
 
 function startOfDay(d: Date): number {
@@ -30,9 +32,9 @@ export function rowTimeOf(iso: string, now: Date = new Date()): string {
   if (Number.isNaN(d.getTime())) return ''
   const bucket = dateBucketOf(iso, now)
   if (bucket === '今天' || bucket === '昨天') {
-    return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
+    return formatClockLoose(d)
   }
-  return `${d.getMonth() + 1} 月 ${d.getDate()} 日`
+  return formatMonthDaySpaced(d)
 }
 
 /** 按段分组，保持输入顺序（输入已按时间倒序）。 */

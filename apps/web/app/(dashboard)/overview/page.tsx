@@ -19,9 +19,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { Toolbar } from '@/components/shell'
 import { PILL_GHOST, PILL_PRIMARY } from '@/components/shell/styles'
-import { ApiError, reasonOf } from '@/lib/api/client'
+import { isUnauthorized, reasonOf } from '@/lib/api/client'
 import { ALL_REPORTS_CAP, fetchAllReports, type AllReportsV, type ReportSummaryV } from '@/lib/api/reports'
 import { fetchSources, type SourceV } from '@/lib/api/sources'
+import { formatMonthDaySpaced } from '@/lib/format/date'
 import { enterVariants, staggerContainer, transition } from '@/lib/motion'
 
 import { readableQuestion } from '@/lib/research/threads'
@@ -117,7 +118,7 @@ function useOverviewData() {
       } catch (err) {
         if (cancelled) return
         // 401 由布局层的 AuthGuard 处理（换成登录入口），这里不重复报。
-        if (!(err instanceof ApiError && err.status === 401)) setReason(reasonOf(err))
+        if (!isUnauthorized(err)) setReason(reasonOf(err))
       }
     }
     void load()
@@ -305,7 +306,7 @@ function RangeEmpty({
     <m.div variants={staggerContainer} initial="hidden" animate="visible" className="flex flex-col gap-3.5">
       {tiles}
       <div className="grid grid-cols-2 gap-3.5">
-        <EmptyChart title="每天的研究次数" message={`${label}没有研究`} detail={latest ? `上一次是 ${dayOf(latest.created_at)}` : ''} />
+        <EmptyChart title="每天的研究次数" message={`${label}没有研究`} detail={latest ? `上一次是 ${formatMonthDaySpaced(latest.created_at)}` : ''} />
         <EmptyChart title="每天的 Token 用量" message={`${label}没有用量`} detail="" />
       </div>
       <div className="mt-1.5 flex justify-center gap-2">
@@ -450,11 +451,6 @@ function durationNote(count: number, maxMs: number): string {
 /** 「上个 7 天」「上个 30 天」。 */
 function previousSpan(range: Range): string {
   return RANGES.find((r) => r.value === range)?.label.replace('近', '上个') ?? ''
-}
-
-function dayOf(iso: string): string {
-  const d = new Date(iso)
-  return `${d.getMonth() + 1} 月 ${d.getDate()} 日`
 }
 
 /** 「比上个 30 天多 9 次」；「全部」没有可比的上一段。 */

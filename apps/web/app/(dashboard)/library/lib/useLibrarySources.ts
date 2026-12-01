@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { ApiError } from '@/lib/api/client'
+import { isUnauthorized } from '@/lib/api/client'
 import { fetchSources, type SourceV } from '@/lib/api/sources'
 
 /** 列表有资料在处理时的重拉间隔。与弹窗逐条轮询同一节奏。 */
@@ -54,7 +54,7 @@ export function useLibrarySources(paused: boolean) {
         // 401 不在这里报：登录态由布局层的 AuthGuard 负责（未登录时它把
         // 整页换成登录入口）。列表页再弹一条「未登录」横幅，等于把同一件事
         // 说两遍，且它会盖在筛选栏上方、看起来像筛选坏了。
-        if (!(err instanceof ApiError && err.status === 401)) {
+        if (!isUnauthorized(err)) {
           setErrorText(err instanceof Error ? err.message : '加载资料失败')
         }
       } finally {
@@ -93,7 +93,7 @@ export function useLibrarySources(paused: boolean) {
         // **401 停轮询**：登录态没了（过期 / 被登出），继续打只会一直收到 401。
         // 登录入口由布局层的 AuthGuard 处理（它把整页换成登录入口），
         // 这里不重复报——与首屏加载那处的处理一致。
-        if (err instanceof ApiError && err.status === 401) return
+        if (isUnauthorized(err)) return
       }
       // 轮询有上限：摄取跑在后端进程里，后端中途重启会让资料永远停在中间态
       // （后端目前没有启动时回收，见 docs/TODO-backend.md），不设上限页面

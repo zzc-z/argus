@@ -27,6 +27,8 @@
  * 装这种东西，而且真要读正文该去 `/report/{id}`。
  */
 
+import { readStoredString, subscribeStored, writeStoredString } from '@/lib/hooks/useStoredString'
+
 /** localStorage 键。前缀 `argus:` 与项目其它 localStorage 用法一致。 */
 const STORAGE_KEY = 'argus:explore:last-run'
 
@@ -80,33 +82,14 @@ export function parseLastRun(raw: string | null): LastRun | null {
   }
 }
 
-/** 记下这次研究。写失败（配额满、隐私模式）不该影响研究本身。 */
+/** 记下这次研究。写失败（配额满、隐私模式）不该影响研究本身：`writeStoredString` 静默失败、不通知。 */
 export function writeLastRun(run: LastRun): void {
-  if (typeof window === 'undefined') return
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(run))
-  } catch {
-    // 忽略：存不上只是少了恢复入口，不该让研究失败。
-    return
-  }
-  notifyChanged()
+  writeStoredString(STORAGE_KEY, JSON.stringify(run), LAST_RUN_EVENT)
 }
 
 /** 清掉记录。用户主动开始新一轮研究时用不到——但「重新提问」后应该更新。 */
 export function clearLastRun(): void {
-  if (typeof window === 'undefined') return
-  try {
-    window.localStorage.removeItem(STORAGE_KEY)
-  } catch {
-    // 同上。
-    return
-  }
-  notifyChanged()
-}
-
-/** 通知同页的订阅者：记录变了。 */
-function notifyChanged(): void {
-  window.dispatchEvent(new Event(LAST_RUN_EVENT))
+  writeStoredString(STORAGE_KEY, null, LAST_RUN_EVENT)
 }
 
 /**
@@ -116,13 +99,7 @@ function notifyChanged(): void {
  * 看到恢复入口。
  */
 export function subscribeLastRun(onChange: () => void): () => void {
-  if (typeof window === 'undefined') return () => {}
-  window.addEventListener(LAST_RUN_EVENT, onChange)
-  window.addEventListener('storage', onChange)
-  return () => {
-    window.removeEventListener(LAST_RUN_EVENT, onChange)
-    window.removeEventListener('storage', onChange)
-  }
+  return subscribeStored(STORAGE_KEY, LAST_RUN_EVENT, onChange)
 }
 
 /**
@@ -131,15 +108,10 @@ export function subscribeLastRun(onChange: () => void): () => void {
  * `useSyncExternalStore` 要求 getSnapshot 返回一个**稳定**的值——每次调用
  * 都返回新对象会让 React 认为快照一直在变，陷入无限重渲染。所以这里
  * 返回 localStorage 里的原始字符串（同一个字符串就是同一个值），
- * 由 `parseLastRun` 把它变成对象。
+ * 由 `parseLastRun` 把它变成对象。没有记录（或存储不可用）返回 null。
  */
 export function getLastRunSnapshot(): string | null {
-  if (typeof window === 'undefined') return null
-  try {
-    return window.localStorage.getItem(STORAGE_KEY)
-  } catch {
-    return null
-  }
+  return readStoredString(STORAGE_KEY) || null
 }
 
 /**

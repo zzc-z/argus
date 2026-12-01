@@ -7,6 +7,7 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 import { FOCUS_RING, HOVER_BG } from '@/components/shell/styles'
+import { formatMonthDaySpaced } from '@/lib/format/date'
 
 import { KIND_DOT, KIND_LABEL, type GraphData, type GraphNode } from '../../lib/build'
 
@@ -79,7 +80,7 @@ export function GraphDetail({ node, data, visible, onSelect, onClose }: GraphDet
           </div>
           {node.createdAt ? (
             <p className="m-0 text-[13px] text-body-secondary">
-              {node.kind === 'web' ? '登记于' : '上传于'} {dayOf(node.createdAt)}
+              {node.kind === 'web' ? '登记于' : '上传于'} {formatMonthDaySpaced(node.createdAt)}
             </p>
           ) : null}
           <RelatedList title="被这些研究引用" items={related} visible={visible} onSelect={onSelect} />
@@ -167,7 +168,3 @@ function relatedOf(data: GraphData, id: string): Related[] {
     .toSorted((a, b) => b.weight - a.weight)
 }
 
-function dayOf(iso: string): string {
-  const d = new Date(iso)
-  return `${d.getMonth() + 1} 月 ${d.getDate()} 日`
-}

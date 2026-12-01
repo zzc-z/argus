@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, m, type Variants } from 'motion/react'
 import { X } from 'lucide-react'
 
-import { ApiError } from '@/lib/api/client'
+import { ApiError, isUnauthorized } from '@/lib/api/client'
 import {
   createSourceFromUrl,
   fetchSources,
@@ -87,7 +87,7 @@ export function AddSourceDialog({ open, onClose }: AddSourceDialogProps) {
         // 其余错误（500、网络挂、后端发版重启）**必须报**：原来这里
         // `.catch(() => undefined)` 吞掉一切，后端一挂队列就静默变空，
         // 用户看到的正是「我刚传的文件不见了」——因为他确实传过。
-        if (err instanceof ApiError && err.status === 401) return
+        if (isUnauthorized(err)) return
         if (cancelled) return
         setLoadError(err instanceof ApiError ? err.message : '加载资料列表失败')
       }

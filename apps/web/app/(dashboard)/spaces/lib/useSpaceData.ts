@@ -9,7 +9,7 @@
 
 import { useEffect, useState } from 'react'
 
-import { ApiError } from '@/lib/api/client'
+import { isUnauthorized, reasonOf } from '@/lib/api/client'
 import { fetchAllReports, type ReportSummaryV } from '@/lib/api/reports'
 import { fetchSources, type SourceV } from '@/lib/api/sources'
 import { subscribeReportsChanged } from '@/lib/research/events'
@@ -42,8 +42,8 @@ export function useSpaceData(): { data: SpaceData | null; errorText: string | nu
       } catch (err) {
         if (cancelled) return
         // 401 由布局层的 AuthGuard 处理（换成登录入口），这里不重复报。
-        if (!(err instanceof ApiError && err.status === 401)) {
-          setErrorText(err instanceof Error ? err.message : '加载空间内容失败')
+        if (!isUnauthorized(err)) {
+          setErrorText(reasonOf(err))
         }
       }
     }

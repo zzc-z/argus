@@ -21,7 +21,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { NoHit } from '@/components/argus'
 import { Toolbar } from '@/components/shell'
-import { ApiError } from '@/lib/api/client'
+import { isUnauthorized } from '@/lib/api/client'
 import { deleteReports, fetchReports, renameReport, type ReportSummaryV } from '@/lib/api/reports'
 import { staggerContainer } from '@/lib/motion'
 import { notifyReportsChanged, subscribeReportsChanged } from '@/lib/research/events'
@@ -107,7 +107,7 @@ export default function ReportsPage() {
       } catch (err) {
         if (cancelled || seq !== seqRef.current) return
         // 401 由布局层的 AuthGuard 处理（换成登录入口），这里不重复报。
-        if (!(err instanceof ApiError && err.status === 401)) {
+        if (!isUnauthorized(err)) {
           setErrorText(err instanceof Error ? err.message : '加载研究记录失败')
         }
       } finally {

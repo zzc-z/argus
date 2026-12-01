@@ -4,9 +4,11 @@ import { ChevronDown, Pin, Search } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import type { Route } from 'next'
 import Link from 'next/link'
-import { useState, useSyncExternalStore } from 'react'
+import { useState } from 'react'
 
 import { SessionMenu } from '@/components/argus/SessionMenu'
+import { formatClock, formatMonthDay, formatYearMonthDaySlash } from '@/lib/format/date'
+import { useStoredString } from '@/lib/hooks/useStoredString'
 import { DURATION, EASE, collapseVariants } from '@/lib/motion'
 
 import { FOCUS_RING, HOVER_BG } from '../styles'
@@ -26,19 +28,6 @@ import type { DeleteReports, RecentRound, RecentThread, RenameReport, TogglePin 
 const COLLAPSED_KEY = 'argus.sidebar.recentCollapsed'
 /** 同一页内改了收起状态时通知订阅方（`storage` 事件只在别的标签页触发）。 */
 const COLLAPSED_EVENT = 'argus:sidebar-recent-collapsed'
-
-function readCollapsed(): boolean {
-  return window.localStorage.getItem(COLLAPSED_KEY) === '1'
-}
-
-function subscribeCollapsed(onChange: () => void): () => void {
-  window.addEventListener('storage', onChange)
-  window.addEventListener(COLLAPSED_EVENT, onChange)
-  return () => {
-    window.removeEventListener('storage', onChange)
-    window.removeEventListener(COLLAPSED_EVENT, onChange)
-  }
-}
 
 /**
  * 行的底样式与悬停 / 选中态（与导航项同一套，画板 `off` / `on`）。
@@ -61,9 +50,9 @@ const MENU_REVEAL = 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity
 function formatRecentDate(iso: string, now: Date): string | null {
   const t = new Date(iso)
   if (Number.isNaN(t.getTime())) return null
-  if (t.getFullYear() !== now.getFullYear()) return `${t.getFullYear()}/${t.getMonth() + 1}/${t.getDate()}`
-  if (t.getMonth() !== now.getMonth() || t.getDate() !== now.getDate()) return `${t.getMonth() + 1}月${t.getDate()}日`
-  return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`
+  if (t.getFullYear() !== now.getFullYear()) return formatYearMonthDaySlash(t)
+  if (t.getMonth() !== now.getMonth() || t.getDate() !== now.getDate()) return formatMonthDay(t)
+  return formatClock(t)
 }
 
 export interface RecentListProps {
@@ -88,16 +77,15 @@ export function RecentList({
   alwaysOpen = false,
 }: RecentListProps) {
   // localStorage 是外部状态：服务端渲染按「展开」，浏览器侧读真值。
-  const storedCollapsed = useSyncExternalStore(subscribeCollapsed, readCollapsed, () => false)
-  const collapsed = alwaysOpen ? false : storedCollapsed
+  const [storedRaw, writeStored] = useStoredString(COLLAPSED_KEY, COLLAPSED_EVENT)
+  const collapsed = alwaysOpen ? false : storedRaw === '1'
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   // 「今天 / 今年」的基准时刻：整个列表共用一个，见 `formatRecentDate` 的说明。
   // 挂载时取一次——它不是随渲染变化的值，用 state 存住就不会每次渲染都新建 Date。
   const [now] = useState(() => new Date())
 
   const toggleCollapsed = () => {
-    window.localStorage.setItem(COLLAPSED_KEY, collapsed ? '0' : '1')
-    window.dispatchEvent(new Event(COLLAPSED_EVENT))
+    writeStored(collapsed ? '0' : '1')
   }
 
   const toggleThread = (key: string) => {

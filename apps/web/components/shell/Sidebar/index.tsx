@@ -5,10 +5,11 @@ import { m, useReducedMotion } from 'motion/react'
 import type { Route } from 'next'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { FocusEvent, KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react'
 
 import { UserMenu } from '@/app/(dashboard)/components/UserMenu'
+import { useStoredString } from '@/lib/hooks/useStoredString'
 import { DURATION, EASE } from '@/lib/motion'
 
 import { DatabasePaths } from '../icons'
@@ -59,19 +60,6 @@ const EMPTY_RECENT: RecentThread[] = []
  */
 const COLLAPSED_KEY = 'argus.sidebar.collapsed'
 const COLLAPSED_EVENT = 'argus:sidebar-collapsed'
-
-function readCollapsed(): boolean {
-  return window.localStorage.getItem(COLLAPSED_KEY) === '1'
-}
-
-function subscribeCollapsed(onChange: () => void): () => void {
-  window.addEventListener('storage', onChange)
-  window.addEventListener(COLLAPSED_EVENT, onChange)
-  return () => {
-    window.removeEventListener('storage', onChange)
-    window.removeEventListener(COLLAPSED_EVENT, onChange)
-  }
-}
 
 /**
  * 宽度动画的两端（px）。Motion 不接受 CSS 变量，数字要与样式保持一致：
@@ -172,15 +160,15 @@ export function Sidebar({
   const pathname = usePathname()
   // localStorage 是外部状态：服务端快照按「展开」，浏览器侧读真值。
   // 外壳在登录守卫之后才渲染（只在客户端），首帧就是真值，`initial={false}` 保证进页不播动画。
-  const collapsed = useSyncExternalStore(subscribeCollapsed, readCollapsed, () => false)
+  const [collapsedRaw, writeCollapsed] = useStoredString(COLLAPSED_KEY, COLLAPSED_EVENT)
+  const collapsed = collapsedRaw === '1'
   const reduceMotion = useReducedMotion()
   /** 切换后点的那个按钮会卸载；记一下，让对面新出现的按钮接住焦点（键盘用户不丢位置）。 */
   const refocus = useRef(false)
 
   const setCollapsed = (next: boolean) => {
     refocus.current = true
-    window.localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0')
-    window.dispatchEvent(new Event(COLLAPSED_EVENT))
+    writeCollapsed(next ? '1' : '0')
   }
   const takeFocus = (el: HTMLButtonElement | null) => {
     if (el && refocus.current) {

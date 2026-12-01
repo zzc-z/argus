@@ -14,9 +14,8 @@
  * 检索只在空间资料里找要等后端。
  */
 
-import { useSyncExternalStore } from 'react'
-
 import type { ReportSummaryV } from '@/lib/api/reports'
+import { readStoredString, useStoredString, writeStoredString } from '@/lib/hooks/useStoredString'
 
 import type { DraftOrigin } from './draft'
 import { chainRoot } from './threads'
@@ -47,15 +46,6 @@ const CLOCK_SKEW_MS = 60_000
 
 function storageKey(userId: number): string {
   return `${KEY_PREFIX}${userId}`
-}
-
-function subscribe(onChange: () => void): () => void {
-  window.addEventListener('storage', onChange)
-  window.addEventListener(EVENT, onChange)
-  return () => {
-    window.removeEventListener('storage', onChange)
-    window.removeEventListener(EVENT, onChange)
-  }
 }
 
 function isSpace(v: unknown): v is Space {
@@ -89,15 +79,20 @@ export function brokenKey(userId: number): string {
   return `${storageKey(userId)}.broken`
 }
 
+/** 没存过（或存储不可用）当空列表。 */
+function orEmpty(raw: string): string {
+  return raw === '' ? EMPTY : raw
+}
+
 function read(userId: number): string {
-  return window.localStorage.getItem(storageKey(userId)) ?? EMPTY
+  return orEmpty(readStoredString(storageKey(userId)))
 }
 
 function write(userId: number, spaces: Space[]): void {
   const previous = read(userId)
-  if (parse(previous).damaged) window.localStorage.setItem(brokenKey(userId), previous)
-  window.localStorage.setItem(storageKey(userId), JSON.stringify(spaces))
-  window.dispatchEvent(new Event(EVENT))
+  // 备份没存上就不覆盖：读不全的原内容只此一份，丢了就没了。
+  if (parse(previous).damaged && !writeStoredString(brokenKey(userId), previous)) return
+  writeStoredString(storageKey(userId), JSON.stringify(spaces), EVENT)
 }
 
 /**
@@ -127,12 +122,8 @@ export interface SpacesStore {
 
 export function useSpaces(userId: number | undefined): SpacesStore {
   // 快照用原始字符串：useSyncExternalStore 按引用比较，每次 parse 出新数组会死循环。
-  const raw = useSyncExternalStore(
-    subscribe,
-    () => (userId === undefined ? EMPTY : read(userId)),
-    () => EMPTY,
-  )
-  const { spaces, damaged } = parse(raw)
+  const [stored] = useStoredString(userId === undefined ? null : storageKey(userId), EVENT)
+  const { spaces, damaged } = parse(orEmpty(stored))
 
   const save = (next: Space[]) => {
     if (userId !== undefined) write(userId, next)
