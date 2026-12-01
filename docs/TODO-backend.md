@@ -451,6 +451,50 @@ schema 与 ORM 声明**完全一致**（含新列）。
   `PRAGMA journal_mode=WAL` 与明确的 `busy_timeout`。先确认当前模式：`sqlite3 apps/api/argus.db 'PRAGMA journal_mode'`（[未核实]）。
 - 可选：CORS 中间件（`app/main.py:211-216`）设 `max_age`，减少 PATCH/PUT/DELETE 的预检次数。
 
+## 六、模型提供方（2026-11-30 读代码与官方文档核对，后端未改）
+
+### BE-19. 直连 Anthropic 官方 API 会被 `budget_tokens` 挡住（**先做**，改动小）
+
+- **现象**：设置页只填官方 key、中转站地址留空（→ base_url 为 None，走 `api.anthropic.com`），模型填
+  `claude-sonnet-5` / `claude-haiku-5-5`，研究**第一轮就 400**。
+- **根因**：`services/agent_turn.py:388` 每轮都发 `thinking: {type: "enabled", budget_tokens: 2048, display: "summarized"}`。
+  按 claude-api 官方参考，`budget_tokens` 在 Sonnet 5 / Sonnet 5.5 / Opus 5.5 / Opus 5 / Haiku 5.5 / Fable 5.x 上
+  **已移除，发了直接 400**；当前生效的写法是 `thinking: {type: "adaptive", display: "summarized"}`，深度用
+  `output_config: {effort: ...}` 控制。现在能跑，是因为中转站（llmapi.pro）对这个字段做了兼容——
+  `agent_turn.py` 的实测表是在中转站上测的，不代表官方 API。
+- **改法**：改成 adaptive + 显式 effort；重跑 docstring 里那组实测（官方 API 与中转站各一遍），确认
+  「thinking 吃光 max_tokens、正文 0 字」的老问题在 adaptive 下不复现（effort 不是硬上限，可能要配合调 `MAX_OUTPUT_TOKENS`）。
+- **顺带核对**：
+  - 模型 ID：`claude-sonnet-5`、`claude-haiku-5-5` 在官方 API 上有效；当前 Sonnet 是 `claude-sonnet-5-5`。
+  - 服务端搜索 `web_search_20260209` 在 Sonnet 5 / 5.5、Opus 5.5 上可用，**Haiku 5.5 不在 20260209 的支持列表里**——
+    `config.search_model` 默认 `claude-sonnet-5`，不受影响；但它是部署级配置、用户改不了，直连时也照样用它。
+  - 官方 API 上 web search 是否需要在 Console 里先给组织开启 [未核实]，失败表现是静默的（HTTP 200、没有结果块）。
+  - 设置页「中转站地址」的文案要补一句「直连官方留空」（前端改动）。
+
+### BE-18. 支持任意模型：加一条 OpenAI 兼容通路
+
+- **要什么**：保留现有 Anthropic Messages 通路不动，新增一条 **OpenAI 兼容 Chat Completions** 通路，覆盖 GPT、DeepSeek、
+  通义千问、Kimi、智谱、OpenRouter、Ollama、vLLM、Gemini 兼容端点等。用已装的 `openai` SDK（嵌入已在用），
+  **不引入 LiteLLM**：LiteLLM 官方文档自己标注了「Anthropic 扩展思考 + 工具调用」与 OpenAI 兼容格式不完全兼容，
+  而这正是本项目主循环的核心链路。
+- **字面意义的「任意模型」做不到**：模型至少要支持工具调用、上下文够长、能稳定按格式输出 `[n]` 引用与 JSON。
+- **要改的地方**：
+  1. **凭据**：`provider_credentials` 加 `protocol`（`anthropic` | `openai_compatible`），字段名去掉 `anthropic_` 前缀
+     或另起一组；迁移要向后兼容。两条硬边界照旧：key 与 base_url 成对解析（`credentials._pair`），
+     base_url 写入过 `validate_base_url`（SSRF）。client 缓存按 `(protocol, key, base_url)` 分桶。
+  2. **请求构造**（`agent_turn._build_turn_request`）：按协议分支。OpenAI 通路不发 `thinking`，工具定义转 OpenAI 的
+     `tools: [{type: "function", function: {...}}]`。
+  3. **流式解析**：另写一份——工具调用参数分段到达要自己拼；DeepSeek / Kimi 等的 `reasoning_content` 可接到
+     「AI 正在想什么」，没有就不显示。
+  4. **多轮回传**：OpenAI 通路没有 thinking signature 约束，但 `tool` 角色消息格式不同。
+  5. **错误分类**：`classify_llm_error` 补 openai SDK 的异常类型（仍按**类型**分档，不按字符串）。
+  6. **服务端搜索兜底**：只有 Claude 有；OpenAI 通路只走 Tavily → Firecrawl，两级都失败如实报错。
+  7. **Supervisor / Analyst / 引用校验**（`stages.py`、`faithfulness.py`）：同样按协议分支；它们依赖 JSON 结构化输出，
+     要在几款主流模型上实测稳定性。
+  8. **能力检测接口**：`POST /api/v1/settings/credentials/test` 发一次带工具的小请求，返回
+     `{ok, supports_tools, error_code}`；不支持工具调用时设置页直接提示「这个模型不能用于研究」。
+- **前端**（阶段内可先做）：设置页加「协议」选择与「测试连接」；接口未就绪前如实标「即将支持」。
+
 ## 本轮破例记录（2026-11-29）
 
 **「涉及后端的功能一律不写后端代码」这条约定，在联网搜索这一条上被用户明确推翻了。**
