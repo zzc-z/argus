@@ -58,7 +58,7 @@ export function CollapsibleComposer({
   // 收回后完整框被胶囊替换（卸载），焦点随之离开，不需要手动 blur。
   useCollapseOnScroll(scrollRef, pinned && value === '', pinTopRef, () => setPinned(false))
 
-  const compact = away && !pinned && value === '' && !disabled
+  const compact = away === true && !pinned && value === '' && !disabled
 
   const expand = () => {
     pinTopRef.current = scrollRef.current?.scrollTop ?? 0
@@ -71,36 +71,43 @@ export function CollapsibleComposer({
   return (
     // 吸底区域铺一层由透明渐到面板底色的背景：没有它，免责文案与输入框
     // 下方的空隙会直接叠在滚动的正文上，两行字压在一起看不清。
-    <div className="sticky bottom-0 mt-auto bg-linear-to-b from-transparent to-panel to-40% px-12 pt-6 pb-5">
-      <m.div
-        layout
-        transition={JELLY}
-        className={compact ? 'mx-auto w-[300px]' : 'mx-auto w-full max-w-[760px]'}
-      >
-        <AnimatePresence mode="popLayout" initial={false}>
-          {compact ? (
-            <m.button
-              key="pill"
-              type="button"
-              {...FADE}
-              onClick={expand}
-              className="flex h-11 w-full cursor-text items-center gap-3 rounded-pill bg-glass pr-1.5 pl-5 text-left text-[14px] text-body-secondary shadow-glass backdrop-blur-[30px] backdrop-saturate-170"
-            >
-              <span className="flex-1">继续追问…</span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-btn-primary text-btn-primary-text">
-                <SendIcon size={14} strokeWidth={2.3} />
-              </span>
-            </m.button>
-          ) : (
-            <m.div key="full" {...FADE}>
-              <PromptInput {...inputProps} />
-              <p className="mt-2 mb-0 text-center text-[12px] text-body-tertiary">
-                内容由 AI 生成，结论请以引用原文为准
-              </p>
-            </m.div>
-          )}
-        </AnimatePresence>
-      </m.div>
+    <div className="bg-linear-to-b to-panel sticky bottom-0 mt-auto from-transparent to-40% px-12 pb-5 pt-6">
+      {/* 首次测量前不知道该是完整框还是胶囊：先占位不显示。否则先渲染完整框、
+          测量后再切成胶囊，会带着切换动画「闪一下」（进入长报告时必现）。
+          测量完成时整棵 m.div 才首次挂载，AnimatePresence initial={false}，不播动画。 */}
+      {away === null ? (
+        <div aria-hidden="true" className="invisible mx-auto h-11 w-full max-w-[760px]" />
+      ) : (
+        <m.div
+          layout
+          transition={JELLY}
+          className={compact ? 'mx-auto w-[300px]' : 'mx-auto w-full max-w-[760px]'}
+        >
+          <AnimatePresence mode="popLayout" initial={false}>
+            {compact ? (
+              <m.button
+                key="pill"
+                type="button"
+                {...FADE}
+                onClick={expand}
+                className="rounded-pill bg-glass text-body-secondary shadow-glass backdrop-saturate-170 flex h-11 w-full cursor-text items-center gap-3 pl-5 pr-1.5 text-left text-[14px] backdrop-blur-[30px]"
+              >
+                <span className="flex-1">继续追问…</span>
+                <span className="bg-btn-primary text-btn-primary-text flex h-8 w-8 items-center justify-center rounded-full">
+                  <SendIcon size={14} strokeWidth={2.3} />
+                </span>
+              </m.button>
+            ) : (
+              <m.div key="full" {...FADE}>
+                <PromptInput {...inputProps} />
+                <p className="text-body-tertiary mb-0 mt-2 text-center text-[12px]">
+                  内容由 AI 生成，结论请以引用原文为准
+                </p>
+              </m.div>
+            )}
+          </AnimatePresence>
+        </m.div>
+      )}
     </div>
   )
 }
@@ -110,12 +117,13 @@ export function CollapsibleComposer({
  *
  * 观察末尾的哨兵元素：滚动、内容长高都会改变它与视口的相对位置，
  * IntersectionObserver 一并覆盖；首次 observe 也会回调，拿到初始状态。
+ * 回调之前返回 `null`（还不知道），调用方据此先不渲染，避免猜错再切换。
  */
 function useAwayFromBottom(
   scrollRef: RefObject<HTMLDivElement | null>,
   bottomRef: RefObject<HTMLDivElement | null>,
-): boolean {
-  const [away, setAway] = useState(false)
+): boolean | null {
+  const [away, setAway] = useState<boolean | null>(null)
 
   useEffect(() => {
     const sentinel = bottomRef.current
