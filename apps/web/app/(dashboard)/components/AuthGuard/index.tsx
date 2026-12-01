@@ -3,18 +3,8 @@
 import * as React from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 
-import { LoaderFrame, SkeletonBlock, SkeletonToolbar } from '@/components/argus'
+import { PageSkeleton } from '@/app/(dashboard)/components/PageSkeleton'
 import { useUser } from '@/lib/auth'
-
-import { ExploreSkeleton } from '../../explore/components/ExploreSkeleton'
-import { GraphSkeleton } from '../../graph/components/GraphSkeleton'
-import { LibrarySkeleton } from '../../library/components/LibrarySkeleton'
-import { OverviewPageSkeleton } from '../../overview/components/OverviewPageSkeleton'
-import { ReportSkeleton } from '../../report/[id]/components/ReportSkeleton'
-import { ReportsSkeleton } from '../../reports/components/ReportsSkeleton'
-import { SettingsSkeleton } from '../../settings/components/SettingsSkeleton'
-import { SpaceDetailSkeleton } from '../../spaces/components/SpaceDetailSkeleton'
-import { SpacesSkeleton } from '../../spaces/components/SpacesSkeleton'
 
 /**
  * 登录守卫。包在 dashboard 的 chrome **外面**，只在没登录时介入。
@@ -118,38 +108,6 @@ function FullPageSkeleton() {
       </div>
     </div>
   )
-}
-
-/** 路径 → 该页的专属骨架。只认改版页；其余路径（旧页、404）回落到工具栏轮廓 + 一块通用占位。 */
-function PageSkeleton({ pathname }: { pathname: string }) {
-  const [, first = '', second] = pathname.split('/')
-  switch (first) {
-    case 'explore':
-      return <ExploreSkeleton />
-    case 'report':
-      return <ReportSkeleton />
-    case 'reports':
-      return <ReportsSkeleton />
-    case 'library':
-      return <LibrarySkeleton />
-    case 'settings':
-      return <SettingsSkeleton />
-    case 'spaces':
-      return second ? <SpaceDetailSkeleton /> : <SpacesSkeleton />
-    case 'graph':
-      return <GraphSkeleton />
-    case 'overview':
-      return <OverviewPageSkeleton />
-    default:
-      return (
-        <>
-          <SkeletonToolbar />
-          <LoaderFrame label="正在加载…" className="px-12 pt-6">
-            <SkeletonBlock className="mx-auto h-48 max-w-[760px] rounded-card" />
-          </LoaderFrame>
-        </>
-      )
-  }
 }
 
 /**
