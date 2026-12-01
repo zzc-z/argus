@@ -32,6 +32,8 @@ export interface ToolbarProps {
   onAdd?: () => void
   /** 搜索框的输入。 */
   onSearch?: (value: string) => void
+  /** 受控值。不传 = 搜索框自己管（行为不变）；传了页面才能从外面清空它。 */
+  searchValue?: string
 }
 
 export function Toolbar({
@@ -45,6 +47,7 @@ export function Toolbar({
   addLabel = '',
   onAdd,
   onSearch,
+  searchValue,
 }: ToolbarProps) {
   return (
     // sticky：面板自己滚（AppShell 的 overflow-y-auto），工具栏钉在面板顶部，
@@ -92,6 +95,7 @@ export function Toolbar({
             type="search"
             placeholder={searchPlaceholder}
             aria-label={searchPlaceholder}
+            value={searchValue}
             onChange={(e) => onSearch?.(e.target.value)}
             className="min-w-0 flex-1 border-0 bg-transparent text-title outline-none placeholder:text-toolbar-search-text"
           />

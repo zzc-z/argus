@@ -18,6 +18,7 @@
 import { useRouter } from 'next/navigation'
 import { use, useEffect, useRef, useState } from 'react'
 
+import { ReportFeedback } from '@/components/argus/FeedbackButtons'
 import { Toolbar } from '@/components/shell/Toolbar'
 import { fetchReport, type ReportCitationV, type ReportDetailV } from '@/lib/api/reports'
 import type { ReferenceV } from '@/lib/api/sse'
@@ -28,6 +29,8 @@ import { ReportBody, type DoubtInfo, type ReportCitation } from '../../explore/c
 import { SourceList } from '../../explore/components/SourceList'
 import { SLASH_COMMANDS, type SlashCommand } from '../../explore/constants'
 import { formatDuration } from '../../explore/formatElapsed'
+
+import { ReportSkeleton } from './components/ReportSkeleton'
 
 /**
  * 加载结果 + 它属于哪个 id。加载中从 `loadedFor !== reportId` 推导，
@@ -75,9 +78,8 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
   }, [reportId, idValid])
 
   if (!idValid) return <PageState title="报告" text="报告编号无效" alert />
-  if (!result || result.loadedFor !== reportId) {
-    return <PageState title="报告" text="正在加载报告…" />
-  }
+  if (!result || result.loadedFor !== reportId) return <ReportSkeleton />
+
   if (result.kind === 'error') {
     return <PageState title="报告" text={`报告加载失败：${result.message}`} alert />
   }
@@ -157,11 +159,15 @@ function ReportView({ report }: { report: ReportDetailV }) {
 
           <article className="relative mt-[26px]" aria-label="研究报告">
             <ReportBody
+              key={`body-${report.id}`}
               text={report.content}
               citations={citationMap}
               onSelectCitation={prefetch}
               doubtful={NO_DOUBTS}
             />
+            {/* 换一篇报告时重置选中态；BE-5 未就绪，暂不保存。 */}
+            {/* 与上面的 ReportBody 是兄弟节点，key 要加前缀区分，否则同为 report.id 会冲突。 */}
+            <ReportFeedback key={`feedback-${report.id}`} />
             <SourceList text={report.content} citations={references} doubtful={NO_DOUBTS} />
           </article>
           {/* 报告末尾的哨兵：追问框据它判断用户是否读到底。 */}
@@ -184,7 +190,7 @@ function ReportView({ report }: { report: ReportDetailV }) {
   )
 }
 
-/** 加载中 / 出错：外壳不变，正文位置一行字。 */
+/** 出错：外壳不变，正文位置一行字。 */
 function PageState({ title, text, alert = false }: { title: string; text: string; alert?: boolean }) {
   return (
     <div className="flex h-full flex-col">

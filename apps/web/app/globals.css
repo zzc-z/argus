@@ -149,6 +149,33 @@
   --color-emerald-600: #059669;
   --color-purple-400: #c084fc;
   --color-neutral-400: #a3a3a3;
+
+  /* ── 加载态（components/argus/Loader）────────────────────────
+     Tailwind 内置的 animate-pulse 是呼吸式闪烁（设计规范明确不要），
+     内置项里也没有「延迟出现」与扫光，所以补这两条。
+     loader-in：等 0.2s 再用 --dur-fold 淡入——短于 0.2s 的加载根本不露面，
+     避免一闪而过；fill-mode both 让它在等待期间保持透明。
+     loader-shimmer：一道柔光从左扫到右，起止位置都在可视区外（按 250% 背景宽算）。 */
+  --animate-loader-in: loader-in var(--dur-fold) var(--ease-out) 0.2s both;
+  --animate-loader-shimmer: loader-shimmer 1.8s ease-in-out infinite;
+
+  @keyframes loader-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes loader-shimmer {
+    from {
+      background-position: 125% 0;
+    }
+    to {
+      background-position: -25% 0;
+    }
+  }
 }
 
 /*
@@ -268,6 +295,29 @@ body {
 .tech-dot-pattern {
   background-image: radial-gradient(rgba(112, 57, 249, 0.18) 1.2px, transparent 1.2px);
   background-size: 24px 24px;
+}
+
+/* ── 细滚动条（来源卡引文区等窄容器） ──
+   Firefox 用 `scrollbar-width` / `scrollbar-color`，Chromium / Safari 用伪元素。
+   写在这里而不是 Tailwind 变体：伪元素变体（`::-webkit-scrollbar:`）在
+   Tailwind v4 里要写成静态类名才被扫到，拼接的字符串常量扫不到。 */
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--text-tertiary) transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background-color: var(--text-tertiary);
 }
 
 /* ── Status / badge / pill — 强制一行展示，禁止换行 ── */

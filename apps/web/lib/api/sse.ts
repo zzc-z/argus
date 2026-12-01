@@ -137,6 +137,25 @@ export interface ReferenceV {
    * **由后端算好**：拼法要跟「什么算一组」保持一致。
    */
   version_label?: string
+  /**
+   * 用户资料的上传时间（ISO 8601 UTC）。公开来源没有。
+   *
+   * **后端待补（BE-4，`docs/TODO-backend.md`）**：现在后端不下发，前端有就显示。
+   */
+  uploaded_at?: string
+  /**
+   * 公开网页的发布日期。网页没有发布日期就不给——不用检索时间冒充。
+   *
+   * **后端待补（BE-4）**：同上，有才显示。
+   */
+  published_at?: string
+  /**
+   * 来源出处：`web` 联网搜索，`upload` 上传的文件，`url_import` 网址导入的资料。
+   *
+   * **后端未下发，见 `docs/TODO-backend.md`**：没有它时前端只能靠 `url` 是否为空判断，
+   * 「网址导入」的资料会被当成网页。有值就以它为准（`citationTargetOf`）。
+   */
+  origin?: 'web' | 'upload' | 'url_import'
 }
 
 /**

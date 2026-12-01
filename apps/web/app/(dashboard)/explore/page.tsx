@@ -707,7 +707,7 @@ export default function ExplorePage() {
           chunk.page != null
             ? `第 ${chunk.page} 页 · 第 ${chunk.chunk_index + 1} 块`
             : `第 ${chunk.chunk_index + 1} 块`
-        setSourceText({ kind: 'ready', title: label, body: chunk.content })
+        setSourceText({ kind: 'ready', title: label, body: chunk.content, citation })
         // 同一片原文也给来源卡用——角标悬停弹出的那张卡。
         setCitationBodies((prev) =>
           prev[citation.chunk_id] === chunk.content

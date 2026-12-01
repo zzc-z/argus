@@ -3,8 +3,11 @@
 import { useState } from 'react'
 import { Braces, FileText, Wrench, X, type LucideIcon } from 'lucide-react'
 
+import { SourcePreview } from '@/components/argus/SourcePreview'
+
 import type { ToolCall } from '../../constants'
 import type { InspectorPayload, SourceTextState } from '../../inspector'
+import { previewTargetOf, type PreviewTarget } from '../../sources'
 
 type InspectorTab = 'State' | 'Tools'
 
@@ -36,13 +39,21 @@ export function InspectorDrawer({
   onClose,
 }: InspectorDrawerProps) {
   const [tab, setTab] = useState<InspectorTab>('State')
+  // 资料预览抽屉叠在本抽屉之上。本抽屉自己没有 Esc 监听，Esc 只会关最上层的预览；
+  // `target` 在关闭后保留，退场动画期间预览内容不闪。
+  const [preview, setPreview] = useState<{ target: PreviewTarget | null; open: boolean }>({
+    target: null,
+    open: false,
+  })
+  const readyCitation = sourceText.kind === 'ready' ? sourceText.citation : undefined
 
+  // aside 的 inert：关闭时把整块内容移出可交互树。
+  //
+  // 只用 aria-hidden 不够——它只影响读屏，键盘 Tab 仍能聚焦到抽屉里的
+  // 按钮，于是键盘用户会 Tab 到一个看不见的控件上（WCAG 2.4.3 / 4.1.2）。
+  // inert 一次性解决：不可聚焦、不可点击、不可被读屏访问。
   return (
-    // inert：关闭时把整块内容移出可交互树。
-    //
-    // 只用 aria-hidden 不够——它只影响读屏，键盘 Tab 仍能聚焦到抽屉里的
-    // 按钮，于是键盘用户会 Tab 到一个看不见的控件上（WCAG 2.4.3 / 4.1.2）。
-    // inert 一次性解决：不可聚焦、不可点击、不可被读屏访问。
+    <>
     <aside
       aria-label="详情"
       aria-hidden={!open}
@@ -72,9 +83,31 @@ export function InspectorDrawer({
 
       <div className="flex min-h-0 flex-1">
         <TabStrip tab={tab} onTabChange={setTab} />
-        <ContentArea tab={tab} payload={payload} toolCalls={toolCalls} sourceText={sourceText} />
+        <ContentArea
+          tab={tab}
+          payload={payload}
+          toolCalls={toolCalls}
+          sourceText={sourceText}
+          onPreview={
+            readyCitation
+              ? () => setPreview({ target: previewTargetOf(readyCitation), open: true })
+              : undefined
+          }
+        />
       </div>
     </aside>
+    <SourcePreview
+      sourceId={preview.target?.sourceId ?? null}
+      open={preview.open}
+      onClose={() => setPreview((prev) => ({ ...prev, open: false }))}
+      {...(preview.target
+        ? {
+            highlightChunkId: preview.target.highlightChunkId,
+            ...(preview.target.webSummary ? { webSummary: preview.target.webSummary } : {}),
+          }
+        : {})}
+    />
+    </>
   )
 }
 
@@ -112,9 +145,10 @@ interface ContentAreaProps {
   payload: InspectorPayload
   toolCalls: ToolCall[]
   sourceText: SourceTextState
+  onPreview: (() => void) | undefined
 }
 
-function ContentArea({ tab, payload, toolCalls, sourceText }: ContentAreaProps) {
+function ContentArea({ tab, payload, toolCalls, sourceText, onPreview }: ContentAreaProps) {
   const label = TABS.find((t) => t.id === tab)?.label ?? ''
 
   return (
@@ -125,7 +159,7 @@ function ContentArea({ tab, payload, toolCalls, sourceText }: ContentAreaProps) 
       </div>
 
       {/* 原文区。只在点开角标后出现——它是引用溯源的一部分，不是常驻控件。 */}
-      {sourceText.kind === 'none' ? null : <SourceTextBlock state={sourceText} />}
+      {sourceText.kind === 'none' ? null : <SourceTextBlock state={sourceText} onPreview={onPreview} />}
 
       {tab === 'Tools' ? (
         <ToolList toolCalls={toolCalls} />
@@ -189,7 +223,13 @@ function ToolList({ toolCalls }: { toolCalls: ToolCall[] }) {
  * 位置放在 JSON 之上：它回答的是「这条引用到底引了什么」，比 JSON 溯源更靠前
  * ——用户点角标的第一反应是看原文，不是看字段。
  */
-function SourceTextBlock({ state }: { state: SourceTextState }) {
+function SourceTextBlock({
+  state,
+  onPreview,
+}: {
+  state: SourceTextState
+  onPreview: (() => void) | undefined
+}) {
   return (
     <div className="mb-4 rounded-row bg-subtle p-3">
       <div className="mb-1.5 flex items-center gap-1.5 text-[12.5px]">
@@ -208,6 +248,15 @@ function SourceTextBlock({ state }: { state: SourceTextState }) {
         <p className="m-0 border-l-2 border-evidence pl-2.5 text-[13px] leading-5 whitespace-pre-wrap text-body">
           {state.body}
         </p>
+      ) : null}
+      {state.kind === 'ready' && onPreview ? (
+        <button
+          type="button"
+          onClick={onPreview}
+          className="mt-2 cursor-pointer rounded-[3px] border-0 bg-transparent p-0 text-[12.5px] text-evidence-text hover:underline focus-visible:outline-2 focus-visible:outline-evidence"
+        >
+          查看全文
+        </button>
       ) : null}
     </div>
   )

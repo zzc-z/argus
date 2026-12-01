@@ -80,6 +80,13 @@ export async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
+  // 只在有请求体时声明 JSON：跨域（3000→8000）下 GET 带 `Content-Type: application/json`
+  // 会变成非简单请求，每个新 URL 多一次 OPTIONS 预检。FormData 不能设——
+  // 浏览器要自己带 multipart boundary。调用方显式给了 Content-Type 就不覆盖。
+  const headers = new Headers(init.headers)
+  if (init.body != null && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
+  }
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     credentials: 'include',
@@ -88,10 +95,7 @@ export async function apiFetch<T>(
     // 200 变 401），复用旧响应会让 AuthGuard 拿着过期结论把已登录用户踢回
     // 登录页。放在 spread 之后是有意的——不允许调用方覆盖。
     cache: 'no-store',
-    headers: {
-      'Content-Type': 'application/json',
-      ...init.headers,
-    },
+    headers,
   }).catch(asNetworkError)
 
   if (!res.ok) {

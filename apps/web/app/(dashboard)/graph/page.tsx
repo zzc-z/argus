@@ -33,6 +33,7 @@ import { GraphProgressCard } from './components/GraphProgressCard'
 import { GraphStage } from './components/GraphStage'
 import { GraphView, type GraphViewHandle } from './components/GraphView'
 import { IdleBanner } from './components/IdleBanner'
+import { useBoardPrefs } from './lib/boardPrefs'
 import { DETAIL_INSET, KIND_LABEL, researchKey, sourceKey, type GraphNode, type NodeKind } from './lib/build'
 import { GRAPH_REPORT_LIMIT, useGraphData, type Graph } from './lib/useGraphData'
 
@@ -270,11 +271,15 @@ function Notices({
 type Board = ReturnType<typeof useBoard>
 
 /** 筛选与选中状态。可见集合直接由它们算出来；选中的节点被筛掉时视为没选中。 */
-function useBoard(nodes: readonly GraphNode[], initialSpace: string) {
-  const [shown, setShown] = useState<Record<NodeKind, boolean>>(ALL_SHOWN)
-  const [showIdle, setShowIdle] = useState(true)
-  const [linkDistance, setLinkDistance] = useState(90)
-  const [spaceId, setSpaceId] = useState(initialSpace)
+function useBoard(nodes: readonly GraphNode[], urlSpace: string) {
+  const { user } = useUser()
+  const { spaces } = useSpaces(user?.id)
+  const { prefs, update } = useBoardPrefs(user?.id)
+  const { shown, showIdle, linkDistance } = prefs
+  // 空间优先级：本次手动选的 > URL 的 `?space=` > 本地记忆；对不上现有空间（已删除）就当「全部空间」。
+  const [chosenSpace, setChosenSpace] = useState<string | null>(null)
+  const wantedSpace = chosenSpace ?? (urlSpace || prefs.spaceId)
+  const spaceId = spaces.some((s) => s.id === wantedSpace) ? wantedSpace : ''
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const visible = visibleOf(nodes, shown, showIdle)
   const activeId = selectedId !== null && visible.has(selectedId) ? selectedId : null
@@ -289,17 +294,17 @@ function useBoard(nodes: readonly GraphNode[], initialSpace: string) {
 
   return {
     shown,
-    toggleKind: (kind: NodeKind) => setShown((prev) => ({ ...prev, [kind]: !prev[kind] })),
+    toggleKind: (kind: NodeKind) => update((p) => ({ ...p, shown: { ...p.shown, [kind]: !p.shown[kind] } })),
     showIdle,
-    toggleIdle: () => setShowIdle((prev) => !prev),
-    showAll: () => {
-      setShown(ALL_SHOWN)
-      setShowIdle(true)
-    },
+    toggleIdle: () => update((p) => ({ ...p, showIdle: !p.showIdle })),
+    showAll: () => update((p) => ({ ...p, shown: ALL_SHOWN, showIdle: true })),
     linkDistance,
-    setLinkDistance,
+    setLinkDistance: (value: number) => update((p) => ({ ...p, linkDistance: value })),
     spaceId,
-    setSpaceId,
+    setSpaceId: (id: string) => {
+      setChosenSpace(id)
+      update((p) => ({ ...p, spaceId: id }))
+    },
     activeId,
     setSelectedId,
     visible,

@@ -154,10 +154,12 @@ export function uploadSourceVersion(
 ): Promise<SourceV> {
   const form = new FormData()
   form.append('file', file)
-  // **不能用 apiFetch**：它无条件设 `Content-Type: application/json`，
-  // FormData 带上这个头就没有 multipart boundary，后端解析不出 file → 422。
-  // 跟 uploadSource 一样用裸 fetch（不设 Content-Type，让浏览器自己带
-  // 带 boundary 的那一个）。
+  // 用裸 fetch 而不是 apiFetch：**不设 `Content-Type`**，让浏览器自己带
+  // 带 boundary 的那个 `multipart/form-data`。手写这个头会让 boundary 丢掉，
+  // 服务端解析不出 file → 422。
+  //
+  // （`apiFetch` 现在也会跳过 FormData 不加 JSON 头，所以它**也能用**；
+  // 这里保持裸 fetch 是为了让「不设 Content-Type」这件事一眼看得见。）
   return fetch(`${API_BASE}/api/v1/sources/${sourceId}/versions`, {
     method: 'POST',
     credentials: 'include',
@@ -218,9 +220,12 @@ async function detailOf(res: Response): Promise<string> {
 /**
  * 上传一个文件建源。
  *
- * 用裸 `fetch` 而不是 `apiFetch`：后者按 `Content-Type: application/json`
- * 发请求体，而这里必须是浏览器自己带 boundary 的 `multipart/form-data`。
- * 手写 `Content-Type` 反而会让 boundary 丢掉，服务端解析失败。
+ * 用裸 `fetch` 而不是 `apiFetch`：这里必须让浏览器自己带 boundary 的
+ * `multipart/form-data`。手写 `Content-Type` 反而会让 boundary 丢掉，
+ * 服务端解析失败。
+ *
+ * （`apiFetch` 现在也会跳过 FormData 不加 JSON 头，所以它**也能用**；
+ * 这里保持裸 fetch 是为了让「不设 Content-Type」这件事一眼看得见。）
  *
  * 立刻返回 201 + `status: "pending"`——摄取是后台任务，前端要拿 `id`
  * 去轮询 `fetchSource`，不能等它跑完。
@@ -321,12 +326,43 @@ export async function fetchChunks(sourceId: number, signal?: AbortSignal): Promi
   const cached = chunkCache.get(sourceId)
   if (cached) return cached
 
-  const chunks = await apiFetch<Chunk[]>(`/api/v1/sources/${sourceId}/chunks`, { signal })
-  chunkCache.set(sourceId, chunks)
+  const chunks = await (inflightChunks.get(sourceId) ?? startChunksRequest(sourceId))
+  // 共享请求不带 signal（见 startChunksRequest）：调用方 abort 后，等请求结束再以
+  // AbortError 拒绝，与原先「abort 即抛」的调用约定一致
+  signal?.throwIfAborted()
   return chunks
+}
+
+/**
+ * 进行中的全量切片请求。sourceId → 那次请求的 Promise。
+ *
+ * 缓存只在响应回来后才有；响应回来之前同一份资料被再要一次（预览抽屉与引用角标
+ * 同时点开），就会并发发出两次可达百 MB 的全量请求。这里让后来者复用同一个请求，
+ * 结束（成功或失败）后移除，失败的请求不会被缓住。
+ */
+const inflightChunks = new Map<number, Promise<Chunk[]>>()
+
+/**
+ * 发起共享请求。**不带调用方的 signal**：请求被多个调用方共用，
+ * 某一方卸载时 abort 会连累其他等待者；请求照常跑完并写入缓存，不白费。
+ * 代价：调用方 abort 后网络请求不会被取消。
+ */
+function startChunksRequest(sourceId: number): Promise<Chunk[]> {
+  const request: Promise<Chunk[]> = apiFetch<Chunk[]>(`/api/v1/sources/${sourceId}/chunks`)
+    .then((chunks) => {
+      // 请求期间缓存被清过（登出 / 重新提问）就不能再写：那是上一位用户的数据
+      if (inflightChunks.get(sourceId) === request) chunkCache.set(sourceId, chunks)
+      return chunks
+    })
+    .finally(() => {
+      if (inflightChunks.get(sourceId) === request) inflightChunks.delete(sourceId)
+    })
+  inflightChunks.set(sourceId, request)
+  return request
 }
 
 /** 提问开始时清缓存——上一轮的资料可能已被重摄取。 */
 export function clearChunkCache(): void {
   chunkCache.clear()
+  inflightChunks.clear()
 }

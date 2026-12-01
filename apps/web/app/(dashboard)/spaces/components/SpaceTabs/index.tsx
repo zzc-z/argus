@@ -13,6 +13,7 @@ import { groupThreads, readableQuestion, type ResearchThread } from '@/lib/resea
 import { formatDuration } from '../../../explore/formatElapsed'
 import { LibraryFileIcon } from '../../../library/components/LibraryFileIcon'
 import { rowTimeOf } from '../../../reports/lib/dates'
+import { SpaceRowsSkeleton } from '../SpaceDetailSkeleton'
 
 /**
  * 空间详情页的「研究 / 资料」标签页。「结论」还没有数据来源，显示为不可用。
@@ -146,7 +147,7 @@ function ReportRows({
   onAdd: () => void
   onRemove: (ids: number[]) => void
 }) {
-  if (!reports) return <Quiet>正在加载研究…</Quiet>
+  if (!reports) return <SpaceRowsSkeleton label="正在加载研究…" />
   if (reports.length === 0) {
     return (
       <InlineEmpty
@@ -210,7 +211,7 @@ function SourceRows({
   onAdd: () => void
   onRemove: (id: number) => void
 }) {
-  if (!sources) return <Quiet>正在加载资料…</Quiet>
+  if (!sources) return <SpaceRowsSkeleton label="正在加载资料…" />
   if (sources.length === 0) {
     return (
       <InlineEmpty
@@ -273,8 +274,4 @@ function InlineEmpty({
       </button>
     </div>
   )
-}
-
-function Quiet({ children }: { children: ReactNode }) {
-  return <p className="my-8 text-center text-[13px] text-body-tertiary">{children}</p>
 }

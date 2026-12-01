@@ -3,6 +3,7 @@
 import { FOCUS_RING, HOVER_BG } from '@/components/shell/styles'
 import type { Space } from '@/lib/research/spaces'
 
+import { LINK_DISTANCE_MAX, LINK_DISTANCE_MIN } from '../../lib/boardPrefs'
 import { KIND_DOT, KIND_LABEL, type NodeKind } from '../../lib/build'
 
 /**
@@ -100,8 +101,8 @@ export function GraphFilters({
         连线长度
         <input
           type="range"
-          min={50}
-          max={160}
+          min={LINK_DISTANCE_MIN}
+          max={LINK_DISTANCE_MAX}
           value={linkDistance}
           onChange={(e) => onLinkDistanceChange(Number(e.target.value))}
           className="min-w-0 flex-1 accent-[var(--green)]"

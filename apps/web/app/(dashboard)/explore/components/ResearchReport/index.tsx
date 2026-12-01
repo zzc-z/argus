@@ -2,6 +2,8 @@
 
 import Link from 'next/link'
 
+import { ReportFeedback } from '@/components/argus/FeedbackButtons'
+
 import type { Citation } from '../../constants'
 import { formatElapsed } from '../../formatElapsed'
 import {
@@ -144,6 +146,9 @@ export function ResearchReport({
         doubtfulSentences={doubtfulSentences}
         streaming={runState === 'running'}
       />
+
+      {/* 整份报告的点赞点踩：研究完成后才出现；BE-5 未就绪，暂不保存（组件里已写明）。 */}
+      {runState === 'completed' && streamedText.length > 0 ? <ReportFeedback /> : null}
 
       {/* 用户上滚后暂停跟随，给一个回到底部的入口——主流项目
           （ChatGPT / Claude）的标准交互。没有它的话，被推走的

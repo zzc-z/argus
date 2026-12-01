@@ -43,12 +43,18 @@ export function useViewport({ svgRef, positions, visible, settled, leftInset, ri
     const points = [...positions].flatMap(([id, p]) => (visible.has(id) ? [p] : []))
     if (rect && points.length > 0) setView(fittedView(points, rect, leftInset, rightInset))
   }
-  // 布局第一次稳定时自动适应一次（用户已经动过视图就不抢）。
-  const onSettled = useEffectEvent(() => {
+  // 自动适应（用户已经动过视图就不抢）。
+  const autoFit = useEffectEvent(() => {
     if (!userMovedRef.current) applyFit()
   })
+  // 布局散开的过程中视图跟着适应：否则初始视图是 (0,0)，节点先挤在画布左上角，
+  // 等布局稳定（约 3 秒）才整体「跳」进画面，看起来像图加载了两次。
   useEffect(() => {
-    if (settled) onSettled()
+    if (!settled && positions.size > 0) autoFit()
+  }, [positions, settled])
+  // 布局第一次稳定时再适应一次，收个尾。
+  useEffect(() => {
+    if (settled) autoFit()
   }, [settled])
 
   useWheelZoom(svgRef, (factor, px, py) => moveView((v) => zoomed(v, factor, px, py)))

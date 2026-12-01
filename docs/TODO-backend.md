@@ -405,6 +405,52 @@ schema 与 ORM 声明**完全一致**（含新列）。
 - **注意**：按天分桶要按用户时区（前端传 `tz`，或返回 UTC 时间戳由前端分桶），否则跨零点的研究会算错天。
   旧的 `/dashboard` 页没有入口，概览上线后可以替换它。
 
+## 五、资料预览与加载性能（2026-11-30 前端排查得出，后端未改）
+
+前端已做：资料预览抽屉（用 `/sources/{id}` + `/chunks` 拼回解析后的正文）、来源卡文件名跳资料库
+（`/library?source=<id>`）、`fetchChunks` 进行中请求去重、GET 不再带 `Content-Type`（省掉预检）、
+侧边栏不再每次换页重拉。下面是只能后端做的部分。
+
+### BE-12. 原始文件下载
+
+- **要什么**：`GET /api/v1/sources/{id}/file`，走 `_owned` 校验归属；`storage_path` 为空（联网来源）
+  或文件不在返回 404。`Content-Type` 按 `source_type`（pdf → `application/pdf`；docx → 对应 MIME；
+  html / text → `text/plain; charset=utf-8`）；pdf 用 `inline`，其余 `attachment`，`filename*=UTF-8''<title>`；
+  加 `X-Content-Type-Options: nosniff` 与 `Content-Security-Policy: sandbox`。
+- **为什么**：预览抽屉的「原文件」现在标「即将支持」，PDF 看不到版式。
+- **安全**：API 与前端共用 cookie，用户上传的 HTML 若按 `text/html` 内联返回就是存储型 XSS——**禁止**内联 HTML。
+
+### BE-13. 拼好的全文 / 分段取切片
+
+- **要什么**：`GET /api/v1/sources/{id}/text` 返回 `{ text, pages: [{page, start, end}], chunks: [{id, chunk_index, page, start, end}] }`
+  （全文偏移）；或给 `/chunks` 加 `offset/limit/around_chunk_id`；以及单切片 `GET /sources/{id}/chunks/{chunk_id}`。
+- **为什么**：`/chunks` 一次返回全量，大文件可能上万片；报告页悬停角标也要拉整份资料。前端
+  `lib/sourceText.ts` 的拼接因切片重叠，被引片段开头约 64 字会归到上一片显示。
+
+### BE-14. 引用带来源类别
+
+- **要什么**：`ReferenceV`（SSE reference 事件）与 `ReportCitationV` 加 `origin: 'web' | 'upload' | 'url_import'`
+  （前端类型已有可选字段，`explore/sources.ts` 的 `citationTargetOf` 有值就用）。顺带：前端 `SourceTypeV` 没有 `'web'`，
+  后端 `GET /sources/{id}` 对联网来源会返回它，补字段时一起对齐。
+- **为什么**：网址导入的用户资料也带 `url`，现在点来源卡文件名会被当成网页在新标签打开；用户定的是**跳资料库**。
+
+### BE-15. 列表接口不读正文
+
+- `GET /api/v1/reports` 用 `select(Report, …)` 取整行（`app/gateway/reports.py:103`），把 `content` 全文也读出来，
+  `ReportSummaryV` 并不需要。改 `.options(defer(Report.content))` 或只选摘要列。验收：SQL 里不出现 `reports.content`。
+
+### BE-16. `runs/latest` 没有进行中研究时不回 404
+
+- `app/gateway/research.py:249-251` 在正常的「没有 run」状态回 404，浏览器 Network / 控制台每次都有一条红色 404，
+  用户会以为出错。改成 200 + `null`（或 204），前端 `lib/api/research.ts:32` 同步改——契约变化，两边一起改。
+
+### BE-17. SQLite 开 WAL + busy_timeout
+
+- `app/db.py:28-32` 的 connect 事件只设了 `foreign_keys=ON`；业务 engine 与向量 engine（`services/vectorstore.py:185`）
+  共写同一个文件，摄取提交时会挡住 `GET /sources` 等读请求（资料库「有时卡」的可能原因之一）。两个 engine 都执行
+  `PRAGMA journal_mode=WAL` 与明确的 `busy_timeout`。先确认当前模式：`sqlite3 apps/api/argus.db 'PRAGMA journal_mode'`（[未核实]）。
+- 可选：CORS 中间件（`app/main.py:211-216`）设 `max_age`，减少 PATCH/PUT/DELETE 的预检次数。
+
 ## 本轮破例记录（2026-11-29）
 
 **「涉及后端的功能一律不写后端代码」这条约定，在联网搜索这一条上被用户明确推翻了。**

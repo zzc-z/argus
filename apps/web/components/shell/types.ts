@@ -40,6 +40,8 @@ export interface RecentThread {
    * 所以置顶 / 取消置顶都按这个 id 调接口。正在跑的那条没有（还没落盘）。
    */
   rootReportId?: number
+  /** 最新一轮的创建时间（ISO 8601），行左上角的小日期用。正在跑的那条没有。 */
+  latestAt?: string
   /** 各轮，新的在前。正在跑的那条为空数组。 */
   rounds: RecentRound[]
 }

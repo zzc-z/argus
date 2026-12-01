@@ -14,15 +14,15 @@
 
 import type { Route } from 'next'
 import Link from 'next/link'
-import { m } from 'motion/react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { LazyMotion, m, useAnimate } from 'motion/react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { Toolbar } from '@/components/shell'
 import { PILL_GHOST, PILL_PRIMARY } from '@/components/shell/styles'
 import { ApiError, reasonOf } from '@/lib/api/client'
 import { ALL_REPORTS_CAP, fetchAllReports, type AllReportsV, type ReportSummaryV } from '@/lib/api/reports'
 import { fetchSources, type SourceV } from '@/lib/api/sources'
-import { enterVariants, staggerContainer } from '@/lib/motion'
+import { enterVariants, staggerContainer, transition } from '@/lib/motion'
 
 import { readableQuestion } from '@/lib/research/threads'
 
@@ -59,6 +59,17 @@ export default function OverviewPage() {
   // 打开页面的时刻只取一次，渲染之间不漂移；区间与分桶用 `endOf` 在它之上校正。
   const [now] = useState(() => Date.now())
   const empty = data?.reports.length === 0
+  const [scope, animate] = useAnimate<HTMLDivElement>()
+  const lastRange = useRef(range)
+
+  // 切换时间段：内容就地换成新数据（不重挂载，布局不跳），只让整块从 0.4 淡回 1。
+  // 首次渲染的入场由 Dashboard 自己的 stagger 负责，这里跳过。
+  useEffect(() => {
+    if (lastRange.current === range) return
+    lastRange.current = range
+    // fire-and-forget：动画被下一次切换打断或随卸载清理都无需处理结果。
+    if (scope.current) void animate(scope.current, { opacity: [0.4, 1] }, transition)
+  }, [range, animate, scope])
 
   return (
     <div className="flex min-h-full flex-col">
@@ -73,7 +84,9 @@ export default function OverviewPage() {
             </p>
           ) : null}
           {data && !empty ? (
-            <Dashboard data={data} range={range} now={endOf(data.reports, now)} onRange={setRange} />
+            <div ref={scope}>
+              <Dashboard data={data} range={range} now={endOf(data.reports, now)} onRange={setRange} />
+            </div>
           ) : null}
           {data ? null : (
             <OverviewSkeleton total={total} failure={reason === null ? null : { reason, onRetry: retry }} />
@@ -124,22 +137,35 @@ function useOverviewData() {
   return { data, total, reason, retry }
 }
 
+/** `layoutId` 要 `domMax`；全站只带了 `domAnimation`，这里在分段控件范围内按需异步补上。 */
+const loadLayoutFeatures = () => import('./lib/motionFeatures').then((mod) => mod.default)
+
 function RangeSwitch({ value, onChange }: { value: Range; onChange: (r: Range) => void }) {
   return (
-    <fieldset className="m-0 flex min-w-0 gap-0.5 self-end rounded-pill border-0 bg-muted p-[3px]">
-      <legend className="sr-only">时间范围</legend>
-      {RANGES.map((r) => (
-        <button
-          key={r.value}
-          type="button"
-          aria-pressed={value === r.value}
-          onClick={() => onChange(r.value)}
-          className="rounded-pill px-3.5 py-1 text-[13px] text-body-secondary transition-colors hover:text-title focus-visible:outline-2 focus-visible:outline-evidence aria-pressed:bg-surface aria-pressed:font-medium aria-pressed:text-title aria-pressed:shadow-[0_0_0_0.5px_var(--ring),0_1px_2px_rgb(0_0_0/6%)]"
-        >
-          {r.label}
-        </button>
-      ))}
-    </fieldset>
+    <LazyMotion features={loadLayoutFeatures}>
+      <fieldset className="m-0 flex min-w-0 gap-0.5 self-end rounded-pill border-0 bg-muted p-[3px]">
+        <legend className="sr-only">时间范围</legend>
+        {RANGES.map((r) => (
+          <button
+            key={r.value}
+            type="button"
+            aria-pressed={value === r.value}
+            onClick={() => onChange(r.value)}
+            className="relative rounded-pill px-3.5 py-1 text-[13px] text-body-secondary transition-colors hover:text-title focus-visible:outline-2 focus-visible:outline-evidence aria-pressed:font-medium aria-pressed:text-title"
+          >
+            {value === r.value ? (
+              <m.span
+                layoutId="overview-range-pill"
+                aria-hidden
+                transition={transition}
+                className="absolute inset-0 rounded-pill bg-surface shadow-[0_0_0_0.5px_var(--ring),0_1px_2px_rgb(0_0_0/6%)]"
+              />
+            ) : null}
+            <span className="relative">{r.label}</span>
+          </button>
+        ))}
+      </fieldset>
+    </LazyMotion>
   )
 }
 

@@ -106,7 +106,8 @@ async function loadGraph(cache: Cache, signal: AbortSignal, update: Update): Pro
       done += 1
       update({ progress: { done, total } })
     })
-    if (errors.some(isUnauthorized)) return
+    // 已作废（卸载 / dev 下 StrictMode 的第一轮 / 新一轮重拉）：别再白拼一张图。
+    if (signal.aborted || errors.some(isUnauthorized)) return
     const details = ids.flatMap((id) => cache.get(id) ?? [])
     const data = buildGraph(details, sources.items)
     const failure = errors.length

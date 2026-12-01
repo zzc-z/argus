@@ -9,6 +9,7 @@ import type { SourceV } from '@/lib/api/sources'
 import type { Space } from '@/lib/research/spaces'
 
 import { LibraryFileIcon } from '../../../library/components/LibraryFileIcon'
+import { SpaceSourcesSkeleton } from '../SpaceDetailSkeleton'
 
 /**
  * 空间详情页右栏：研究要求、空间资料、知识图谱入口。
@@ -159,14 +160,22 @@ function SourceCard({ sources, onAdd }: { sources: readonly SourceV[] | null; on
           </button>
         </>
       ) : (
-        <SourcePreview sources={sources} />
+        <SourceListPreview sources={sources} />
       )}
     </Card>
   )
 }
 
-function SourcePreview({ sources }: { sources: readonly SourceV[] | null }) {
-  if (!sources) return <p className="m-0 text-[12.5px] text-body-tertiary">正在加载资料…</p>
+/**
+ * 侧栏「资料」卡里的前几条。
+ *
+ * **不叫 `SourcePreview`**：那个名字已经是 `components/argus/SourcePreview`
+ * （资料全文预览抽屉）了，同名不同物会让人以为这里也是那个抽屉。
+ */
+function SourceListPreview({ sources }: { sources: readonly SourceV[] | null }) {
+  // 骨架与整页骨架画的是同一份（`SpaceDetailSkeleton` 的 `SpaceSourcesSkeleton`），
+  // 不用一行字——那会让这一小块与旁边的骨架不像同一个页面。
+  if (!sources) return <SpaceSourcesSkeleton />
   return (
     <>
       <ul className="m-0 list-none p-0">

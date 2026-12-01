@@ -4,10 +4,12 @@ import { useState } from 'react'
 
 import { SourceIcon } from '@/components/argus/SourceIcon'
 import type { ReferenceV } from '@/lib/api/sse'
+import { safeHttpUrl } from '@/lib/safeUrl'
 
 import { ChevronDownIcon, WarnIcon } from '../../icons'
 import { citationsByAppearance, displayUrl, iconSpecOf, isPublicSource } from '../../sources'
 import type { DoubtInfo } from '../ReportBody'
+import { CitationNameLink } from '../SourcePopover'
 
 /**
  * 报告末尾的来源清单。
@@ -112,7 +114,7 @@ function SourceRow({
       <SourceIcon {...spec} size={spec.sourceType ? 24 : 22} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13.5px] font-semibold text-title">
-          {citation.title}
+          <CitationNameLink citation={citation} text={citation.title} />
         </span>
         <span className="flex items-center gap-2 text-[12.5px] text-body-secondary">
           <span className="truncate">{subtitleOf(citation)}</span>
@@ -136,7 +138,7 @@ function SourceRow({
   )
 }
 
-/** 公开来源链到原网页；用户资料没有 URL，有抽屉时打开抽屉，没有就不显示。 */
+/** 公开来源链到原网页（URL 不安全就不显示）；用户资料没有 URL，有抽屉时打开抽屉，没有就不显示。 */
 function OpenAction({
   citation,
   onSelect,
@@ -145,9 +147,12 @@ function OpenAction({
   onSelect: ((reference: ReferenceV) => void) | undefined
 }) {
   if (isPublicSource(citation)) {
+    // URL 来自联网搜索，只放行 http(s)；不合格就不渲染链接（F9）。
+    const href = safeHttpUrl(citation.url)
+    if (!href) return null
     return (
       <a
-        href={citation.url}
+        href={href}
         target="_blank"
         rel="noreferrer noopener"
         className="text-[12.5px] whitespace-nowrap text-title no-underline hover:underline"

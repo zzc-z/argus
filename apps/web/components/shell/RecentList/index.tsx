@@ -50,12 +50,33 @@ const LINK =
 /** 「⋯」平时藏着，悬停整行、键盘聚焦时露出来。 */
 const MENU_REVEAL = 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100'
 
+/**
+ * 行左上角的小日期：今天 HH:mm，今年 M月D日，往年 YYYY/M/D（本地时区）。
+ * 认不出的时间戳返回 null（不显示，不画 NaN）。
+ *
+ * `now` 由调用方传入（整个列表共用一个时刻）：各自取 `new Date()` 的话，
+ * 同一次渲染里的「今天」判定可能落在午夜两侧——23:59:59.9 渲染的行算今天，
+ * 00:00:00.1 渲染的行算昨天，列表里两种显示混在一起。
+ */
+function formatRecentDate(iso: string, now: Date): string | null {
+  const t = new Date(iso)
+  if (Number.isNaN(t.getTime())) return null
+  if (t.getFullYear() !== now.getFullYear()) return `${t.getFullYear()}/${t.getMonth() + 1}/${t.getDate()}`
+  if (t.getMonth() !== now.getMonth() || t.getDate() !== now.getDate()) return `${t.getMonth() + 1}月${t.getDate()}日`
+  return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`
+}
+
 export interface RecentListProps {
   threads: RecentThread[]
   pathname: string
   onDeleteReports?: DeleteReports
   onTogglePin?: TogglePin
   onRenameReport?: RenameReport
+  /**
+   * 始终展开：忽略「收起」偏好，标题换成不可折叠的静态文字（保留「查找」）。
+   * 收起态窄栏的 flyout 用——悬停图标就是要看列表。
+   */
+  alwaysOpen?: boolean
 }
 
 export function RecentList({
@@ -64,10 +85,15 @@ export function RecentList({
   onDeleteReports,
   onTogglePin,
   onRenameReport,
+  alwaysOpen = false,
 }: RecentListProps) {
   // localStorage 是外部状态：服务端渲染按「展开」，浏览器侧读真值。
-  const collapsed = useSyncExternalStore(subscribeCollapsed, readCollapsed, () => false)
+  const storedCollapsed = useSyncExternalStore(subscribeCollapsed, readCollapsed, () => false)
+  const collapsed = alwaysOpen ? false : storedCollapsed
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
+  // 「今天 / 今年」的基准时刻：整个列表共用一个，见 `formatRecentDate` 的说明。
+  // 挂载时取一次——它不是随渲染变化的值，用 state 存住就不会每次渲染都新建 Date。
+  const [now] = useState(() => new Date())
 
   const toggleCollapsed = () => {
     window.localStorage.setItem(COLLAPSED_KEY, collapsed ? '0' : '1')
@@ -82,21 +108,25 @@ export function RecentList({
 
   return (
     <>
-      <div className="flex items-center gap-1 pt-5 pr-1 pb-1.5 pl-[11px]">
-        <button
-          type="button"
-          onClick={toggleCollapsed}
-          aria-expanded={!collapsed}
-          className={`group/head -mx-1 flex h-6 items-center gap-1 rounded-[6px] px-1 text-[12px] font-medium text-body-tertiary transition-colors hover:text-body-secondary ${FOCUS_RING}`}
-        >
-          最近研究
-          <ChevronDown
-            size={13}
-            strokeWidth={2.2}
-            aria-hidden="true"
-            className={`transition-transform duration-200 motion-reduce:transition-none ${collapsed ? '-rotate-90' : ''}`}
-          />
-        </button>
+      <div className={`flex items-center gap-1 ${alwaysOpen ? 'pt-1' : 'pt-5'} pr-1 pb-1.5 pl-[11px]`}>
+        {alwaysOpen ? (
+          <span className="flex h-6 items-center text-[12px] font-medium text-body-tertiary">最近研究</span>
+        ) : (
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-expanded={!collapsed}
+            className={`group/head -mx-1 flex h-6 items-center gap-1 rounded-[6px] px-1 text-[12px] font-medium text-body-tertiary transition-colors hover:text-body-secondary ${FOCUS_RING}`}
+          >
+            最近研究
+            <ChevronDown
+              size={13}
+              strokeWidth={2.2}
+              aria-hidden="true"
+              className={`transition-transform duration-200 motion-reduce:transition-none ${collapsed ? '-rotate-90' : ''}`}
+            />
+          </button>
+        )}
         <span className="flex-1" />
         <Link
           href="/reports"
@@ -129,6 +159,7 @@ export function RecentList({
                 key={thread.key}
                 thread={thread}
                 pathname={pathname}
+                now={now}
                 expanded={expanded.has(thread.key)}
                 onToggle={() => toggleThread(thread.key)}
                 onDeleteReports={onDeleteReports}
@@ -146,6 +177,7 @@ export function RecentList({
 function ThreadItem({
   thread,
   pathname,
+  now,
   expanded,
   onToggle,
   onDeleteReports,
@@ -154,6 +186,8 @@ function ThreadItem({
 }: {
   thread: RecentThread
   pathname: string
+  /** 「今天 / 今年」的基准时刻，整个列表共用一个。 */
+  now: Date
   expanded: boolean
   onToggle: () => void
   onDeleteReports?: DeleteReports
@@ -164,6 +198,7 @@ function ThreadItem({
   // 收起时整组算一行：组里任一轮正在看都高亮组标题；展开后由各轮自己高亮。
   const active = multi && expanded ? false : thread.rounds.some((r) => r.href === pathname) || thread.href === pathname
   const ids = thread.rounds.map((r) => r.id)
+  const date = thread.latestAt ? formatRecentDate(thread.latestAt, now) : null
 
   return (
     <div className="shrink-0">
@@ -174,11 +209,20 @@ function ThreadItem({
           aria-label={thread.pinned ? `${thread.rounds[0]?.fullTitle ?? thread.title}（已置顶）` : thread.rounds[0]?.fullTitle}
           className={LINK}
         >
-          {thread.running ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-evidence" /> : null}
-          <span className="truncate">{thread.title}</span>
-          {thread.pinned ? (
-            <Pin size={12} strokeWidth={2} aria-hidden="true" className="shrink-0 rotate-45 text-body-tertiary" />
-          ) : null}
+          <span className="flex min-w-0 flex-1 flex-col">
+            {date ? (
+              <time dateTime={thread.latestAt} className="text-[11px] leading-3 text-body-tertiary tabular-nums">
+                {date}
+              </time>
+            ) : null}
+            <span className="flex min-w-0 items-center gap-2">
+              {thread.running ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-evidence" /> : null}
+              <span className="truncate">{thread.title}</span>
+              {thread.pinned ? (
+                <Pin size={12} strokeWidth={2} aria-hidden="true" className="shrink-0 rotate-45 text-body-tertiary" />
+              ) : null}
+            </span>
+          </span>
         </Link>
         {multi ? (
           <button

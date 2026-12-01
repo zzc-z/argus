@@ -8,6 +8,7 @@ import {
   type SourceCitationV,
   type SourceVersionV,
 } from '@/lib/api/sources'
+import { Loader } from '@/components/argus'
 import { ReportIcon, UploadIcon } from '../LibraryIcons'
 import { formatRelativeTime, type SourceGroup } from '../../lib/libraryTypes'
 import { BTN_SECONDARY_SHADOW, CARD_RING_SHADOW, FOCUS_RING } from '../../lib/styles'
@@ -27,16 +28,22 @@ import { BTN_SECONDARY_SHADOW, CARD_RING_SHADOW, FOCUS_RING } from '../../lib/st
  */
 export interface LibraryVersionPanelProps {
   group: SourceGroup
+  /** 被 `?source=` 定位到的版本：高亮它；若它是归档旧版再加一句说明。 */
+  highlightVersionId?: number
   /** 切换生效版。 */
   onActivate: (sourceId: number) => void
   /** 上传新版本。 */
   onUploadVersion: (sourceId: number, file: File) => void
+  /** 打开某个版本的预览。 */
+  onPreview: (sourceId: number) => void
 }
 
 export function LibraryVersionPanel({
   group,
+  highlightVersionId,
   onActivate,
   onUploadVersion,
+  onPreview,
 }: LibraryVersionPanelProps) {
   const [versions, setVersions] = useState<SourceVersionV[] | null>(null)
   const [citations, setCitations] = useState<SourceCitationV[] | null>(null)
@@ -85,15 +92,17 @@ export function LibraryVersionPanel({
         ) : null}
 
         {versions === null && !loadError ? (
-          <p className="py-1 text-[12px] text-body-secondary">加载中…</p>
+          <Loader label="加载中…" className="py-1 text-[12px]" />
         ) : null}
 
         {versions?.toSorted((a, b) => b.version_no - a.version_no).map((version) => (
           <VersionRow
             key={version.id}
             version={version}
+            highlighted={version.id === highlightVersionId}
             citationCount={group.versions.find((v) => v.id === version.id)?.citation_count ?? 0}
             onActivate={onActivate}
+            onPreview={onPreview}
           />
         ))}
 
@@ -119,7 +128,7 @@ export function LibraryVersionPanel({
         </h3>
 
         {citations === null && !loadError ? (
-          <p className="py-1 text-[12px] text-body-secondary">加载中…</p>
+          <Loader label="加载中…" className="py-1 text-[12px]" />
         ) : null}
 
         {citations?.length === 0 ? (
@@ -137,12 +146,17 @@ export function LibraryVersionPanel({
 /** 版本清单里的一行：圆点（生效 = 粗绿环）、版本号、「生效中」、上传时间、引用情况、动作。 */
 function VersionRow({
   version,
+  highlighted,
   citationCount,
   onActivate,
+  onPreview,
 }: {
   version: SourceVersionV
+  /** 是被定位到的那一版。 */
+  highlighted: boolean
   citationCount: number
   onActivate: (sourceId: number) => void
+  onPreview: (sourceId: number) => void
 }) {
   const marker = version.is_active ? (
     <span className="h-4 w-4 shrink-0 rounded-full border-[5px] border-evidence bg-surface">
@@ -156,34 +170,53 @@ function VersionRow({
   const cited = citationCount > 0
 
   return (
-    <div className="flex h-[38px] items-center gap-2.5 border-t-[0.5px] border-divider first:border-t-0">
-      {marker}
-      <span
-        className={`text-[13px] ${version.is_active ? 'font-semibold' : 'font-medium text-control'}`}
-      >
-        v{version.version_no}
-      </span>
-      {version.is_active ? (
-        <span className="rounded-pill bg-evidence-tint px-[7px] text-[12px] leading-[19px] font-semibold text-evidence-text">
-          生效中
+    <div
+      aria-current={highlighted ? 'true' : undefined}
+      className={`border-t-[0.5px] border-divider first:border-t-0 ${highlighted ? '-mx-1.5 rounded-[8px] bg-evidence-tint px-1.5' : ''}`}
+    >
+      <div className="flex h-[38px] items-center gap-2.5">
+        {marker}
+        <span
+          className={`text-[13px] ${version.is_active ? 'font-semibold' : 'font-medium text-control'}`}
+        >
+          v{version.version_no}
         </span>
-      ) : null}
-      <span className="text-[12.5px] text-body-secondary">
-        {formatRelativeTime(version.created_at)}上传
-      </span>
-      {version.is_active ? null : (
-        <span className="text-[12.5px] text-body-tertiary">
-          {cited ? `被 ${citationCount} 份研究引用` : '还没被引用'}
+        {version.is_active ? (
+          <span className="rounded-pill bg-evidence-tint px-[7px] text-[12px] leading-[19px] font-semibold text-evidence-text">
+            生效中
+          </span>
+        ) : null}
+        <span className="text-[12.5px] text-body-secondary">
+          {formatRelativeTime(version.created_at)}上传
         </span>
-      )}
-      <span className="flex-1" />
-      {version.is_active && cited ? (
-        <span className="text-[12.5px] text-evidence-text">被 {citationCount} 份研究引用</span>
+        {version.is_active ? null : (
+          <span className="text-[12.5px] text-body-tertiary">
+            {cited ? `被 ${citationCount} 份研究引用` : '还没被引用'}
+          </span>
+        )}
+        <span className="flex-1" />
+        {version.is_active && cited ? (
+          <span className="text-[12.5px] text-evidence-text">被 {citationCount} 份研究引用</span>
+        ) : null}
+        {version.is_active && !cited ? (
+          <span className="text-[12.5px] text-body-tertiary">还没被引用</span>
+        ) : null}
+        {/* 没建好索引的版本没有正文：按钮禁用，原因由右边 VersionAction 的文字说明。 */}
+        <button
+          type="button"
+          onClick={() => onPreview(version.id)}
+          disabled={version.status !== 'indexed'}
+          className={`h-[26px] rounded-[7px] bg-transparent px-2 text-[12.5px] text-control disabled:cursor-not-allowed disabled:text-body-tertiary ${FOCUS_RING}`}
+        >
+          预览这一版
+        </button>
+        <VersionAction version={version} onActivate={onActivate} />
+      </div>
+      {highlighted && !version.is_active ? (
+        <p className="m-0 pb-2 pl-[26px] text-[12px] text-evidence-text">
+          报告引用的是这一版（已归档）
+        </p>
       ) : null}
-      {version.is_active && !cited ? (
-        <span className="text-[12.5px] text-body-tertiary">还没被引用</span>
-      ) : null}
-      <VersionAction version={version} onActivate={onActivate} />
     </div>
   )
 }

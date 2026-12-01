@@ -1,9 +1,10 @@
 'use client'
 
 import { AnimatePresence, m } from 'motion/react'
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 
+import type { SourceStatusV } from '@/lib/api/sources'
 import { DURATION, EASE, collapseVariants, enterVariants } from '@/lib/motion'
 import { LibraryFileIcon } from '../LibraryFileIcon'
 import { CheckIcon, ReportIcon } from '../LibraryIcons'
@@ -30,41 +31,90 @@ import { CHIP_RING_SHADOW, FOCUS_RING } from '../../lib/styles'
  */
 export interface LibraryRowProps {
   group: SourceGroup
+  /** 在当前页的序号（0 起），决定入场错开的延迟。 */
+  index: number
   /** 是否被勾选。 */
   checked: boolean
+  /** 被 `?source=` 定位到：展开、滚到眼前、聚焦展开按钮、短暂高亮。 */
+  focused?: boolean
+  /** 定位命中的版本 id（可能是归档旧版），交给版本面板高亮。 */
+  focusVersionId?: number
   /** 勾选切换。 */
   onToggleCheck: (groupKey: string) => void
   /** 切换生效版。 */
   onActivate: (sourceId: number) => void
   /** 上传新版本。 */
   onUploadVersion: (sourceId: number, file: File) => void
+  /** 打开某个版本的预览。 */
+  onPreview: (sourceId: number) => void
 }
 
 const GRID_COLUMNS = 'grid-cols-[26px_30px_minmax(0,1fr)_260px_140px_64px_30px]'
 
 const CHIP = 'rounded-pill bg-muted px-[7px] leading-[19px] text-control'
 
+/** 入场错开：只有前 6 行依次出现（间隔约 50ms，设计规范），其余与第 6 行同时。 */
+const STAGGER_STEP = 0.05
+const STAGGER_MAX_INDEX = 5
+
+/** 定位后高亮持续多久（毫秒）。 */
+const HIGHLIGHT_MS = 2000
+
 export function LibraryRow({
   group,
+  index,
   checked,
+  focused = false,
+  focusVersionId,
   onToggleCheck,
   onActivate,
   onUploadVersion,
+  onPreview,
 }: LibraryRowProps) {
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(focused)
+  const [highlightDone, setHighlightDone] = useState(false)
+  // 行已经挂载后才被定位到（同页内参数变化）：初始值管不到，要在 focused 变真时补展开。
+  // 用「渲染期比较上一次的 prop」而不是 effect，避免 set-state-in-effect。
+  const [prevFocused, setPrevFocused] = useState(focused)
+  if (focused !== prevFocused) {
+    setPrevFocused(focused)
+    if (focused) {
+      setExpanded(true)
+      setHighlightDone(false)
+    }
+  }
+  const rowRef = useRef<HTMLLIElement>(null)
+  const toggleRef = useRef<HTMLButtonElement>(null)
   const status = groupStatus(group)
   const { primary } = group
   const toggle = () => setExpanded((v) => !v)
+  const rowTone = toneOf(checked, focused && !highlightDone)
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    if (focused) {
+      // 系统要求减少动态效果时不要平滑滚动。
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      rowRef.current?.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' })
+      // preventScroll：滚动已经由上面那一步管了，聚焦不要再抢一次。
+      toggleRef.current?.focus({ preventScroll: true })
+      timer = setTimeout(() => setHighlightDone(true), HIGHLIGHT_MS)
+    }
+    return () => clearTimeout(timer)
+  }, [focused])
 
   return (
     <m.li
+      ref={rowRef}
       variants={enterVariants}
-      className="border-t-[0.5px] border-divider first:border-t-0"
+      initial="hidden"
+      animate="visible"
+      transition={{ delay: STAGGER_STEP * (1 + Math.min(index, STAGGER_MAX_INDEX)) }}
+      // scroll-mt：让出吸顶工具栏，定位滚动后行不会被它盖住。
+      className="scroll-mt-[calc(var(--spacing-toolbar)+0.75rem)] border-t-[0.5px] border-divider first:border-t-0"
     >
       <div
-        className={`group/row grid ${GRID_COLUMNS} items-center gap-x-2.5 rounded-row px-2.5 py-[11px] transition-colors duration-[120ms] ${
-          checked ? 'bg-selected' : 'hover:bg-subtle'
-        }`}
+        className={`group/row grid ${GRID_COLUMNS} items-center gap-x-2.5 rounded-row px-2.5 py-[11px] transition-colors duration-[120ms] ${rowTone}`}
       >
         <RowCheckbox
           checked={checked}
@@ -74,7 +124,12 @@ export function LibraryRow({
 
         <LibraryFileIcon source={primary} />
 
-        <RowTitle group={group} status={status} onToggleVersions={toggle} />
+        <RowTitle
+          group={group}
+          status={status}
+          onToggleVersions={toggle}
+          onPreview={() => onPreview(primary.id)}
+        />
 
         <CitationCell group={group} status={status} onOpen={toggle} />
 
@@ -85,6 +140,7 @@ export function LibraryRow({
         </span>
 
         <button
+          ref={toggleRef}
           type="button"
           aria-label="展开版本"
           aria-expanded={expanded}
@@ -114,6 +170,8 @@ export function LibraryRow({
             <div className="mr-2.5 mb-2.5 ml-[76px]">
               <LibraryVersionPanel
                 group={group}
+                highlightVersionId={focusVersionId}
+                onPreview={onPreview}
                 onActivate={onActivate}
                 onUploadVersion={onUploadVersion}
               />
@@ -123,6 +181,13 @@ export function LibraryRow({
       </AnimatePresence>
     </m.li>
   )
+}
+
+/** 行底色：勾选色优先于定位高亮；都没有时才是悬停色。 */
+function toneOf(checked: boolean, highlighted: boolean): string {
+  if (checked) return 'bg-selected'
+  if (highlighted) return 'bg-evidence-tint'
+  return 'hover:bg-subtle'
 }
 
 /**
@@ -160,17 +225,31 @@ function RowCheckbox({
   )
 }
 
+/** 不能预览的状态 → 禁用「预览」时给用户看的原因。已建好索引的状态不在表里。 */
+const PREVIEW_BLOCKED: Partial<Record<SourceStatusV, string>> = {
+  pending: '处理完才能预览',
+  parsing: '处理完才能预览',
+  chunking: '处理完才能预览',
+  embedding: '处理完才能预览',
+  failed: '处理失败，没有可预览的正文',
+}
+
 /** 名称 + 版本徽章；下面一行是来源说明、「拆成 N 段」、版本数、失败原因。 */
 function RowTitle({
   group,
   status,
   onToggleVersions,
+  onPreview,
 }: {
   group: SourceGroup
   status: RowStatus
   onToggleVersions: () => void
+  onPreview: () => void
 }) {
   const { primary } = group
+  const reasonId = useId()
+  // 预览看的是代表（生效）版本：它没建好索引就没有可看的正文。
+  const previewBlocked = PREVIEW_BLOCKED[primary.status] ?? null
   const versionCount = group.versions.length
   // 后端 `error_message` 只在 `failed` 时有值。设计稿那句「有 [N] 段没能建立索引」
   // 的数字后端没有，只显示后端给的原因原文。
@@ -181,8 +260,22 @@ function RowTitle({
       <div className="flex items-center gap-2">
         <span className="min-w-0 truncate text-[14px] font-semibold">{primary.title}</span>
         <VersionPill group={group} onToggle={onToggleVersions} />
+        <button
+          type="button"
+          onClick={onPreview}
+          disabled={previewBlocked !== null}
+          aria-describedby={previewBlocked ? reasonId : undefined}
+          className={`h-5 shrink-0 rounded-pill bg-muted px-2 text-[12px] font-medium text-control disabled:cursor-not-allowed disabled:text-body-tertiary ${FOCUS_RING}`}
+        >
+          预览
+        </button>
       </div>
       <div className="mt-1 flex items-center gap-2 text-[12.5px] text-body-secondary">
+        {previewBlocked ? (
+          <span id={reasonId} className="whitespace-nowrap text-body-tertiary">
+            {previewBlocked}
+          </span>
+        ) : null}
         <span className="min-w-0 truncate">
           {primary.url ? `从网址导入 ${primary.url}` : '你上传的文件'}
         </span>

@@ -28,7 +28,10 @@ type SourceTextPending = { kind: 'none' } | { kind: 'loading' }
  *
  * 拉不到时**显式报错**而不是回退到 excerpt——用户分不清 120 字节选与全文。
  */
-type SourceTextSettled = { kind: 'ready'; title: string; body: string } | { kind: 'error'; message: string }
+type SourceTextSettled =
+  // `citation`：这段原文属于哪条引用，抽屉里的「查看全文」靠它打开资料预览。
+  | { kind: 'ready'; title: string; body: string; citation?: Citation }
+  | { kind: 'error'; message: string }
 
 /**
  * 原文区的状态。刻意不用 `null` 表示「不显示」——那会和「正在加载」

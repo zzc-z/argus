@@ -13,6 +13,7 @@
 
 import type { ProgressSource } from '@/components/argus/ProgressCard'
 import type { SourceIconProps } from '@/components/argus/SourceIcon'
+import { safeHttpUrl } from '@/lib/safeUrl'
 
 import type { Citation } from './constants'
 
@@ -48,6 +49,57 @@ export function displayUrl(url: string): string {
 /** 公开来源（联网搜索）带 URL；用户资料是文件，没有。 */
 export function isPublicSource(citation: Citation): boolean {
   return citation.url != null && citation.url !== ''
+}
+
+/** 点引用的名字该去哪：原网页 / 资料库里的这份资料 / 哪也不去。 */
+export type CitationTarget =
+  | { kind: 'web'; href: string }
+  | { kind: 'library'; sourceId: number }
+  | { kind: 'none' }
+
+/**
+ * 引用名字的跳转目标，所有展示点（来源卡、存疑卡、来源清单）共用这一处判定。
+ *
+ * - `origin` 有值就以它为准：`upload` / `url_import` 是用户资料，去资料库；`web` 看 url。
+ * - 没有 `origin`（后端暂未下发）：url 为空 = 用户资料；url 非空且是 http(s) = 网页。
+ *   临时代价：「网址导入」的资料也带 url，会被当成网页。
+ * - url 非空但不安全（`javascript:` 等）= none，不渲染链接。
+ */
+export function citationTargetOf(
+  citation: Pick<Citation, 'url' | 'origin' | 'source_id'>,
+): CitationTarget {
+  if (citation.origin === 'upload' || citation.origin === 'url_import') {
+    return { kind: 'library', sourceId: citation.source_id }
+  }
+  if (citation.origin === undefined && !citation.url) {
+    return { kind: 'library', sourceId: citation.source_id }
+  }
+  const href = safeHttpUrl(citation.url)
+  return href ? { kind: 'web', href } : { kind: 'none' }
+}
+
+/** 打开「资料预览」抽屉要的参数（对应 `SourcePreview` 的 props）。 */
+export interface PreviewTarget {
+  sourceId: number
+  highlightChunkId: number
+  /** 联网网页来源才有：正文只是搜索摘要，预览要如实说明。 */
+  webSummary?: { url: string | null; title: string }
+}
+
+/**
+ * 一条引用对应的预览参数。网页来源（判定同 `citationTargetOf`）带 `webSummary`；
+ * url 不安全的网页来源 `url` 给 null，不渲染原网页链接。
+ */
+export function previewTargetOf(
+  citation: Pick<Citation, 'url' | 'origin' | 'source_id' | 'chunk_id' | 'title'>,
+): PreviewTarget {
+  const target = citationTargetOf(citation)
+  const base = { sourceId: citation.source_id, highlightChunkId: citation.chunk_id }
+  if (target.kind === 'library') return base
+  return {
+    ...base,
+    webSummary: { url: target.kind === 'web' ? target.href : null, title: citation.title },
+  }
 }
 
 /** host 关键词 → 图标品牌。 */

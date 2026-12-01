@@ -41,6 +41,12 @@ export interface ReportCitationV {
    * **由后端算好**：拼法要跟「什么算一组」保持一致。
    */
   version_label: string
+  /** 用户资料的上传时间（ISO 8601 UTC）。**后端待补（BE-4）**：有就显示。 */
+  uploaded_at?: string
+  /** 公开网页的发布日期；没有就不给。**后端待补（BE-4）**：有就显示。 */
+  published_at?: string
+  /** 来源出处。**后端未下发，见 `docs/TODO-backend.md`**；语义同 `ReferenceV.origin`。 */
+  origin?: 'web' | 'upload' | 'url_import'
 }
 
 /** 报告摘要。列表页用——不含正文。 */

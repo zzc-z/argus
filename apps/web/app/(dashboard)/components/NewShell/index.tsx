@@ -35,7 +35,8 @@ import { groupThreads, readableQuestion, rootQuestionOf, splitQuestion } from '@
  *
  * 两个来源可能指向同一轮研究（跑完但还没落盘完），此时只显示一条。
  *
- * 换页、或别处删了会话（`notifyReportsChanged`）时重拉。
+ * 首次挂载拉一次；之后换页时只在离开 `/explore`、或侧边栏有进行中的研究时重拉；
+ * 别处删改置顶了会话（`notifyReportsChanged`）时也重拉。
  *
  * 置顶记在后端的 `pinned_at` 上（BE-8）：置顶的排在正在跑的那条之后、
  * 其余会话之前，组间按置顶时间倒序。旧的本地方置顶在首次加载时迁过去
@@ -58,6 +59,18 @@ export function NewShell({ children }: { children: React.ReactNode }) {
   const userId = user?.id
   /** 迁移只做一次（用 ref 记，不放 state——它不参与渲染）。 */
   const migratedRef = useRef(false)
+
+  // 换页不再无条件重拉（会和目标页的请求抢后端）。换页时只在两种情况重拉：
+  // 离开 /explore（研究在那里开始 / 结束）；或侧边栏当前有进行中的研究——它可能在
+  // 后台跑完了，换页顺带刷新绿点与新报告。删除、改名、置顶走 `notifyReportsChanged`。
+  // 上一个路径记在 state 里、渲染期比较：React 官方的「随 props 调整 state」写法，
+  // 不用 Effect 里 setState，也不在渲染里读写 ref。
+  const [prevPathname, setPrevPathname] = useState(pathname)
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname)
+    const leftExplore = prevPathname === EXPLORE_PATH && pathname !== EXPLORE_PATH
+    if (leftExplore || threads.some((t) => t.running)) setReloadKey((k) => k + 1)
+  }
 
   useEffect(() => subscribeReportsChanged(() => setReloadKey((k) => k + 1)), [])
 
@@ -89,8 +102,8 @@ export function NewShell({ children }: { children: React.ReactNode }) {
 
     void load()
     return () => controller.abort()
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- pathname / reloadKey 是有意的重拉触发器：换页后、别处删了会话后都要刷新
-  }, [pathname, reloadKey, userId])
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- reloadKey 是有意的重拉触发器：离开 /explore、别处删改置顶会话后都要刷新
+  }, [reloadKey, userId])
 
   const handleDelete = async (ids: number[]): Promise<boolean> => {
     const failed = await deleteReports(ids)
@@ -185,6 +198,9 @@ async function migrateLocalPins(userId: number, reports: readonly ReportSummaryV
   notifyReportsChanged()
 }
 
+/** 研究页路径：研究在这里开始 / 结束，离开它时侧边栏要刷新。 */
+const EXPLORE_PATH = '/explore'
+
 /** 后端搜索关键词的长度上限（`apps/api/app/gateway/reports.py` 的 `MAX_SEARCH_LENGTH`）。 */
 const MAX_SEARCH_LENGTH = 100
 
@@ -250,6 +266,8 @@ function toThreads(reports: ReportSummaryV[], latestRun: LatestRunV | null): Rec
       rootReportId: root?.id,
       pinned: root ? root.pinned_at !== null : false,
       pinnedAt: root?.pinned_at ?? undefined,
+      // `groupThreads` 保证组内新的在前，第 0 轮就是最新一轮。
+      latestAt: thread.rounds[0]?.report.created_at,
       rounds: thread.rounds.map((round) => ({
         id: round.report.id,
         href: `/report/${round.report.id}`,

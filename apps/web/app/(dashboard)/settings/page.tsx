@@ -11,6 +11,7 @@ import { ModelSection } from './components/ModelSection'
 import { ProfileSection } from './components/ProfileSection'
 import { RetrievalSection } from './components/RetrievalSection'
 import { SearchSection } from './components/SearchSection'
+import { SettingsServicesSkeleton } from './components/SettingsSkeleton'
 import { ServiceStatusOverview, type ServiceTile } from './components/ServiceStatusOverview'
 import { indexHealth, summarizeModel, summarizeRetrieval, summarizeSearch } from './services'
 import { useCredentials } from './useCredentials'
@@ -82,9 +83,7 @@ export default function SettingsPage() {
           </m.div>
 
           {credentialsState.state.kind === 'loading' ? (
-            <p aria-busy="true" className="text-body-secondary mt-7 text-[13.5px]">
-              正在加载服务配置…
-            </p>
+            <SettingsServicesSkeleton />
           ) : null}
 
           {credentialsState.state.kind === 'error' ? (

@@ -28,6 +28,7 @@ import { notifyReportsChanged, subscribeReportsChanged } from '@/lib/research/ev
 import { groupThreads, type ResearchThread } from '@/lib/research/threads'
 
 import { RecordThread } from './components/RecordThread'
+import { ReportsSkeletonBody } from './components/ReportsSkeleton'
 import { groupByBucket } from './lib/dates'
 
 /** 一页取多少份。会话多了点「加载更多」。 */
@@ -284,7 +285,7 @@ function Body({
   onRename: (reportId: number, title: string) => Promise<boolean>
 }) {
   if (loading) {
-    return <p className="mt-16 text-center text-[13px] text-body-secondary">正在加载研究记录…</p>
+    return <ReportsSkeletonBody />
   }
   // 搜索无结果先于「还没有研究记录」——有搜索词时空列表是「搜不到」，
   // 不是「还没研究过」。
