@@ -102,13 +102,12 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     //
     // `next` 让登录完成后回到用户原本要去的页面——后端把它存进**签名**
     // cookie（app/gateway/auth.py 的 OAuthFlowState.next_path），所以中间人
-    // 改不了目标。不传就落 /dashboard。
+    // 改不了目标。没有原本要去的页面时落新建研究页：后端自己的默认值是
+    // /dashboard，那页改版后已没有入口，所以这里总是显式传 next。
     // @next/next/no-location-assign-relative-destination 禁的是站内路由，
     // 这里是站外 API，规则误报。
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.href = `${API_BASE}/api/v1/auth/github/login${
-      next ? `?next=${encodeURIComponent(next)}` : ''
-    }`
+    window.location.href = `${API_BASE}/api/v1/auth/github/login?next=${encodeURIComponent(next ?? '/explore')}`
   }, [])
 
   /**
