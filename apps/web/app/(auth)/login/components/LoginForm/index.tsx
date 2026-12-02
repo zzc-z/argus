@@ -1,116 +1,114 @@
 'use client'
 
-import * as React from 'react'
-import { Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { useTranslations } from 'use-intl'
-import { OAuthButton } from '../OAuthButton'
-import { EmailInput } from '../EmailInput'
-import { SsoPanel } from '../SsoPanel'
-import { Separator } from '@/components/ui'
-import { useUser } from '@/lib/auth'
-import styles from './index.module.css'
+import { Moon, Sun } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { useLocale, useTranslations } from 'use-intl'
 
-/**
- * OAuth 回调失败时后端带的 error 参数 → 用户能看懂的一句话。
+import { FOCUS_RING } from '@/components/shell/styles'
+import { useUser } from '@/lib/auth'
+import { useSetLocale } from '@/lib/i18n/setLocaleContext'
+import { useTheme } from '@/lib/theme/themeContext'
+
+/*
+ * 登录页右侧表单（screens/login/Login.dc.html 的第一步）。
  *
- * 键名来自后端 `_bounce_to_login`（只放行字母数字下划线），
- * 但前端不直接展示原值——未知键统一落到「登录未完成」，
- * 避免后端将来加新错误码时前端显示 undefined。
+ * 设计稿还画了 Google 登录、邮箱 + 密码两步登录、「申请开通」「忘记密码」——后端目前只有
+ * GitHub OAuth，按用户决定（2026-12-01）这些先不显示，待后端支持后再按稿补上。
+ * 右上角的语言 / 主题开关是稿外保留的：未登录的用户只能在这里切换。
  */
-const ERROR_KEYS: Partial<
-  Record<string, 'errors.accessDenied' | 'errors.providerUnavailable' | 'errors.providerRejected'>
-> = {
-  access_denied: 'errors.accessDenied',
-  provider_unavailable: 'errors.providerUnavailable',
-  provider_rejected: 'errors.providerRejected',
+
+/** 入场动画（globals.css 的 animate-login-rise，CSS 实现，水合前就播）的错开延迟。 */
+function delay(ms: number) {
+  return { animationDelay: `${ms}ms` }
 }
 
-/**
- * 提示条。单独拆出来是因为它用了 useSearchParams——
- * Next 16 要求任何读 URL 的 Client Component 都必须在 <Suspense> 边界内，
- * 否则整条路由无法静态预渲染，构建时报 blocking-prerender。
- */
-function LoginErrorBanner() {
-  const t = useTranslations('auth.form')
-  const params = useSearchParams()
-  const code = params.get('error')
-  if (!code) return null
-  const key = ERROR_KEYS[code]
+function emphasis(chunks: ReactNode) {
+  return <span className="text-body-secondary">{chunks}</span>
+}
 
+function GitHubMark() {
   return (
-    <p
-      role="alert"
-      className="w-full rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[13px] leading-relaxed text-red-300"
-    >
-      {key ? t(key) : t('errors.unknown')}
-    </p>
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+      <path
+        clipRule="evenodd"
+        fillRule="evenodd"
+        d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0 0 22 12.017C22 6.484 17.522 2 12 2z"
+      />
+    </svg>
   )
 }
 
-/**
- * OAuth 按钮。单独拆出来是因为它要读 `?next=`（useSearchParams）——
- * Next 16 要求任何读 URL 的 Client Component 都在 <Suspense> 边界内。
- *
- * `next` 透传给后端：用户在「因为登录态被清空而被踢到 /login」的情况下
- * 点 GitHub，登录完仍回到原来那页；没有原页面时由 `loginWithGithub` 落到新建研究页。
- */
-function GithubOAuthButton() {
+/** 右上角：语言与主题。字号、颜色照稿里「还没有账号？」那行，做得很轻。 */
+function Preferences() {
   const t = useTranslations('auth.form')
-  const { loginWithGithub } = useUser()
-  const next = useSearchParams().get('next')
+  const tTheme = useTranslations('argus.themeToggle')
+  const locale = useLocale()
+  const setLocale = useSetLocale()
+  const { theme, setTheme } = useTheme()
+  const themeLabel = theme === 'dark' ? tTheme('toLight') : tTheme('toDark')
 
   return (
-    <OAuthButton
-      provider="github"
-      label={t('github')}
-      shortcut="⌘G"
-      tone="dark"
-      onClick={() => loginWithGithub(next ?? undefined)}
-    />
+    <div className="absolute top-[18px] right-6 flex items-center gap-1 text-[13px] text-body-secondary">
+      <button
+        type="button"
+        aria-label={t('switchLanguage')}
+        onClick={() => setLocale(locale === 'en' ? 'zh-CN' : 'en')}
+        className={`h-8 cursor-pointer rounded-lg px-2.5 transition-colors hover:bg-muted hover:text-title ${FOCUS_RING}`}
+      >
+        {t('language')}
+      </button>
+      <button
+        type="button"
+        aria-label={themeLabel}
+        onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+        className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg transition-colors hover:bg-muted hover:text-title ${FOCUS_RING}`}
+      >
+        {theme === 'dark' ? (
+          <Sun aria-hidden="true" size={15} strokeWidth={1.8} />
+        ) : (
+          <Moon aria-hidden="true" size={15} strokeWidth={1.8} />
+        )}
+      </button>
+    </div>
   )
 }
 
 export function LoginForm() {
   const t = useTranslations('auth.form')
-  return (
-    <div className={styles.root}>
-      <Suspense fallback={null}>
-        <LoginErrorBanner />
-      </Suspense>
+  const { loginWithGithub } = useUser()
+  // 被登录守卫踢回来时带着原本要去的页面；没有就由 loginWithGithub 落到新建研究页。
+  const next = useSearchParams().get('next')
 
-      <div className={styles.welcome}>
-        <h1 className={`${styles.title} font-headline-lg font-semibold tracking-tight`}>
+  return (
+    <main className="relative flex flex-1 flex-col items-center justify-center px-6">
+      <Preferences />
+
+      <div className="-mt-3 w-full max-w-[384px]">
+        <h1
+          style={delay(0)} className="animate-login-rise m-0 text-[30px] leading-10 font-semibold tracking-[-0.02em] text-title">
           {t('title')}
         </h1>
-        <p className={`${styles.subtitle} font-body-sm text-secondary leading-relaxed`}>
+        <p
+          style={delay(40)} className="animate-login-rise mt-1.5 mb-8 text-[14.5px] leading-[22px] text-body-secondary">
           {t('subtitle')}
         </p>
+        <button
+          style={delay(80)}
+          type="button"
+          onClick={() => loginWithGithub(next ?? undefined)}
+          className={`animate-login-rise relative h-12 w-full cursor-pointer rounded-xl border-0 bg-surface text-[14.5px] font-medium text-title shadow-[0_0_0_0.5px_rgb(0_0_0/16%),0_1px_2px_rgb(0_0_0/4%)] transition-colors hover:bg-[#F4F5F7] dark:shadow-[0_0_0_0.5px_rgb(255_255_255/19%),0_1px_2px_rgb(0_0_0/4%)] dark:hover:bg-muted ${FOCUS_RING}`}
+        >
+          <span className="absolute top-3.5 left-4 flex">
+            <GitHubMark />
+          </span>
+          {t('github')}
+        </button>
       </div>
 
-      <div className={styles.oauth}>
-        <Suspense fallback={null}>
-          <GithubOAuthButton />
-        </Suspense>
-        <OAuthButton
-          provider="google"
-          label={t('google')}
-          shortcut="⌘W"
-          tone="light"
-        />
-      </div>
-
-      <div className={styles.divider}>
-        <Separator className={styles.dividerLine} />
-        <span className={`${styles.dividerLabel} font-label-sm uppercase tracking-wider`}>
-          {t('divider')}
-        </span>
-      </div>
-
-      <form className={styles.form} onSubmit={(e) => e.preventDefault()}>
-        <EmailInput id="work-email" label={t('emailLabel')} placeholder="name@company.com" />
-        <SsoPanel />
-      </form>
-    </div>
+      <p className="absolute inset-x-0 bottom-6 m-0 px-6 text-center text-[12.5px] text-body-tertiary">
+        {t.rich('legal', { em: emphasis })}
+      </p>
+    </main>
   )
 }

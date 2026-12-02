@@ -138,8 +138,8 @@ argus 踩过的两次：
 
   | 范围 | 写法 |
   |---|---|
-  | 改版页：`explore/` `report/[id]/` `reports/` `library/` `settings/`、`components/shell/` `components/argus/` | 只用 Tailwind 工具类 + 设计 token，不建 CSS 文件 |
-  | 旧页：`dashboard/` `notifications/`、`(auth)/login/` | 现有 `.module.css`，在旧页里新增样式也用它 |
+  | 改版页：`explore/` `report/[id]/` `reports/` `library/` `settings/` `(auth)/login/`、`components/shell/` `components/argus/` | 只用 Tailwind 工具类 + 设计 token，不建 CSS 文件 |
+  | 旧页：`dashboard/` `notifications/` | 现有 `.module.css`，在旧页里新增样式也用它 |
 
 - **设计 token**：真源是 `apps/web/app/globals.css`（Tailwind v4，无 `tailwind.config.ts`）。
   改版页用 `@theme inline` 映射出的工具类（`bg-panel` `text-title` `bg-evidence-tint` …），

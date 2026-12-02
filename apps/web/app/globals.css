@@ -176,6 +176,43 @@
       background-position: -25% 0;
     }
   }
+
+  /* ── 登录页入场（screens/login/Login.dc.html 的 .it / .ln）──────────
+     用 CSS 而不是 Motion：Motion 的 initial 状态会被服务端渲染成 opacity:0，
+     要等 JS 水合才开始动，网慢时登录按钮会先消失一段；CSS 动画随 HTML 一到就播。
+     login-draw 要配 pathLength="1" + stroke-dasharray: 1 使用。 */
+  --animate-login-rise: login-rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-login-draw: login-draw 1.1s cubic-bezier(0.4, 0, 0.2, 1) both;
+  --animate-login-fade: login-fade 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+
+  @keyframes login-rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes login-draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes login-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
 }
 
 /*
@@ -343,6 +380,7 @@ body {
   /* surfaces */
   --color-window: var(--bg-window);
   --color-panel: var(--bg-panel);
+  --color-login-panel: var(--login-panel);
   --color-surface: var(--bg-surface);
   --color-subtle: var(--bg-subtle);
   --color-muted: var(--bg-muted);
@@ -492,6 +530,7 @@ body {
   /* Surfaces */
   --bg-window: #ecedf0; /* 窗口底色 / 侧边栏 */
   --bg-panel: #fafbfc; /* 内容面板（离窗口 8px） */
+  --login-panel: #141518; /* 登录页左侧说明面板：两种主题下都是深色插画（screens/login/Login.dc.html） */
   --bg-surface: #ffffff; /* 卡片、输入框、列表行 */
   --bg-subtle: #f4f5f7; /* 表头、安静填充 */
   --bg-muted: #eef0f3; /* hover、chip、分段控件 */
@@ -810,6 +849,7 @@ html[data-theme='dark'] {
      （docs/design/handoff/tokens/tokens.css）。 */
   --bg-window: #17181b;
   --bg-panel: #1f2024;
+  --login-panel: #0e0f11; /* 暗色再压一档（dark/LoginDark.dc.html） */
   --bg-surface: #2c2d32;
   --bg-subtle: #2a2b30;
   --bg-muted: #33343a;

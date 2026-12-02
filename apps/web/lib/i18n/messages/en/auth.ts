@@ -1,79 +1,31 @@
 import type { auth as source } from '../zh-CN/auth'
 
 export const auth: typeof source = {
-  header: {
-    docs: 'Docs',
-    langLabel: 'EN',
-    switchLanguage: 'Switch to Chinese',
-  },
-  legal: {
-    text: 'By continuing, you agree to the Argus <terms>Terms of Service</terms> and <privacy>Privacy & Data Isolation Policy</privacy>',
+  panel: {
+    files: {
+      pdf: 'Internal tech-selection notes.pdf',
+      docx: 'Rerank model comparison log.docx',
+      md: 'Vector search selection (team weekly).md',
+      web: 'pgvector release notes (web archive)',
+      txt: 'Hybrid retrieval launch retro.txt',
+      search: 'Vector database benchmarks',
+    },
+    rejected: 'No supporting source, not cited',
+    conclusionLabel: 'Conclusion first',
+    conclusion: 'Transactions and permissions can stay on the existing database',
+    supported: 'Source found',
+    where: 'Internal tech-selection notes.pdf, p. 4',
+    headlineLead: 'Hand it your documents,',
+    headlineMain: 'every claim cites a <mark>source</mark>',
+    description:
+      'Argus finds evidence in your documents and on the web, checks every sentence, and writes it up as a report. Claims without a source never make it into the conclusion.',
   },
   form: {
-    title: 'Sign in to your research workspace',
-    subtitle: 'Multi-agent deep research reports · AI insight engine for engineers and researchers',
+    title: 'Sign in to Argus',
+    subtitle: 'Pick up your research where you left off',
     github: 'Continue with GitHub',
-    google: 'Continue with Google Workspace',
-    divider: 'Or use work email / SSO',
-    emailLabel: 'Work email',
-    send: 'Send',
-    errors: {
-      accessDenied: 'You canceled GitHub authorization. You can sign in again.',
-      providerUnavailable: 'Can’t reach GitHub right now. Please try again later.',
-      providerRejected: 'GitHub rejected this sign-in. Please try again.',
-      unknown: 'Sign-in didn’t complete. Please try again.',
-    },
-  },
-  sso: {
-    toggle: 'Use a dedicated SAML 2.0 / Okta / Azure AD enterprise channel',
-    subdomainLabel: 'SSO subdomain',
-    jump: 'Continue to SSO',
-  },
-  badges: {
-    isolation: 'End-to-end isolation',
-    zeroRetention: 'Zero-retention model training',
-    soc2: 'SOC2 Type II audit in progress',
-  },
-  probes: {
-    ready: '14 distributed probe nodes ready',
-    uptime: '99.98% uptime',
-  },
-  dag: {
-    collaborators: '5 agents collaborating',
-    latency: '7ms streaming',
-    running: 'Running',
-    agents: {
-      search: {
-        title: 'Search probe',
-        desc: 'Deep retrieval across ArXiv + SEC',
-        meta: '42 papers parsed',
-      },
-      verify: {
-        title: 'Cross-check',
-        desc: 'Evidence-chain consistency check',
-        meta: 'Confidence: 98.4%',
-      },
-      report: {
-        title: 'Report writer',
-        desc: 'Fitting conclusions and decision matrix',
-        meta: 'Queued for synthesis',
-      },
-    },
-    metrics: {
-      speedup: 'Faster literature extraction',
-      leakage: 'External data egress',
-      researchers: 'Researchers onboard',
-    },
-  },
-  terminal: {
-    live: '● Writing live',
-    agentLine:
-      'After comparing earnings reports from 12 major foundries with the latest IEEE microarchitecture benchmarks, 3nm GAA leakage-suppression metrics have converged.',
-    systemLine: 'Generating architecture-evolution decision radar; final report review in about 2.4s...',
-  },
-  testimonial: {
-    quote:
-      '“Argus lets our architecture team automatically distill key decision points from thousands of SEC filings and ArXiv papers. A report cycle that used to take two weeks now takes two hours — more than a 10x gain in research efficiency.”',
-    author: 'Chief Architect, a leading semiconductor lab',
+    legal: 'By continuing, you agree to the <em>Terms of Service</em> and <em>Privacy Policy</em>',
+    language: '中文',
+    switchLanguage: 'Switch to Chinese',
   },
 }
