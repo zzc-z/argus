@@ -19,6 +19,7 @@ argus-design-handoff/
   screens/research/          研究页
   screens/library/           资料库
   screens/settings/          设置
+  screens/login/             登录
   dark/                      暗色版（由亮色版按 tokens 换色生成，只作对照）
   canvas.json                设计画布的排布和画板标题
 ```
@@ -47,6 +48,9 @@ argus-design-handoff/
 | `screens/library/LibBatch.dc.html` | 批量删除 | 即 LibList 带 `selecting` 和 `confirm` |
 | `screens/settings/SettingsPage.dc.html` | 设置整页 | `state`: normal / editing / saved / warn；密钥框可显示或隐藏、直接编辑 |
 | `screens/settings/Set*.dc.html` | 设置三个状态 | 即 SettingsPage 带不同 `state` |
+| `screens/login/Login.dc.html` | 登录（两步：选择方式，再输入密码） | `state`: email / password / error / loading；输入邮箱点“用邮箱继续”进入第二步，“修改”返回 |
+| `screens/login/Login*.dc.html` | 登录三个状态 | 即 Login 带不同 `state` |
+| `dark/LoginDark.dc.html` | 登录暗色版 | 同 Login |
 
 建议路由：研究页 `/explore`，资料库 `/library`，设置 `/settings`（只有 `/explore` 来自简报，后两个是建议）。
 
