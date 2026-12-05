@@ -18,10 +18,10 @@ jobs:
       run:
         working-directory: apps/api
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: 装 uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
           # 显式 pin 3.14：setup-uv 默认装 latest（当前 3.15），而 ormsgpack
@@ -101,10 +101,10 @@ jobs:
       run:
         working-directory: apps/api
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: 装 uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
           python-version: "3.14"
@@ -124,14 +124,14 @@ jobs:
       run:
         working-directory: apps/web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # pnpm 版本只在根 package.json 的 packageManager 里声明一次。
       # 这里再写 version 会与 packageManager 冲突，action 直接报
       # "Multiple versions of pnpm specified" 并退出（2026-11-11 实测）。
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           # Node 26（Lithium）= Active LTS（2026-10-28 起 LTS，EOL 2029-04-30）。
           # 原先写 20，但 Node 20 已于 2026-04-30 EOL，不再收安全补丁；
@@ -166,10 +166,10 @@ jobs:
       run:
         working-directory: apps/api
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: 装 uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
           # 显式 pin 3.14：setup-uv 默认装 latest（当前 3.15），而 ormsgpack
