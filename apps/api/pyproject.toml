@@ -32,8 +32,12 @@ dependencies = [
     # 依赖等于赌它不换依赖树——一次升级就可能让整个 API import 失败。
     # 与上面 httpx2 同一个理由。MIT，pydantic 官方维护。
     "jiter>=0.4",
-    "langgraph>=1.2.11",
-    "langgraph-checkpoint>=4.0",
+    # langgraph / langgraph-checkpoint 已删（2026-12-05）：agent 编排是手写的
+    # （app/services/agent_nodes.py），全项目 0 处 import。这两个声明是计划
+    # 遗留，且会拖来 langgraph-sdk / ormsgpack 一整条链——ormsgpack 只发到
+    # cp314 的 wheel，正是 Python 上限被卡在 <3.15 的原因。
+    # langchain-core 保留：langchain_text_splitters 依赖它（chunker.py 在用
+    # RecursiveCharacterTextSplitter）。
     "langchain-core>=0.3",
     "openai>=1.55",
     "tenacity>=9.0",
@@ -66,6 +70,12 @@ dependencies = [
     # 注意它不能替代 HtmlParser：实测它对极简 HTML 返回 None，
     # 两者是串联关系（fetcher._extract → parser.HtmlParser）。
     "trafilatura>=2.0",
+    # trafilatura → justext → lxml[html-clean] 的传递依赖。**显式声明**：
+    # 0.4.5 有 XSS 漏洞（CVE-2026-141555，修复版本 0.4.7），而上游
+    # lxml 只写 `lxml_html_clean` 不带版本下限，靠传递依赖等于赌上游
+    # 什么时候才升。argus 代码不直接 import 它，但 trafilatura 提正文
+    # 时会走到（fetcher._run_extractor 的兜底路径）。
+    "lxml-html-clean>=0.4.7",
 ]
 
 [project.optional-dependencies]
@@ -230,3 +240,16 @@ fail_under = 80
 
 [dependency-groups]
 dev = []
+
+[tool.uv]
+# opentelemetry-api 的**传递依赖**版本约束。fastapi 0.142.2 的
+# `fastapi/telemetry/_api.py:10` 仍 import `opentelemetry._logs`，
+# 而该模块从 opentelemetry-api **1.46.0** 起被标记弃用（改用
+# `opentelemetry.logs`），import 时就发 DeprecationWarning。
+# 项目的 `filterwarnings = ["error", ...]` 把告警升级成异常 →
+# conftest 导入 fastapi 时炸掉，整个测试套件收集失败。
+#
+# 1.45.2 已修掉 CVE-2026-114603 与 CVE-2026-126360（见
+# docs/TODO-code-quality.md B2），所以钉这个版本两边都满足。
+# fastapi 换到用 `opentelemetry.logs` 的版本后即可删掉这条约束。
+constraint-dependencies = ["opentelemetry-api==1.45.2"]

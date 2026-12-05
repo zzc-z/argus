@@ -27,22 +27,47 @@ SQLite INTEGER` → 未捕获 = 500。复现：已登录访问
 `tests/test_api_fuzz.py` 的 `KNOWN_OVERFLOW` 白名单**已删除**，
 新接口自动受益。回归测试见 `tests/test_error_handling.py`。
 
-### B2. 5 个依赖有已知漏洞
+### B2. ~~5 个依赖有已知漏洞~~（**已修 2026-12-05**）
 
-pip-audit 2.10.1，按 `uv.lock` 导出的生产依赖。**是否影响 argus 均未核实。**
+pip-audit 2.10.1，按 `uv.lock` 导出的生产依赖。
 
-| 包 | 当前 | 修复版本 | 编号 |
+**已修**：登记在案的 6 个包全部升到修复版本，`.github/workflows/ci.yml` 里的
+`--ignore-vuln` 清单**已清空**（清空前 CI 从 2026-11-29 起连红 6 次）。
+
+| 包 | 旧版本 | 新版本 | 编号 |
 |---|---|---|---|
-| authlib | 1.8.0 | 1.9.1 | PYSEC-2026-4355 ~ 4360、CVE-2026-96760、CVE-2026-116672 |
-| certifi | 2026.7.22 | 2026.10.18 | PYSEC-2026-4320 |
-| joserfc | 1.7.5 | 1.7.6 | CVE-2026-119284 |
-| langgraph-sdk | 0.4.5 | 0.4.6 | CVE-2026-118667 |
+| authlib | 1.8.0 | 1.9.11 | PYSEC-2026-4355 ~ 4360、CVE-2026-96760、CVE-2026-116672 |
+| certifi | 2026.7.22 | 2026.11.20 | PYSEC-2026-4320 |
+| joserfc | 1.7.5 | 1.8.0 | CVE-2026-119284 |
+| langgraph-sdk | 0.4.5 | 0.4.14 | CVE-2026-118667 |
 | opentelemetry-api | 1.45.0 | 1.45.2 | CVE-2026-114603、CVE-2026-126360 |
+| lxml-html-clean | 0.4.5 | 0.4.7 | CVE-2026-141555 |
+
+**langgraph-sdk 那一行已作废**：2026-12-05 把 `langgraph` /
+`langgraph-checkpoint` 从 `pyproject.toml` 删掉了——agent 编排是手写的
+（`app/services/agent_nodes.py`），全项目 0 处 import。连带消失的传递依赖：
+`langgraph`、`langgraph-prebuilt`、`langgraph-sdk`、`ormsgpack`。
+升级它只是为了让漏洞审计绿，不必再维护。
+
+**opentelemetry-api 为什么只升到 1.45.2 而不升 1.46.1**：1.46.0 起
+`opentelemetry._logs` 模块被标记弃用，而 fastapi 0.142.2 的
+`fastapi/telemetry/_api.py:10` 仍 import 它 → import 时发 DeprecationWarning
+→ 项目的 `filterwarnings = ["error", ...]` 把它升级成异常 → conftest 导入
+fastapi 时炸掉，整个测试套件收集失败。1.45.2 已修掉两个 CVE，所以用
+`[tool.uv] constraint-dependencies` 把它钉住（fastapi 换到用
+`opentelemetry.logs` 的版本后可删这条约束）。
+
+**lxml-html-clean 为什么要显式声明**：它是 `trafilatura` → `justext` →
+`lxml[html-clean]` 的传递依赖，上游 `lxml` 只写 `lxml_html_clean` 不带版本
+下限。2026-12-03 披露的 CVE-2026-141555（XSS）就是靠这条传递路径进的库。
+argus 代码不直接 import 它，但 trafilatura 提正文时会走到
+（`app/services/fetcher.py` 的 `fetcher._run_extractor` 兜底路径），
+所以在 `pyproject.toml` 里显式写 `lxml-html-clean>=0.4.7`。
 
 - authlib 优先：登录在用（`app/gateway/auth.py:25-26`，`generate_token` 与 Starlette `OAuth`）。
-- `app/` 里没有 import `langgraph` / `langchain_core` / `opentelemetry`，但 pyproject 声明了前两个；
-  是否能删依赖待评估。
-- 升级后删 `.github/workflows/ci.yml` 里对应的 `--ignore-vuln`。
+- `app/` 里没有 import `langchain_core` / `opentelemetry`，但 pyproject 声明了前一个——
+  `langchain-core` 是 `langchain-text-splitters` 的依赖，不能删；
+  `opentelemetry-api` 是 fastapi 的依赖，同样不能删。
 
 ### B3. 安全相关代码的测试覆盖率偏低
 

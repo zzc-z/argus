@@ -61,8 +61,9 @@ argus/
 | 其他 | `llm` `stream`（SSE 编码）`persistence` `runs` `tasks` `auth` `token`（JWT）`tools` |
 
 > **agent 编排是手写的**，`agent.py` 的 docstring 明确「不用 LangGraph」。
-> `pyproject.toml` 里声明了 `langgraph` / `langchain-core`，但**代码里一处没用**——
-> 是计划遗留，别以为装了就等于用上了。
+> `langgraph` 已于 2026-12-05 从 `pyproject.toml` 删除（全项目 0 处 import）。
+> `langchain-core` 仍在声明里，但**代码里没直接 import**——它是
+> `langchain-text-splitters` 的依赖，后者是 `chunker.py` 在用的。
 
 | 其他 | 作用 |
 |---|---|

@@ -89,8 +89,11 @@ jobs:
             | xargs -r uv run ruff format --check
 
   # 独立 job：漏洞库每天在变，红了要能一眼看出是依赖问题、不是本次改动。
-  # 忽略清单是存量，逐条登记在 docs/TODO-code-quality.md B2；升级后删掉对应行，
-  # 不要整体关闭，也不要用 continue-on-error。
+  #
+  # 忽略清单已于 2026-12-05 清空：登记在 docs/TODO-code-quality.md B2 的
+  # 6 个包（authlib / certifi / joserfc / langgraph-sdk / opentelemetry-api
+  # / lxml-html-clean）全部升级到修复版本，不再需要 --ignore-vuln。
+  # 新增忽略条目前先在 B2 登记，且必须写明「为什么影响不到 argus」。
   audit:
     name: 后端依赖漏洞
     runs-on: ubuntu-latest
@@ -113,19 +116,6 @@ jobs:
         run: >
           uvx "pip-audit==2.10.1" -r "$RUNNER_TEMP/requirements.txt"
           --no-deps --disable-pip --progress-spinner off
-          --ignore-vuln PYSEC-2026-4355
-          --ignore-vuln PYSEC-2026-4356
-          --ignore-vuln PYSEC-2026-4357
-          --ignore-vuln PYSEC-2026-4358
-          --ignore-vuln PYSEC-2026-4359
-          --ignore-vuln PYSEC-2026-4360
-          --ignore-vuln CVE-2026-96760
-          --ignore-vuln CVE-2026-116672
-          --ignore-vuln PYSEC-2026-4320
-          --ignore-vuln CVE-2026-119284
-          --ignore-vuln CVE-2026-118667
-          --ignore-vuln CVE-2026-114603
-          --ignore-vuln CVE-2026-126360
 
   web:
     name: 前端门禁

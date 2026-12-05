@@ -214,7 +214,7 @@ SQLite 的两个坑：
 
 | 文件 | 作用 | 谁维护 |
 |---|---|---|
-| `pyproject.toml` | uv 项目清单：dependencies（FastAPI / Pydantic / SQLAlchemy+aiosqlite / sqlite-vec / anthropic / openai / tavily-python / httpx / httpx2 / pyjwt / alembic）+ devDeps（ruff / mypy / pytest / pre-commit）+ `[tool.ruff]` / `[tool.mypy]` / `[tool.pytest.ini_options]` / `[tool.coverage]` 配置。**注意**：`langgraph` / `langchain-core` / `redis` / `asyncpg` 声明了但代码里一处没用——是计划遗留，别以为装了就等于用上了 | 改 Python 依赖时 |
+| `pyproject.toml` | uv 项目清单：dependencies（FastAPI / Pydantic / SQLAlchemy+aiosqlite / sqlite-vec / anthropic / openai / tavily-python / httpx / httpx2 / pyjwt / alembic）+ devDeps（ruff / mypy / pytest / pre-commit）+ `[tool.ruff]` / `[tool.mypy]` / `[tool.pytest.ini_options]` / `[tool.coverage]` 配置。**注意**：`redis` / `asyncpg` 声明了但代码里一处没用——是计划遗留，别以为装了就等于用上了（`langgraph` 已于 2026-12-05 删除） | 改 Python 依赖时 |
 | `.python-version` | uv 读它决定用哪个 Python（当前 `3.14`）。**没有它，`uv sync` 会取 latest（3.15）并因 ormsgpack 无 cp315 轮子而失败** | 升 Python 版本时 |
 | `.ruff.toml` | ruff 独立配置（保留以便 pre-commit 单独跑 ruff）：target-version py312 / line-length 100 / select E F W I B UP SIM PT C4 RUF ASYNC / ignore E501 B008 | 改 ruff 规则时 |
 | `.pre-commit-config.yaml` | pre-commit hooks：trailing-whitespace / end-of-file-fixer / check-yaml / check-toml / check-added-large-files + ruff（check + format）+ mypy + pytest smoke | 改 pre-commit 时 |
