@@ -6,9 +6,7 @@
 
 ## 1. 项目是什么
 
-多智能体深度研报平台。后端 FastAPI + SQLAlchemy (async) + SQLite/sqlite-vec，
-前端 Next.js 16 + React 19 + TypeScript + Tailwind v4 + shadcn/ui + motion。
-pnpm + Turborepo 的 monorepo；后端用 uv 管理（Python ≥3.12）。
+多智能体深度研报平台。
 
 **交接入口**是 `docs/design/PROGRESS.md`（现状、下一步、文档地图、环境坑）。
 **当前阶段（2026-11-29 起）涉及后端的功能只做前端页面**，后端逻辑记进
@@ -118,8 +116,6 @@ argus 踩过的两次：
 - **错误分类**统一在 `app/services/errors*.py`：`classify_llm_error` /
   `classify_tool_error` / `classify_embedding_error`。前端的错误提示由**错误码**决定，
   没经过分类的错误，用户只会看到「处理时发生内部错误」。
-- **类型与 lint**：mypy strict（`pyproject.toml` 的 `[tool.mypy] strict = true`），
-  ruff 覆盖 `app/ tests/ alembic/`。
 - **时间**：本项目是 SQLite，`CURRENT_TIMESTAMP` 就是 UTC；存储层统一用 UTC aware，
   不依赖 SQLite 的具体行为——绑到 Postgres 的 `timestamptz` 时按会话 TimeZone 解释，
   同一段代码在两个库上会静默差 8 小时。
@@ -145,8 +141,7 @@ argus 踩过的两次：
   改版页用 `@theme inline` 映射出的工具类（`bg-panel` `text-title` `bg-evidence-tint` …），
   任意值里可以引用变量（如 `shadow-[0_0_0_0.5px_var(--ring)]`）；旧页的 `.module.css`
   用桥接变量 `var(--token-xxx, #fallback)`。
-- **组件库**：shadcn/ui，已有 `components/ui/{Button, Card, Input, Label, Badge, Separator}`；
-  新增走 `pnpm dlx shadcn@latest add <name>`。
+- **组件库**：shadcn/ui，新增走 `pnpm dlx shadcn@latest add <name>`。
 - **图标来源**：
 
   | 范围 | 来源 |
@@ -167,21 +162,8 @@ argus 踩过的两次：
   lint `pnpm --filter web lint`；构建 `pnpm --filter web build`。视觉还原度由用户在浏览器里看
   （用户 2026-11-28 定）。本地跑起来的坑（端口必须 3000、`localhost` 解析到 `::1` 等）见 `docs/LOCAL-DEV.md` §1。
 
-### 提交钩子
-
-`git commit` 走 `apps/web/.husky/pre-commit`：总是跑 `pnpm run lint` + `pnpm exec tsc --noEmit`；
-staged 含 `apps/api/*` 时再跑 `uv run ruff check app/ tests/` + `uv run mypy app/`。
-commit-msg 跑 commitlint（Conventional Commits，scope 可选，header ≤ 100 字符）。
-
 ## 7. 文档分工
 
 `AGENTS.md` 是**人类开发规范**，Claude Code 读不到它——仓库同时存在
 `AGENTS.md` 和 `CLAUDE.md` 时，默认**只读 `CLAUDE.md`**。
 所以 AI 写代码需要知道的项目事实写在本文件；两边冲突时以本文件为准。
-
-| 文件 | 用途 |
-|---|---|
-| `AGENTS.md` | 完整项目规范（人类阅读，~30KB） |
-| `CLAUDE.md`（本文件） | 项目事实 |
-| `apps/api/CONTRIBUTING.md` | 后端贡献指南（人类阅读） |
-| `apps/web/CONTRIBUTING.md` | 前端贡献指南（人类阅读） |
