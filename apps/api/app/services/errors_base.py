@@ -26,6 +26,13 @@ from __future__ import annotations
 
 TOOL_AUTH_FAILED = "tool_auth_failed"
 """API key 无效。"""
+TOOL_DEPLOY_AUTH_FAILED = "tool_deploy_auth_failed"
+"""**部署级**的 key 无效（模型自带搜索走的是部署的 Anthropic key）。
+
+与 :data:`TOOL_AUTH_FAILED` 分开：后者是「这个用户该去设置页配/换
+搜索 key」，前者是「部署的 ``ANTHROPIC_API_KEY`` 坏了」——运维的事，
+用户配再多把搜索 key 也没用。混在一起报会把人引到错的方向。
+"""
 TOOL_FORBIDDEN = "tool_forbidden"
 """key 有效但没这个接口的权限。"""
 TOOL_BAD_REQUEST = "tool_bad_request"
@@ -119,6 +126,7 @@ def cause_chain(exc: BaseException) -> list[BaseException]:
 __all__ = [
     "TOOL_AUTH_FAILED",
     "TOOL_BAD_REQUEST",
+    "TOOL_DEPLOY_AUTH_FAILED",
     "TOOL_FORBIDDEN",
     "TOOL_INTERNAL_ERROR",
     "TOOL_NOT_CONFIGURED",

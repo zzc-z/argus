@@ -14,8 +14,9 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import cast
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.config import get_settings
@@ -232,3 +233,85 @@ app.include_router(sources_router)
 app.include_router(reports_router)
 app.include_router(dashboard_router)
 app.include_router(credentials_router)
+
+
+@app.exception_handler(OverflowError)
+async def _handle_overflow(_request: Request, exc: OverflowError) -> JSONResponse:
+    """超出 SQLite INTEGER 上限的数值 → **400**，不是 500。
+
+    ## 为什么要有这个处理器
+
+    SQLite 的 INTEGER 上限是 2⁶³−1。传一个更大的数当 id（或 offset、
+    或 body 里的 id），SQLAlchemy 交给 aiosqlite 时抛
+    ``OverflowError: Python int too large to convert to SQLite INTEGER``
+    ——**未捕获的异常 = 500**。
+
+    500 是错的答案：这是**客户端给了个离谱的值**，不是服务器坏了。
+    报 500 会让监控把它算成服务故障、让前端弹「内部错误」、也会让
+    「这个 id 不存在」（404）这个真实情况被埋掉。
+
+    ## 为什么用全局处理器而不是逐个接口挡
+
+    逐个挡就是打地鼠：每加一个带 id 的接口就得补一次。实测这个项目
+    已经因此漏过——``f98c5e6`` 加资料版本/引用接口时没登记，接口上线
+    几个月后被 fuzz 测试才撞出来（见 ``docs/TODO-code-quality.md`` B1）。
+
+    全局兜住之后，**新接口自动受益**，白名单（``test_api_fuzz.py`` 的
+    ``KNOWN_OVERFLOW``）也可以删干净。
+
+    ## 为什么要按消息再判一次（不是只按类型）
+
+    ``OverflowError`` 是**内建异常**，来源不止一处。另一条真实来源是
+    **int → float 溢出**（``int("9"*400) * 1.5``）——那是**内部计算**
+    出错，与请求参数毫无关系。两者都是同一个异常类，按类型分不开。
+
+    只按类型兜的话，内部溢出会被报成「参数超出范围：数值太大」——
+    **把人引向错的方向**（用户去查自己的请求，而真因在服务端）。
+
+    所以这里**类型 + 消息双条件**：只有 SQLite 那句话才报 400，
+    其它 ``OverflowError`` 原样抛出去走 500（那才是内部错误该有的
+    样子）。
+
+    ⚠️ **为什么按消息判不算违反「不按关键词分类」**
+
+    项目规则针对的是**上游会改措辞的文案**（Tavily / Firecrawl /
+    Anthropic 的错误消息）。这里判的是 **Python 标准库 ``sqlite3``**
+    抛的固定一句话——它不会改措辞。模式与 ``errors.py`` 的
+    ``_is_not_configured`` 一致（类型 + 消息双条件）。
+
+    ## 文案为什么是这句
+
+    只说「参数超出范围」，不泄露实现细节（SQLite 的类型、上限数值）。
+    前端 ``lib/api/client.ts`` 的 ``detailText`` 直接把它当字符串显示。
+
+    **不说「id」**：超界的值不只来自 path 参数——``GET /reports`` 的
+    ``offset`` 也是（``Query(ge=0)`` 只管下界，2⁶³ 照样放行）。说
+    「id」会让用户去查 URL 里的 id，而真因可能在 query。
+    """
+    if not _is_sqlite_integer_overflow(exc):
+        # **不是** SQLite 绑定超界——那是内部错误，交给默认的 500 处理。
+        # 这里直接重抛：异常处理器里重抛，Starlette 会走兜底。
+        raise exc
+    logger.warning("请求参数超出整数范围，返回 400")
+    return JSONResponse(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        content={"detail": "参数超出范围：数值太大，服务端无法处理"},
+    )
+
+
+# sqlite3 绑定超界整数时的**完整**消息。它是标准库抛的固定一句。
+_SQLITE_INTEGER_OVERFLOW = "too large to convert to SQLite INTEGER"
+
+
+def _is_sqlite_integer_overflow(exc: OverflowError) -> bool:
+    """这个 ``OverflowError`` 是「SQLite 整数超界」吗？
+
+    只认 ``sqlite3`` 抛的那一句（``Python int too large to convert to
+    SQLite INTEGER``）。
+
+    **不能只看「是不是 OverflowError」**——内建的 ``OverflowError`` 还有
+    int → float 溢出那条来源（``int too large to convert to float``），
+    那是内部计算出错，与请求参数无关。把它报成「参数超出范围」会把人
+    引向错的方向（见 ``_handle_overflow`` 的说明）。
+    """
+    return _SQLITE_INTEGER_OVERFLOW in str(exc)

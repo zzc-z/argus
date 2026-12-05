@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from app.services.errors_base import (
     TOOL_AUTH_FAILED,
+    TOOL_DEPLOY_AUTH_FAILED,
     TOOL_RATE_LIMITED,
     TOOL_TIMEOUT,
     TOOL_UNAVAILABLE,
@@ -56,6 +57,7 @@ def find_search_error(exc: BaseException) -> BaseException | None:
 # 是为了避开 ``search`` ↔ ``errors_search`` 的循环导入。
 _SEARCH_ERROR_NAMES = frozenset(
     {
+        "ServerSearchAuthFailedError",
         "SearchProviderAuthFailedError",
         "SearchProviderRateLimitedError",
         "SearchProviderTimeoutError",
@@ -74,10 +76,29 @@ def classify_search_error(exc: BaseException, tool_name: str) -> Classified:
     - **限流**：等会儿就好了 → 可重试。
     - **超时**：网络抖动 → 可重试。
     - **其它**：provider 内部的问题 → 不可重试（重试会耗尽轮次上限）。
+
+    ## 为什么按**类名**判而不是 isinstance
+
+    本模块**故意不 import** ``services/search.py``（那会成环，见
+    ``find_search_error`` 的说明）。所以这里拿到的 ``exc`` 是从异常链上
+    按名字找到的**具体那个**异常——``ServerSearchAuthFailedError``
+    与它的父类 ``SearchProviderAuthFailedError`` 是两个不同的名字，
+    分得开。
     """
     name = type(exc).__name__
     message = str(exc)
 
+    if name == "ServerSearchAuthFailedError":
+        # **部署级**的 Anthropic key 无效——不是用户配的搜索 key。
+        #
+        # 处置完全不同：这一档是运维去换 ``ANTHROPIC_API_KEY``，而
+        # 下面那档是用户去设置页配搜索 key。报错了方向就废了。
+        return Classified(
+            TOOL_DEPLOY_AUTH_FAILED,
+            "模型自带搜索鉴权失败：部署的 Anthropic API key 无效或无权限，请检查 ANTHROPIC_API_KEY。",
+            preview="部署 API key 无效",
+            retryable=False,
+        )
     if name == "SearchProviderAuthFailedError":
         return Classified(
             TOOL_AUTH_FAILED,

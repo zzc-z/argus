@@ -76,11 +76,11 @@ from app.services.fetcher import fetch_for_ingest
 from app.services.llm import get_anthropic_client
 from app.services.parser import HtmlParser
 from app.services.search import (
-    SearchProviderAuthFailedError,
     SearchProviderError,
     SearchProviderRateLimitedError,
     SearchProviderTimeoutError,
     SearchResult,
+    ServerSearchAuthFailedError,
 )
 
 logger = logging.getLogger(__name__)
@@ -158,11 +158,17 @@ async def server_search(
             # 抛具体的子类而不是基类：分类器按异常类型分档，基类会掉进
             # 「暂时不可用、可重试」那一档，模型于是反复重试一把坏 key
             # 直到轮次耗尽。
-            raise SearchProviderAuthFailedError(
+            #
+            # 抛的是 ``ServerSearchAuthFailedError`` 而不是通用的
+            # ``SearchProviderAuthFailedError``：这把 key 是**部署级**的
+            # Anthropic key，不是用户配的搜索 key——坏了是部署坏了，
+            # 该让运维去换 ``ANTHROPIC_API_KEY``，而不是让用户去设置页
+            # 配 Tavily（见那个类的说明）。
+            raise ServerSearchAuthFailedError(
                 f"服务端搜索鉴权失败：{exc}"
             ) from exc
         except anthropic.PermissionDeniedError as exc:
-            raise SearchProviderAuthFailedError(
+            raise ServerSearchAuthFailedError(
                 f"服务端搜索没有权限：{exc}"
             ) from exc
         except anthropic.RateLimitError as exc:

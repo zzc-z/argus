@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator, Iterator
 from typing import Any
 
 import pytest
+from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -20,17 +21,12 @@ from app.models import Base, User
 schemathesis = pytest.importorskip("schemathesis")
 hypothesis = pytest.importorskip("hypothesis")
 
-# 超大整数越过 SQLite INTEGER 上限。修好后删掉对应行，
-# 见 docs/TODO-code-quality.md B1。
-KNOWN_OVERFLOW = {
-    "GET /api/v1/reports",
-    "GET /api/v1/reports/{report_id}",
-    "DELETE /api/v1/reports/{report_id}",
-    "GET /api/v1/sources/{source_id}",
-    "DELETE /api/v1/sources/{source_id}",
-    "GET /api/v1/sources/{source_id}/chunks",
-    "PATCH /api/v1/sources/{source_id}/activate",
-}
+# 超出 SQLite INTEGER 上限的 id 由 **全局 OverflowError 处理器**兜住，
+# 返回 400 而不是 500（见 ``app/main.py`` 的 ``_handle_overflow``）。
+#
+# 所以这里**不需要**白名单了——早先的 ``KNOWN_OVERFLOW`` 是打地鼠：
+# 每加一个带 id 的接口就得补一条，漏补的接口（资料版本/引用明细、
+# 报告置顶）就一直 500 直到被 fuzz 撞出来。现在全局兜住，新接口自动受益。
 
 # 排除会真调模型、OAuth 或外网的接口，以及直连模块级 engine 的健康检查。
 schema = schemathesis.openapi.from_asgi("/openapi.json", app).exclude(
@@ -61,8 +57,29 @@ def _isolated_app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
         async with factory() as session:
             yield session
 
-    async def _user() -> User:
-        return User(id=1, email="fuzz@example.com", display_name="fuzz")
+    async def _user(session: AsyncSession = Depends(get_session)) -> User:
+        """当前用户。**从这次请求的 session 里取**，不是 new 一个。
+
+        ## 为什么不能 new 一个
+
+        早先写的是 ``return User(id=1, ...)``——那个对象**不在**路由
+        拿到的那个 session 里。于是 ``PATCH /api/v1/me`` 走到
+        ``await db.refresh(user)`` 时抛
+        ``InvalidRequestError: Instance '<User>' is not persistent within
+        this Session``。
+
+        那**不是产品 bug**：生产路径下 ``get_current_user`` 用
+        ``session.get(User, user_id)`` 取用户，对象就在那个 session 里
+        （见 ``tests/test_new_endpoints.py`` 的 4 条 PATCH /me 用例）。
+        是这个 fixture 造了个「不属于任何 session 的用户」。
+
+        所以这里按 ``get_current_user`` 的真实做法取：从**同一个**
+        session 里 ``get`` 出来。fixture 之间用
+        ``dependency_overrides`` 共享同一个 session 实例。
+        """
+        found = await session.get(User, 1)
+        assert found is not None, "临时库里应该有 id=1 的用户"
+        return found
 
     asyncio.run(_prepare())
     with pytest.MonkeyPatch.context() as patch:
@@ -85,8 +102,10 @@ def _isolated_app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
     suppress_health_check=list(hypothesis.HealthCheck),
 )
 def test_no_server_error(case: Any) -> None:
-    try:
-        case.call_and_validate(checks=[schemathesis.checks.not_a_server_error])
-    except OverflowError:
-        if case.operation.label not in KNOWN_OVERFLOW:
-            raise
+    """任何接口都不能 5xx。
+
+    超大整数这类「客户端给了离谱值」的情况由全局处理器转成 400，
+    所以这里**不需要**任何白名单——早先的 ``KNOWN_OVERFLOW`` 让漏登记
+    的接口（资料版本、报告置顶）一直 500，几周后被 fuzz 撞出来。
+    """
+    case.call_and_validate(checks=[schemathesis.checks.not_a_server_error])

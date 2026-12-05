@@ -45,6 +45,26 @@ def _creds_with_firecrawl() -> ResolvedCredentials:
     return replace(_CREDS, firecrawl_api_key="fc-test", firecrawl_base_url=None)
 
 
+@pytest.fixture
+def _server_search_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """打开「模型自带搜索」这一级 provider。
+
+    ## 为什么需要这个 fixture
+
+    conftest **默认关掉** server 这一级（见那里的说明）——它只要有
+    Anthropic key 就会被判为可用，于是测试会真的打外网：CI 用占位 key
+    拿到 401，本机用真 key 花钱。
+
+    但有几条用例**要测的正是这一级**：provider 链里它排最后、只配
+    Anthropic key 时搜索工具仍要暴露、兜底真的走得到。这些用例显式
+    打开它。
+
+    只改 ``_server_search_available`` 的**判据**，不改网络层——真要用到
+    server 的用例自己桩掉 ``server_module._request_search``。
+    """
+    monkeypatch.setattr(tools_module, "_server_search_available", lambda _credentials: True)
+
+
 # ── provider 选择 ──────────────────────────────────────────────
 
 
@@ -65,6 +85,9 @@ def test_search_providers_prefers_tavily(
 
     Tavily 是**现有实现**，配了它的用户行为必须完全不变
     （角标编号、落库、引用全照旧）。所以它排在前面。
+
+    server 这一级没开（见 ``_server_search_enabled``）——所以链里
+    只有这两个外部 provider。
     """
     monkeypatch.setattr(tools_module, "get_tavily_client", lambda _credentials: object())
     providers = tools_module._search_providers(_creds_with_firecrawl())
@@ -255,6 +278,41 @@ async def test_falls_back_to_next_provider_on_failure(
     assert outcome.ok is True
     assert outcome.content == "Firecrawl 的结果"
     assert called == ["tavily", "firecrawl"]
+
+
+async def test_user_key_failure_wins_over_deploy_key_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """**用户自己的 key 无效**优先报——不是部署 key 无效。
+
+    两个都失败时，先报**用户能自己修的那个**：换一把搜索 key 就好，
+    而部署的 key 坏了用户根本管不了。
+
+    这锁住 ``_try_providers`` 的既有选择规则（第一个不可重试的错误
+    优先）——「部署 key 无效」是后加的一档，别让它把这条规则改了。
+    """
+
+    async def _fake_search_with(
+        provider: str,
+        query: str,
+        max_results: int,
+        credentials: ResolvedCredentials,
+    ) -> ToolOutcome:
+        if provider == "tavily":
+            raise search_module.SearchProviderAuthFailedError("TAVILY_API_KEY 无效")
+        raise search_module.ServerSearchAuthFailedError("部署的 ANTHROPIC_API_KEY 无效")
+
+    monkeypatch.setattr(tools_module, "_search_with", _fake_search_with)
+    outcome = await tools_module._try_providers(
+        ("tavily", "server"), "查询", 3, _creds_with_firecrawl()
+    )
+
+    assert outcome.ok is False
+    # 报的是**用户能自己修**的那把 key——不是部署的。
+    assert outcome.error_code == "tool_auth_failed"
+    assert "TAVILY_API_KEY" in outcome.content
+    # 部署 key 那条不该出现：它是另一个 code、另一句文案。
+    assert "ANTHROPIC_API_KEY" not in outcome.content
 
 
 async def test_all_providers_failing_gives_actionable_error(
@@ -449,6 +507,7 @@ async def test_server_search_tries_next_tool_version(
 
 async def test_falls_back_to_server_search_when_no_provider_configured(
     monkeypatch: pytest.MonkeyPatch,
+    _server_search_enabled: None,
 ) -> None:
     """前两个 provider 都没配 → 走模型自带搜索。
 
@@ -494,6 +553,7 @@ async def test_falls_back_to_server_search_when_no_provider_configured(
 
 async def test_server_search_fallback_is_reachable_when_no_provider_configured(
     monkeypatch: pytest.MonkeyPatch,
+    _server_search_enabled: None,
 ) -> None:
     """**一个外部 provider 都没配时，兜底必须真的走到**。
 
@@ -720,7 +780,9 @@ async def test_firecrawl_gone_status_reports_endpoint_deprecated(
 # ── 生产路径：工具真的进了模型的 tools 列表 ──────────────────────
 
 
-def test_search_tool_is_exposed_when_only_anthropic_key_is_configured() -> None:
+def test_search_tool_is_exposed_when_only_anthropic_key_is_configured(
+    _server_search_enabled: None,
+) -> None:
     """**只配 Anthropic key 时，搜索工具必须出现在模型的 tools 列表里**。
 
     「模型自带搜索」这一级只需要 Anthropic key——没配 Tavily/Firecrawl
@@ -758,6 +820,7 @@ def test_search_tool_is_hidden_when_no_provider_is_available() -> None:
 
 def test_server_search_provider_is_last_in_the_chain(
     monkeypatch: pytest.MonkeyPatch,
+    _server_search_enabled: None,
 ) -> None:
     """「模型自带搜索」必须在链的**最后**——它是兜底，不是并列选项。
 
@@ -811,6 +874,47 @@ def test_server_search_error_does_not_mask_auth_failure() -> None:
     assert outcome.ok is False
     # 鉴权失败 = 不可重试 = 值得报出来让人去换 key。
     assert outcome.error_code == "tool_auth_failed"
+
+
+async def test_deploy_key_failure_survives_the_whole_provider_chain(
+    monkeypatch: pytest.MonkeyPatch,
+    _server_search_enabled: None,
+) -> None:
+    """**端到端**：server 这一路的 401 要报成「部署 key 无效」。
+
+    走真实路径：``_try_providers`` → ``_search_with("server")`` →
+    ``server_search`` → Anthropic 401 → 分类器。
+
+    早先这条路上报的是「工具 tavily_search 鉴权失败（失败的是 server
+    这一路）」——听起来像**用户的搜索 key** 坏了，用户跑去设置页配
+    Tavily，而真因是部署的 ``ANTHROPIC_API_KEY`` 过期了。方向错了，
+    处置就全错。
+    """
+    from dataclasses import replace
+
+    import anthropic
+
+    from app.services import server_search as server_module
+
+    async def _fake_request(
+        client: Any, query: str, model: str, tool_type: str
+    ) -> list[dict[str, Any]]:
+        raise anthropic.AuthenticationError(
+            "invalid x-api-key",
+            response=httpx.Response(401, request=httpx.Request("POST", "https://x")),
+            body=None,
+        )
+
+    monkeypatch.setattr(server_module, "_request_search", _fake_request)
+    monkeypatch.setattr(server_module, "get_anthropic_client", lambda _c: object())
+
+    creds = replace(resolve_env_credentials(), anthropic_api_key="sk-ant-test")
+    outcome = await tools_module._try_providers(("server",), "查询", 3, creds)
+
+    assert outcome.ok is False
+    assert outcome.error_code == "tool_deploy_auth_failed"
+    # 文案要点名要改的是部署的 key——不能只说「鉴权失败」让人猜。
+    assert "ANTHROPIC_API_KEY" in outcome.content
 
 
 def test_firecrawl_base_url_survives_default_row_key() -> None:
@@ -909,6 +1013,63 @@ async def test_server_search_auth_failure_is_not_retryable(
 
     with pytest.raises(search_module.SearchProviderAuthFailedError):
         await server_module.server_search("查询", _CREDS, model="claude-sonnet-5")
+
+
+async def test_server_search_auth_failure_is_reported_as_deploy_key_problem(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """**部署的 Anthropic key 无效**要单独一档——不能报成「搜索 key 无效」。
+
+    ## 为什么必须分开
+
+    这条路的 key 是**部署级**的 ``ANTHROPIC_API_KEY``，不是用户配的
+    搜索 key。坏了的处置完全不同：
+
+    - 搜索 key 无效 → **用户**去设置页配/换一把。
+    - 部署 key 无效 → **运维**去换 ``ANTHROPIC_API_KEY``。用户配了
+      十把搜索 key 也没用——主循环自己也要用它，整个研究流程都是废的。
+
+    混在一起报，运维看到「工具 tavily_search 鉴权失败」会去给用户配
+    Tavily key，而真因是部署的 key 过期了。**报错的方向错了，处置就全错。**
+    """
+    import anthropic
+
+    from app.services import server_search as server_module
+
+    async def _fake_request(
+        client: Any, query: str, model: str, tool_type: str
+    ) -> list[dict[str, Any]]:
+        raise anthropic.AuthenticationError(
+            "invalid x-api-key",
+            response=httpx.Response(401, request=httpx.Request("POST", "https://x")),
+            body=None,
+        )
+
+    monkeypatch.setattr(server_module, "_request_search", _fake_request)
+    monkeypatch.setattr(server_module, "get_anthropic_client", lambda _c: object())
+
+    with pytest.raises(search_module.ServerSearchAuthFailedError):
+        await server_module.server_search("查询", _CREDS, model="claude-sonnet-5")
+
+
+def test_deploy_auth_failure_classifies_to_its_own_code() -> None:
+    """分类器要把它归到**部署 key 无效**那一档，且不可重试。
+
+    不可重试是重点：模型被告知「稍后重试」就会拿一把坏 key 反复试，
+    把轮次上限烧光。
+    """
+    from app.services.errors import classify_tool_error
+    from app.services.search import ServerSearchAuthFailedError
+
+    classified = classify_tool_error(
+        ServerSearchAuthFailedError("服务端搜索鉴权失败：invalid x-api-key"),
+        "tavily_search",
+    )
+
+    assert classified.code == "tool_deploy_auth_failed"
+    assert classified.retryable is False
+    # 文案要点名要改的是**部署的** key，不能说成让用户去配搜索 key。
+    assert "ANTHROPIC_API_KEY" in classified.message
 
 
 async def test_server_search_empty_result_block_is_not_unavailable(

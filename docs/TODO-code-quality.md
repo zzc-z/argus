@@ -6,16 +6,26 @@
 
 ## 后端
 
-### B1. 7 个接口收到超大整数会 500
+### B1. ~~收到超大整数的接口会 500~~（**已修 2026-12-04**）
 
-`id` 或 `offset` 超过 2⁶³−1 时，抛 `OverflowError: Python int too large to convert to
-SQLite INTEGER`。复现：已登录访问 `/api/v1/sources/9223372036854775808`。
+`id` 或 `offset` 超过 2⁶³−1 时，抛 `OverflowError: Python int too large to
+SQLite INTEGER` → 未捕获 = 500。复现：已登录访问
+`/api/v1/sources/9223372036854775808`。
 
-- `GET /reports`（`offset`）、`GET` / `DELETE /reports/{report_id}`
-- `GET` / `DELETE /sources/{source_id}`、`GET /sources/{source_id}/chunks`、
-  `PATCH /sources/{source_id}/activate`
+**修法**：全局 `OverflowError` 处理器（`app/main.py` 的
+`_handle_overflow`）→ 400。**没有**逐个接口去挡。
 
-严重度：minor（正常用户碰不到）。修好后删 `tests/test_api_fuzz.py` 的 `KNOWN_OVERFLOW` 对应行。
+**为什么不用逐个挡**：那是打地鼠——每加一个带 id 的接口就得补一次，
+漏补的就一直 500。这个项目已经因此漏过两次：
+
+- `f98c5e6`（2026-11-27）加资料版本/引用明细接口时没登记，
+  接口上线一个多月后被 fuzz 测试撞出来（CI 于 2026-11-29 变红）。
+- `8b3d382`（2026-11-30）加报告置顶接口时同样没登记。
+
+实际受影响的是**全部**带 int id 的接口（不止当初记的 7 个），所以
+白名单方案也不可能补全。改成全局处理器后，
+`tests/test_api_fuzz.py` 的 `KNOWN_OVERFLOW` 白名单**已删除**，
+新接口自动受益。回归测试见 `tests/test_error_handling.py`。
 
 ### B2. 5 个依赖有已知漏洞
 

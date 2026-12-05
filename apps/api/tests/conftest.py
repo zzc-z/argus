@@ -23,7 +23,6 @@ from sqlalchemy.ext.asyncio import (
 
 from app.config import get_settings
 from app.db import _enable_sqlite_foreign_keys, get_session, get_sessionmaker
-from app.gateway.auth import OAUTH_STATE_COOKIE
 from app.main import app
 from app.models import Base
 from app.services.agent import TurnChunk, TurnResult
@@ -164,6 +163,42 @@ def _reset_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "app.services.tools.get_tavily_client",
         _tavily_unavailable,
     )
+    # 「模型自带搜索」默认**不可用**——见 ``_server_search_unavailable``
+    # 的说明。
+    monkeypatch.setattr(
+        "app.services.tools._server_search_available",
+        _server_search_unavailable,
+    )
+
+
+def _server_search_unavailable(_credentials: object = None) -> bool:
+    """``_server_search_available`` 的测试替身：永远说「不可用」。
+
+    ## 为什么必须默认关掉
+
+    「模型自带搜索」（``services/server_search.py``）是第三级兜底，
+    **只要有 Anthropic key 就被认为可用**。而测试环境有两把 Anthropic key：
+
+    - CI 用占位值（``ci-placeholder-not-a-real-key``）→ 每次跑测试都
+      **真的打一次外网**，拿到 401 再报「鉴权失败」。
+    - 本机 ``.env`` 里有真 key → 每次跑测试都**真的花钱**。
+
+    两种都不是「测试失败」，但会让 CI 变慢、变不确定，还会在别的
+    用例里冒出来（provider 链多了一个 ``server``，于是
+    ``_search_providers`` 的返回值变了）。
+
+    实现是**默认关掉，要用它的用例自己打开**——需要它的用例
+    （``tests/test_search_provider.py`` 里那几条）显式 monkeypatch
+    ``tools_module._server_search_available`` 回 ``True``，
+    或直接调 ``server_module.server_search``（不经 provider 链）。
+
+    ## 为什么不换掉 ``get_anthropic_client``
+
+    同 ``_tavily_unavailable`` 的理由：``llm.clear_client_cache()``
+    按名字查全局并调 ``.cache_clear()``，换成普通函数会让
+    ``test_llm_client`` 的 setup 报 AttributeError。
+    """
+    return False
 
 
 @pytest.fixture(autouse=True)
