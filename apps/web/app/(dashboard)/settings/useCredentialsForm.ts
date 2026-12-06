@@ -178,7 +178,8 @@ export function useCredentialsForm({
       onSaved()
     } catch (err) {
       // 保存失败要说出原因——保存条上直接显示它，改动还在，可以再试。
-      setFailureReason(err instanceof Error ? err.message : t('saveFailed'))
+      // 空串 = 没有可用消息，兜底文案在下面按当前语言取（PITFALLS §43）。
+      setFailureReason(err instanceof Error ? err.message : '')
       setResult('failed')
     } finally {
       setSaving(false)
@@ -200,7 +201,7 @@ export function useCredentialsForm({
     discard,
     save,
     barKind,
-    failureReason,
+    failureReason: failureReason === '' ? t('saveFailed') : failureReason,
     saving,
   }
 }

@@ -57,10 +57,12 @@ export function AddSourceDialog({ open, onClose }: AddSourceDialogProps) {
   // 上传错误归 dropzone 自己报，URL 错误归表单自己报——所以这里只留一个
   // state 给**上传**用。URL 错误由 UrlRssTabs 内部渲染（它离输入框更近，
   // 用户不用眼睛来回扫）。
-  const [uploadErrors, setUploadErrors] = useState<string[]>([])
+  // 存文件名与后端消息（空串 = 没有消息），文案在渲染处按当前语言拼（PITFALLS §43）。
+  const [uploadErrors, setUploadErrors] = useState<{ name: string; message: string }[]>([])
   /** 初次加载失败。空字符串表示没出错。 */
   const [loadError, setLoadError] = useState<string | null>(null)
   const t = useTranslations('library.addDialog')
+  /** URL 提交失败。空串 = 没有后端消息，兜底文案在渲染处取。 */
   const [urlError, setUrlError] = useState<string | null>(null)
 
   // 挂载时先拉一次全量。**队列不能只装本次会话上传的**：用户在
@@ -181,11 +183,8 @@ export function AddSourceDialog({ open, onClose }: AddSourceDialogProps) {
         //
         // `ApiError.message` 已经带上后端的 `detail`（client.ts 里合并过），
         // ApiError 上没有独立的 detail 字段。
-        const message =
-          err instanceof ApiError
-            ? t('fileError', { name: file.name, message: err.message })
-            : t('fileError', { name: file.name, message: t('uploadFailed') })
-        setUploadErrors((prev) => [...prev, message])
+        const message = err instanceof ApiError ? err.message : ''
+        setUploadErrors((prev) => [...prev, { name: file.name, message }])
       }
     }
     setBusy(false)
@@ -204,7 +203,7 @@ export function AddSourceDialog({ open, onClose }: AddSourceDialogProps) {
     } catch (err) {
       // 同步失败（422 title/url 不合法、401）只能在这里报——请求根本没建源，
       // 队列里没有对应行。抓取失败是异步的，落在队列的 error_message 上。
-      setUrlError(err instanceof ApiError ? err.message : t('urlFailed'))
+      setUrlError(err instanceof ApiError ? err.message : '')
     } finally {
       setBusy(false)
     }
@@ -263,12 +262,16 @@ export function AddSourceDialog({ open, onClose }: AddSourceDialogProps) {
 
             <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-[22px] pt-3.5 pb-1">
               <UploadDropZone onFilesSelected={handleFiles} />
-              <UrlRssTabs onSubmit={handleUrl} submitting={busy} error={urlError} />
+              <UrlRssTabs
+                onSubmit={handleUrl}
+                submitting={busy}
+                error={urlError === '' ? t('urlFailed') : urlError}
+              />
               {uploadErrors.length > 0 ? (
                 <div role="alert" className="flex flex-col gap-1">
-                  {uploadErrors.map((message) => (
-                    <p key={message} className="m-0 text-[12.5px] text-caution">
-                      {message}
+                  {uploadErrors.map(({ name, message }) => (
+                    <p key={`${name}\n${message}`} className="m-0 text-[12.5px] text-caution">
+                      {t('fileError', { name, message: message || t('uploadFailed') })}
                     </p>
                   ))}
                 </div>

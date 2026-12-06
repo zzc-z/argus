@@ -216,7 +216,7 @@ function LibraryScreen() {
       }
     }
     /* oxlint-enable eslint/no-await-in-loop, react-doctor/async-await-in-loop */
-    setErrorText(failed === 0 ? null : t('deleteFailed', { failed }))
+    setErrorText(failed === 0 ? null : { key: 'deleteFailed', failed })
     clearSelection()
     await refresh()
   }
@@ -228,7 +228,7 @@ function LibraryScreen() {
     } catch (err) {
       // 失败要说出来——「点了没反应」会让用户以为按钮坏了，
       // 而实际是后端拒绝了或网络挂了。
-      setErrorText(err instanceof Error ? err.message : t('activateFailed'))
+      setErrorText(err instanceof Error ? err.message : { key: 'activateFailed' })
       return
     }
     await refresh()
@@ -247,7 +247,7 @@ function LibraryScreen() {
       setPendingVersion({ versionId: created.id, title: created.title })
       await refresh()
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : t('uploadVersionFailed'))
+      setErrorText(err instanceof Error ? err.message : { key: 'uploadVersionFailed' })
     }
   }
 
@@ -261,7 +261,7 @@ function LibraryScreen() {
       try {
         await uploadSource(file)
       } catch (err) {
-        setErrorText(err instanceof Error ? err.message : t('uploadFailed'))
+        setErrorText(err instanceof Error ? err.message : { key: 'uploadFailed' })
       }
     }
     /* oxlint-enable eslint/no-await-in-loop, react-doctor/async-await-in-loop */

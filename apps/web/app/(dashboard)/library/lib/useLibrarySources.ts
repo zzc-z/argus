@@ -33,7 +33,7 @@ export function useLibrarySources(paused: boolean) {
   // 映射后的展示态反推不回去。
   const [sources, setSources] = useState<SourceV[]>([])
   const [loading, setLoading] = useState(true)
-  const [errorText, setErrorText] = useState<string | null>(null)
+  const [errorText, setErrorText] = useState<LibraryError | null>(null)
   /**
    * 列表请求序号。首屏、轮询、操作后的 refresh 三处都会写 `sources`，
    * 每发一次请求 +1，响应回来时序号不是最新就丢掉——否则删资料前发出的
@@ -137,7 +137,21 @@ export function useLibrarySources(paused: boolean) {
     }
   }
 
-  // 空串表示「出错但没有可用的错误消息」，兜底文案在这里按当前语言取：
-  // 放进 effect 会让 effect 依赖 t，切换语言时白白重拉一次列表。
-  return { sources, loading, errorText: errorText === '' ? t('loadFailed') : errorText, setErrorText, refresh }
+  // 前端自己的文案在这里按当前语言取：放进 effect 会让 effect 依赖 t、切语言时白白重拉；
+  // 存成品文案则切语言后不变（PITFALLS §43）。
+  const message = (e: LibraryError | null): string | null => {
+    if (e === null) return null
+    if (typeof e === 'string') return e === '' ? t('loadFailed') : e
+    return e.key === 'deleteFailed' ? t('deleteFailed', { failed: e.failed }) : t(e.key)
+  }
+  return { sources, loading, errorText: message(errorText), setErrorText, refresh }
 }
+
+/**
+ * 资料库的错误：字符串是后端消息（原样显示，空串表示没有可用消息）；
+ * 对象是前端自己的失败，存 key 与参数，渲染时再翻译。
+ */
+export type LibraryError =
+  | string
+  | { key: 'activateFailed' | 'uploadVersionFailed' | 'uploadFailed' }
+  | { key: 'deleteFailed'; failed: number }

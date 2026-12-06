@@ -50,7 +50,8 @@ export default function ReportsPage() {
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
-  const [errorText, setErrorText] = useState<string | null>(null)
+  /** 字符串是后端消息（空串 = 首屏加载失败且没有消息）；对象是前端自己的失败，渲染时再翻译（PITFALLS §43）。 */
+  const [errorText, setErrorText] = useState<string | { key: 'loadMoreFailed' } | null>(null)
   const [query, setQuery] = useState('')
   /** 真正发出去请求的搜索词（防抖后的）。 */
   const [search, setSearch] = useState('')
@@ -145,7 +146,7 @@ export default function ReportsPage() {
       })
       setTotal(page.total)
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : t('loadMoreFailed'))
+      setErrorText(err instanceof Error ? err.message : { key: 'loadMoreFailed' })
     } finally {
       setLoadingMore(false)
     }
@@ -172,7 +173,7 @@ export default function ReportsPage() {
 
           {errorText !== null ? (
             <p role="alert" className="mt-3 mb-0 text-[12.5px] text-caution">
-              {errorText || t('loadFailed')}
+              {typeof errorText === 'string' ? errorText || t('loadFailed') : t(errorText.key)}
             </p>
           ) : null}
 

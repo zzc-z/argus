@@ -31,6 +31,24 @@ export default [
       // 依赖数组必须诚实——闭包里读了什么就写什么，禁止靠 disable 蒙混
       'react-hooks/exhaustive-deps': 'error',
       'react-hooks/rules-of-hooks': 'error',
+
+      // i18n：在渲染时翻译，不在写入时翻译。`t` 切语言会换引用——
+      // effect 依赖它会白白重拉数据；把 t() 的结果存进 state，切语言后文案不变。
+      // useMemo 依赖 t 是对的（派生文案随语言重算），所以只拦 effect。
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'CallExpression:matches([callee.name=/^use(Layout)?Effect$/], [callee.property.name=/^use(Layout)?Effect$/]) > ArrayExpression > Identifier[name=/^(t|locale)$/]',
+          message:
+            'effect 不依赖 t / locale：兜底文案放到渲染处（message || t(...)），否则切语言会重跑 effect、重新请求。',
+        },
+        {
+          selector: "CallExpression[callee.name=/^set[A-Z]/] CallExpression[callee.name='t']",
+          message:
+            'state 里不存 t() 的成品文案：存原始数据、错误码或 { key, 参数 }，在渲染处再 t()，否则切语言后文案不变。',
+        },
+      ],
     },
   },
 ]
