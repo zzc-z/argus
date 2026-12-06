@@ -20,6 +20,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # 本地用镜像加速时 `--index-url` 会把镜像地址写进锁文件，提交后所有人的
+      # 安装源都跟着变（docs/PITFALLS §34）。锁文件只允许官方 PyPI。
+      - name: uv.lock 只用官方 PyPI
+        run: |
+          if grep -n 'registry = ' uv.lock | grep -v '"https://pypi.org/simple"'; then
+            echo "::error file=apps/api/uv.lock::锁文件里有非官方源，用 git checkout -- uv.lock 还原，镜像写进 ~/.config/uv/uv.toml"
+            exit 1
+          fi
+
       - name: 装 uv
         uses: astral-sh/setup-uv@v7
         with:
