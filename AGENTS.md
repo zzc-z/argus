@@ -553,6 +553,7 @@ dashboard / 设置页等任意页面）。
 - ❌ 自己起 playwright / curl / screenshot **验证设计稿还原程度** → 那是人类美学判断
 - 🔧 修复运行 bug 时 agent 可以用浏览器 MCP（chrome-devtools / playwright）介入——抓
   console error、看页面渲染异常、对照 network panel 排查请求失败
+- 🔧 Playwright e2e 测试只测行为，不测视觉（不做截图比对、不断言颜色和尺寸）；设计稿还原仍以人工目测为准
 - ❌ 把 shadcn 组件文件名改成小写（`button.tsx`）→ PascalCase 强制
 - ❌ 预防性地包 `useCallback` / `useMemo` → 见 §16.8「Hook 使用规则」
 - ❌ 在组件里写散落的动效时长数字 → 走 `lib/motion.ts` 的预设（见 §16.5）
