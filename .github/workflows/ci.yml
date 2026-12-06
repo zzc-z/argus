@@ -150,6 +150,54 @@ jobs:
       - name: tsc
         run: pnpm exec tsc --noEmit
 
+  # 前端 e2e（Playwright）。
+  #
+  # **独立 job**，不与 web job 合并——e2e 要跑 next build + 装浏览器，
+  # 跟 lint / tsc 并发跑会抢 runner 配额，而且 build 失败时 lint 的结果
+  # 会被一起盖掉。
+  #
+  # 方案见 docs/PLAN-e2e-playwright.md：
+  # - 只装 Chromium（官方 CI 文档建议只装要用的浏览器，每个浏览器单独下载）
+  # - 不起 Python 后端：前端请求被 page.route 拦下，返回固定数据
+  # - 对生产构建跑（build + start），比 dev 更接近真实运行
+  e2e:
+    name: 前端 e2e
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: 装依赖
+        run: pnpm install --frozen-lockfile
+
+      # 浏览器不进缓存：官方 CI 文档说缓存恢复与直接下载差不多快，
+      # 而缓存命中与否还取决于 key 的构造，省下来的时间不稳定。
+      - name: 装 Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: 跑 e2e
+        run: pnpm run test:e2e
+        env:
+          CI: true
+
+      # 只在失败时上传：绿的时候用不上报告，省 artifact 空间。
+      - uses: actions/upload-artifact@v5
+        if: ${{ failure() }}
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report/
+          retention-days: 14
+
   # 变异测试：验证「每条测试真的能抓到它要防的 bug」。
   #
   # **独立 job**，不与 api job 合并——变异测试会**改文件**再改回来

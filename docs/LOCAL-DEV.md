@@ -446,7 +446,58 @@ uv run python -m tests.mutation M1 M3   # 只跑指定几条
   要显式开。测试里用内存 SQLite 时**必须**开——不然 FK 违规不会报错，
   「造一个会失败的写入来验证降级路径」这类测试会静悄悄通过。
 
+## 7. 前端 e2e（Playwright）
+
+方案见 `docs/PLAN-e2e-playwright.md`。
+
+```bash
+# 首次：装浏览器（只装 Chromium）
+cd apps/web
+pnpm exec playwright install chromium
+
+# 跑
+pnpm run test:e2e              # 全部
+pnpm run test:e2e -- explore   # 只跑某个文件
+pnpm run test:e2e:ui           # 带界面的调试模式
+pnpm run test:e2e:report       # 看上一次的 HTML 报告
+```
+
+**不需要起 Python 后端。** 用例在浏览器这一层把发往 `/api/v1/**` 的请求
+全部拦下，返回固定数据（`apps/web/e2e/fixtures/mockApi.ts`）。数据请求
+本来就全在浏览器里发出，所以拦得住全部。
+
+**下载 Chromium 太慢时用系统装的 Chrome**（本机实测下载只有 ~1MB/s 且会
+中断重下）：
+
+```bash
+PW_USE_SYSTEM_CHROME=1 pnpm run test:e2e
+```
+
+它走 `channel: 'chrome'`，用 `/Applications` 里的 Google Chrome，不下载
+~200MB 的 Chromium。CI 不用这条——runner 上会装 Chromium。
+
+四条要知道的：
+
+- **端口是 3100**，不是日常 dev 的 3000。配置在
+  `apps/web/playwright.config.ts`。本地会复用已经开着的 3100 server；
+  端口被占时换一个。
+- **本地用 `next dev --webpack`**（`package.json` 的 dev 脚本已带
+  `--webpack`），CI 用 `build` + `start` 对生产构建测。Turbopack 下
+  `next/font/google` 会让页面 500，见 §1.1。
+- **文案变了定位器会失效**。断言用的是 `getByRole` + 可访问名称，
+  而可访问名称来自 i18n 文案——改文案时测试要一起改。
+- **测试要跑在沙箱外**。绑定端口在沙箱里会被拒（`EPERM`）。
+
+**`playwright install` 报「Another process is using the browser cache」**：
+上一次下载被中断留下了 stale 锁。清掉再装：
+
+```bash
+rm -rf ~/Library/Caches/ms-playwright/__dirlock
+pnpm exec playwright install chromium
+```
+
 ## 链接
 - [AGENTS.md（仓库根）](../AGENTS.md) — 硬配置、收尾流程
 - [apps/api/CONTRIBUTING.md](../apps/api/CONTRIBUTING.md) — 后端贡献指南
 - [docs/CONVENTIONS.md](CONVENTIONS.md) — 编码与设计约定
+- [docs/PLAN-e2e-playwright.md](PLAN-e2e-playwright.md) — e2e 实施方案

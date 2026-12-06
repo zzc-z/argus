@@ -1,0 +1,192 @@
+import {
+  BODY_TEXT,
+  QUESTION,
+  REFERENCES,
+  RESET_TEXT,
+  UNSUPPORTED_SENTENCE,
+  errorEvents,
+  resetEvents,
+  successEvents,
+} from './data/research'
+import { gate, json, mockKey, sse } from './fixtures/mockApi'
+import { encodeSse } from './fixtures/sse'
+import { expect, test } from './fixtures/test'
+
+/**
+ * 研究主流程（`app/(dashboard)/explore`）。
+ *
+ * 这是前端最要紧的一条路径：提问 → 流式正文 → 引用角标 → 忠实度面板 →
+ * 收尾统计。全部由 SSE 帧序列驱动。
+ *
+ * 每条用例都写了「哪种错误实现下它也会通过」——对应的断言要堵住那个洞。
+ */
+
+/** 提问接口的路径。 */
+const ASK = '/api/v1/research/ask'
+
+/** 资料 11 的全部切片（悬停角标时前端会拉）。 */
+const CHUNKS = [
+  {
+    id: 101,
+    chunk_index: 0,
+    content: 'pgvector 在千万级向量下仍能保持稳定的召回延迟，运维成本几乎为零。',
+    page: 4,
+    start_offset: 0,
+    end_offset: 36,
+  },
+]
+
+/** 一次成功研究的 SSE body。 */
+const SUCCESS_BODY = encodeSse(successEvents())
+
+/** 提问一次，返回页面上的报告区。 */
+async function askQuestion(page: import('@playwright/test').Page): Promise<void> {
+  await page.getByRole('textbox', { name: '研究问题' }).fill(QUESTION)
+  await page.getByRole('button', { name: '开始研究' }).click()
+}
+
+test.describe('研究主流程', () => {
+  test('提问 → 完整报告：请求体正确、正文是三段拼起来的全文', async ({ page, api }) => {
+    api.handlers[mockKey('POST', ASK)] = sse(SUCCESS_BODY)
+    api.handlers[mockKey('GET', '/api/v1/sources/11/chunks')] = json(CHUNKS)
+
+    await page.goto('/explore')
+
+    // 请求体断言要在点击**之前**挂上监听——点完再等就晚了。
+    const requestPromise = page.waitForRequest(
+      (req) => req.url().includes(ASK) && req.method() === 'POST',
+    )
+    await askQuestion(page)
+
+    // 报告区（article，aria-label「研究报告」）出现。
+    const report = page.getByRole('article', { name: '研究报告' })
+    await expect(report).toBeVisible()
+
+    // **三段拼起来的完整文本**。只断言「最后一段在」会放过「delta 覆盖而不追加」
+    // 的实现——那种实现下最后一段照样在，但前面的段没了。
+    const text = (await report.textContent()) ?? ''
+    for (const paragraph of BODY_TEXT) {
+      expect(text).toContain(paragraph)
+    }
+
+    // 请求体的 question 必须等于输入值。
+    const request = await requestPromise
+    const body = request.postDataJSON() as { question?: string }
+    expect(body.question).toBe(QUESTION)
+  })
+
+  test('引用角标：正文里的角标渲染成可点的按钮，弹出来源卡', async ({ page, api }) => {
+    api.handlers[mockKey('POST', ASK)] = sse(SUCCESS_BODY)
+    api.handlers[mockKey('GET', '/api/v1/sources/11/chunks')] = json(CHUNKS)
+
+    await page.goto('/explore')
+    await askQuestion(page)
+
+    // 角标的可访问名是「引用 {n}」（argus.citation.label）。
+    const badge = page.getByRole('button', { name: '引用 1' })
+    await expect(badge).toBeVisible()
+
+    // 悬停弹出来源卡：role="tooltip"，里面有来源名与原文。
+    await badge.hover()
+    const card = page.getByRole('tooltip').first()
+    await expect(card).toBeVisible()
+    await expect(card).toContainText(REFERENCES[0]?.title ?? '')
+
+    // 第二个角标也在（reference 帧带两条引用）。
+    await expect(page.getByRole('button', { name: '引用 2' })).toBeVisible()
+  })
+
+  test('忠实度面板：显示通过率，并列出那句没被支撑的句子与理由', async ({ page, api }) => {
+    api.handlers[mockKey('POST', ASK)] = sse(SUCCESS_BODY)
+
+    await page.goto('/explore')
+    await askQuestion(page)
+
+    // 面板的 aria-label 是「引用校验」。
+    const panel = page.getByRole('status', { name: '引用校验' })
+    await expect(panel).toBeVisible()
+
+    // 2 条里 1 条有依据 → 通过率 50%。
+    await expect(panel).toContainText('50%')
+    // 摘要行：已判定 2 条，其中 1 条能在原文中找到支撑，1 条未能找到。
+    await expect(panel).toContainText('已判定 2 条引用')
+    // **那条没被支撑的句子与理由**。只断言计数会放过「面板只显示计数、
+    // 不显示句子」的实现——用户看不到到底哪句话没根据。
+    await expect(panel).toContainText(UNSUPPORTED_SENTENCE)
+    await expect(panel).toContainText('原文中没有关于迁移时机的直接表述。')
+  })
+
+  test('运行中：停止按钮可见、输入框禁用；结束后恢复', async ({ page, api }) => {
+    // 挂起这一轮，让「运行中」的状态能被断言。
+    const g = gate(SUCCESS_BODY)
+    api.handlers[mockKey('POST', ASK)] = g.handler
+
+    await page.goto('/explore')
+    await askQuestion(page)
+
+    // 等请求真的到了 mock 层——那时 UI 已经切到「运行中」。
+    await g.arrived
+
+    // 运行中：右下角是「停止」而不是「发送」，追问框禁用。
+    await expect(page.getByRole('button', { name: '停止研究' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '发送' })).toHaveCount(0)
+    await expect(page.getByRole('textbox', { name: '继续追问' })).toBeDisabled()
+
+    await g.release()
+
+    // 结束后：停止按钮消失，发送按钮回来。
+    await expect(page.getByRole('button', { name: '停止研究' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '发送' })).toBeVisible()
+    await expect(page.getByRole('textbox', { name: '继续追问' })).toBeEnabled()
+  })
+
+  test('流内 error：显示错误信息、结束运行态、还能重新提问', async ({ page, api }) => {
+    api.handlers[mockKey('POST', ASK)] = sse(encodeSse(errorEvents()))
+
+    await page.goto('/explore')
+    await askQuestion(page)
+
+    // 错误横幅（role="alert"）显示错误码与消息。
+    //
+    // 用 `.filter()` 限定「横幅」：页面里别的 role="alert"（进度卡里的失败提示）
+    // 也匹配 `getByRole('alert')`，不限定就会拿到多个元素。
+    const banner = page.getByRole('alert').filter({ hasText: 'llm_unavailable' })
+    await expect(banner).toContainText('llm_unavailable')
+    await expect(banner).toContainText('模型服务暂时不可用')
+
+    // **运行态必须结束**——收到 error 后一直转圈是 stream.py 注释里点名的风险。
+    await expect(page.getByRole('button', { name: '停止研究' })).toHaveCount(0)
+    await expect(page.getByRole('textbox', { name: '继续追问' })).toBeEnabled()
+  })
+
+  test('HTTP 错误（开流前 503）：显示错误信息，不白屏', async ({ page, api }) => {
+    api.handlers[mockKey('POST', ASK)] = async (route) => {
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ detail: '并发已满，请稍后重试' }),
+      })
+    }
+
+    await page.goto('/explore')
+    await askQuestion(page)
+
+    await expect(page.getByRole('alert').filter({ hasText: '并发已满' })).toContainText('并发已满')
+    await expect(page.getByRole('button', { name: '停止研究' })).toHaveCount(0)
+  })
+
+  test('delta.reset：整轮重发不产生重复正文', async ({ page, api }) => {
+    api.handlers[mockKey('POST', ASK)] = sse(encodeSse(resetEvents()))
+
+    await page.goto('/explore')
+    await askQuestion(page)
+
+    const report = page.getByRole('article', { name: '研究报告' })
+    await expect(report).toBeVisible()
+
+    // 这一段被重发了一次——**只应出现一次**。
+    const text = (await report.textContent()) ?? ''
+    const occurrences = text.split(RESET_TEXT).length - 1
+    expect(occurrences).toBe(1)
+  })
+})
