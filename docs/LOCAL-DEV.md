@@ -448,7 +448,7 @@ uv run python -m tests.mutation M1 M3   # 只跑指定几条
 
 ## 7. 前端 e2e（Playwright）
 
-方案见 `docs/PLAN-e2e-playwright.md`。
+设计取舍与踩过的坑见 `docs/PLAN-e2e-playwright.md`。
 
 ```bash
 # 首次：装浏览器（只装 Chromium）
@@ -500,4 +500,4 @@ pnpm exec playwright install chromium
 - [AGENTS.md（仓库根）](../AGENTS.md) — 硬配置、收尾流程
 - [apps/api/CONTRIBUTING.md](../apps/api/CONTRIBUTING.md) — 后端贡献指南
 - [docs/CONVENTIONS.md](CONVENTIONS.md) — 编码与设计约定
-- [docs/PLAN-e2e-playwright.md](PLAN-e2e-playwright.md) — e2e 实施方案
+- [docs/PLAN-e2e-playwright.md](PLAN-e2e-playwright.md) — e2e 决策记录
