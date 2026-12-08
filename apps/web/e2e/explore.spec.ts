@@ -233,11 +233,9 @@ test.describe('研究进行中', () => {
 
   test('研究进行中点侧边栏「新研究」：回到空白页，且不取消正在跑的那一轮', async ({ page, api }) => {
     api.handlers[mockKey('POST', ASK)] = sse(midRunEvents())
-    // 服务端视角：这一轮还在跑（侧边栏与旧的「无 id 时接回最近一轮」都读它）。
-    api.handlers[mockKey('GET', '/api/v1/research/runs/latest')] = json({
-      run_id: RUN_ID,
-      question: QUESTION,
-      running: true,
+    // 服务端视角：这一轮还在跑（侧边栏读它给绿点与接回链接）。
+    api.handlers[mockKey('GET', '/api/v1/research/runs/active')] = json({
+      items: [{ run_id: RUN_ID, question: QUESTION }],
     })
 
     await page.goto('/explore')
@@ -262,8 +260,8 @@ test.describe('研究进行中', () => {
       await sse(midRunEvents())(route)
     }
     // 提问前没有进行中的一轮，提问后有。
-    api.handlers[mockKey('GET', '/api/v1/research/runs/latest')] = async (route) => {
-      await json(asked ? { run_id: RUN_ID, question: QUESTION, running: true } : { run_id: null })(route)
+    api.handlers[mockKey('GET', '/api/v1/research/runs/active')] = async (route) => {
+      await json({ items: asked ? [{ run_id: RUN_ID, question: QUESTION }] : [] })(route)
     }
 
     await page.goto('/explore')

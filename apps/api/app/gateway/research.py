@@ -79,6 +79,13 @@ VecEngineDep = Annotated[AsyncEngine, Depends(get_vector_engine)]
 # 任务，但一个研究仍然占一条 DB 连接（30-60 秒）并烧上游额度。
 MAX_CONCURRENT_STREAMS = 4
 
+# 每个用户同时在跑的研究上限。
+#
+# 新建会话不取消上一轮（它在后台接着跑，从侧边栏能接回），一个用户就可能
+# 攒下好几轮。全局闸门是所有用户共用的，不按用户限的话，一个人连点几次
+# 「新建会话 + 提问」就能让所有人的提问 503。取 2：一轮在后台、一轮在看。
+MAX_RUNS_PER_USER = 2
+
 # 报告交付（done）之前，连续这么久没有任何新事件就判定卡住，报超时收尾。
 #
 # 单次模型调用在 SDK 层最长要等 120s × 3 次（含重试），再叠上断流整轮重发，
@@ -154,6 +161,17 @@ async def ask(
     # 自己那一轮的 id 传上来（URL 里的那个），服务端只取消它。
     if payload.replace_run_id:
         await registry.cancel_by_id(payload.replace_run_id, user.id)
+
+    # 按用户限并发。放在替换取消之后（被替换的那轮已不算在跑，已满时仍能
+    # 「重问当前这一轮」），并且与下面的 create 之间**没有 await**——否则同一
+    # 用户的两个并发请求能同时通过检查。被拒时还掉刚抢到的槽位。
+    running = len(registry.running_for_user(user.id))
+    if running >= MAX_RUNS_PER_USER:
+        _slots.release()
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"已有 {running} 轮研究在进行，请等其中一轮完成或停止后再提问",
+        )
 
     run = registry.create(user_id=user.id, question=payload.question)
 
@@ -256,6 +274,20 @@ async def latest_run(user: CurrentUser) -> dict[str, str | bool]:
         "question": run.question,
         "running": not run.closed and not run.cancelled,
     }
+
+
+@router.get("/runs/active", summary="当前用户所有进行中的研究")
+async def active_runs(user: CurrentUser) -> dict[str, list[dict[str, str]]]:
+    """列出当前用户所有还在跑的研究（只给 id 与问题），最新的在前。
+
+    新建会话不取消上一轮，用户可能同时有几轮在后台跑。侧边栏要给每一轮
+    一个绿点和接回链接——只给「最近一轮」（``/runs/latest``）的话，较早
+    那轮在跑完落盘之前没有任何入口。
+
+    没有就是空列表，不是 404：「没有在跑的」是正常状态。
+    """
+    runs = get_run_registry().running_for_user(user.id)
+    return {"items": [{"run_id": run.id, "question": run.question} for run in runs]}
 
 
 @router.delete("/runs/{run_id}", summary="取消一轮正在进行的研究")

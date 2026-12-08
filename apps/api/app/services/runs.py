@@ -243,11 +243,9 @@ class RunRegistry:
 
         ## 「有效」= 没被取消
 
-        被取消的 run（用户点了「新建会话」）不算 —— 否则用户新建会话后
-        离开再回来，回退逻辑会问「最近一轮是什么」，拿到那个刚被取消的
-        run，接回来一个空界面。他明明要的是空白的新会话。
-
-        被取消的那一轮已经落盘了（半截报告），用户能在历史报告里看到。
+        被取消的 run（用户点了「停止研究」，或重问时被替换）不算——接回一个
+        被停掉的 run 只会看到半截界面。被取消的那一轮已经落盘了（半截报告），
+        用户能在历史报告里看到。
 
         ## 用插入顺序而不是 ``created_at``
 
@@ -262,6 +260,20 @@ class RunRegistry:
             if run.user_id == user_id and not run.cancelled:
                 latest = run
         return latest
+
+    def running_for_user(self, user_id: int) -> list[Run]:
+        """这个用户所有**还在跑**的 run，最新的在前。
+
+        新建会话不取消上一轮，同一用户可能有几轮同时在后台跑：侧边栏要
+        逐条给接回入口，提问时要按它限每个用户的并发。顺序同
+        :meth:`latest_for_user`，按插入顺序。
+        """
+        self._prune()
+        return [
+            run
+            for run in reversed(self._runs.values())
+            if run.user_id == user_id and not run.closed and not run.cancelled
+        ]
 
     async def cancel_latest_for_user(self, user_id: int) -> None:
         """取消这个用户最近的一个 run（如果还在跑）。

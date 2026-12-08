@@ -13,7 +13,7 @@ import {
   unpinReport,
   type ReportSummaryV,
 } from '@/lib/api/reports'
-import { fetchLatestRun, type LatestRunV } from '@/lib/api/research'
+import { fetchActiveRuns, type ActiveRunV } from '@/lib/api/research'
 import { useUser } from '@/lib/auth'
 import { notifyReportsChanged, subscribeReportsChanged } from '@/lib/research/events'
 import { clearLocalPins, readLocalPins } from '@/lib/research/pins'
@@ -30,8 +30,9 @@ import { groupThreads, readableQuestion, rootQuestionOf, splitQuestion } from '@
  *
  * - `GET /api/v1/reports` —— 已落盘的历史报告，按 `parent_report_id` 归成会话
  *   （`groupThreads`）。
- * - `GET /api/v1/research/runs/latest` —— **正在进行**的那一轮。它在服务端
- *   内存里（未落盘），所以不在报告列表里；这条要在最上面显示且带绿点。
+ * - `GET /api/v1/research/runs/active` —— **正在进行**的每一轮（新建会话不取消
+ *   上一轮，可能同时有几轮在后台跑）。它们在服务端内存里（未落盘），不在报告
+ *   列表里；排在最上面、带绿点，各自链到自己的 run。
  *
  * 两个来源可能指向同一轮研究（跑完但还没落盘完），此时只显示一条。
  *
@@ -79,16 +80,16 @@ export function NewShell({ children }: { children: React.ReactNode }) {
 
     async function load() {
       try {
-        const [reports, pinned, latestRun] = await Promise.all([
+        const [reports, pinned, activeRuns] = await Promise.all([
           fetchReports({ limit: RECENT_LIMIT }, controller.signal),
           // **置顶的会话要单独拉**：最近研究只取 30 份，用户置顶的那份
           // 可能是 80 份之前的老报告——不在这一页里，置顶就等于「从侧边栏
           // 消失了」，看起来像置顶失败。
           fetchReports({ pinned: true, limit: MAX_PAGE_SIZE }, controller.signal),
-          fetchLatestRun(controller.signal),
+          fetchActiveRuns(controller.signal),
         ])
         if (controller.signal.aborted) return
-        setThreads(toThreads(mergePinned(reports.items, pinned.items), latestRun))
+        setThreads(toThreads(mergePinned(reports.items, pinned.items), activeRuns))
         // 旧的本地方置顶 → 后端。只在拿到用户 id 后做，且只做一次。
         if (userId !== undefined && !migratedRef.current) {
           migratedRef.current = true
@@ -249,13 +250,12 @@ function mergePinned(reports: ReportSummaryV[], pinned: ReportSummaryV[]): Repor
 /**
  * 报告 → 侧边栏会话。
  *
- * **只有真在跑的才标绿点**。runs/latest 返回的是「最近一轮」，它刚跑完时还在
- * 内存里（TTL 30 分钟）——后端的 running 字段才区分「还在跑」与「已结束」。
- * 正在跑的那条已经在最上面了，报告列表里同一问题的那份不再重复显示。
+ * runs/active 只返回还在跑的（已跑完、已取消的后端已排除），每一轮一条、带绿点。
+ * 正在跑的已经在最上面了，报告列表里同一问题的那份不再重复显示。
  */
-function toThreads(reports: ReportSummaryV[], latestRun: LatestRunV | null): RecentThread[] {
-  const runningQuestion = latestRun?.running ? latestRun.question : undefined
-  const settled = runningQuestion ? reports.filter((r) => r.question !== runningQuestion) : reports
+function toThreads(reports: ReportSummaryV[], activeRuns: ActiveRunV[]): RecentThread[] {
+  const runningQuestions = new Set(activeRuns.map((run) => run.question))
+  const settled = reports.filter((r) => !runningQuestions.has(r.question))
   const threads: RecentThread[] = groupThreads(settled).map((thread) => {
     const root = thread.rootReport
     // 置顶记在根报告上：组的置顶状态 = 根报告的 `pinned_at`。
@@ -278,14 +278,18 @@ function toThreads(reports: ReportSummaryV[], latestRun: LatestRunV | null): Rec
       })),
     }
   })
-  if (!runningQuestion) return sortThreads(threads)
-  const { root, followUp } = splitQuestion(runningQuestion)
-  // 必须带 run id：地址栏没有 run id 的 `/explore` 是空白的新研究（见 `useRunSession`）。
-  const href = latestRun?.run_id ? `/explore?run=${encodeURIComponent(latestRun.run_id)}` : '/explore'
-  return sortThreads([
-    { key: 'running', title: followUp ?? root, href, running: true, rounds: [] },
-    ...threads,
-  ])
+  const running: RecentThread[] = activeRuns.map((run) => {
+    const { root, followUp } = splitQuestion(run.question)
+    return {
+      key: `running-${run.run_id}`,
+      title: followUp ?? root,
+      // 必须带 run id：地址栏没有 run id 的 `/explore` 是空白的新研究（见 `useRunSession`）。
+      href: `/explore?run=${encodeURIComponent(run.run_id)}`,
+      running: true,
+      rounds: [],
+    }
+  })
+  return sortThreads([...running, ...threads])
 }
 
 /**
