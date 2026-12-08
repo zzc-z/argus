@@ -190,3 +190,43 @@ test.describe('研究主流程', () => {
     expect(occurrences).toBe(1)
   })
 })
+
+test.describe('悬停角标时被引句的荧光笔', () => {
+  /** 当前铺着荧光笔的被引句（`CitationHighlight` 展开态的类名）。 */
+  const ACTIVE_HIGHLIGHT = 'span[class*="inset_0_-9px_0_var(--green-highlight)"]'
+
+  /**
+   * 模型的中文输出习惯是「句号后接角标」与「粗体后接角标」（2026-12-07 统计开发库
+   * 9 份报告：164 个角标里分别有 59 个、28 个）。只测「角标在句号前」会放过
+   * 「这两种写法都不亮」的实现。
+   */
+  const TEXTS = [
+    '第一句不该亮，pgvector 的召回延迟稳定。[1]',
+    '\n\n**量级上亿后应迁移到 Qdrant。**[2]',
+  ]
+
+  test('角标紧跟句号或粗体时，悬停也会亮出前面那一句', async ({ page, api }) => {
+    const events = successEvents().filter((e) => e.type !== 'delta')
+    const doneAt = events.findIndex((e) => e.type === 'done')
+    const deltas = TEXTS.map((text) => ({ type: 'delta', v: { node_id: 'writer', text } }))
+    api.handlers[mockKey('POST', ASK)] = sse(
+      encodeSse([...events.slice(0, doneAt), ...deltas, ...events.slice(doneAt)]),
+    )
+    api.handlers[mockKey('GET', '/api/v1/sources/11/chunks')] = json(CHUNKS)
+    api.handlers[mockKey('GET', '/api/v1/sources/12/chunks')] = json([])
+
+    await page.goto('/explore')
+    await askQuestion(page)
+    const report = page.getByRole('article', { name: '研究报告' })
+
+    await report.getByRole('button', { name: '引用 1' }).hover()
+    // 只亮最后一个分句：整句都亮说明边界没切对。
+    await expect(report.locator(ACTIVE_HIGHLIGHT)).toHaveText(['pgvector 的召回延迟稳定。'])
+
+    // 引用 1 的来源卡会盖住下一段的引用 2：先移开鼠标等它收起。
+    await page.mouse.move(0, 0)
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
+    await report.getByRole('button', { name: '引用 2' }).hover()
+    await expect(report.locator(ACTIVE_HIGHLIGHT)).toHaveText(['量级上亿后应迁移到 Qdrant。'])
+  })
+})
