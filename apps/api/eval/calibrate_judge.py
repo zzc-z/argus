@@ -43,17 +43,22 @@ import argparse
 import asyncio
 import json
 import math
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from app.services.credentials import resolve_env_credentials
+from app.services.credentials import ResolvedCredentials, resolve_credentials, resolve_env_credentials
 from app.services.faithfulness import (
     _parse_verdicts,
 )
 from app.services.llm import get_anthropic_client
 from eval.golden import GoldenCase, GoldenSet, load_golden_set
+
+# 校准用哪个用户的凭据。用户行的 key 是明文存的，独立进程能解开；
+# 共享默认行是加密的，脚本进程解不开（2026-12-08 实测）。
+CALIBRATION_USER_ID = 2
 
 
 @dataclass
@@ -195,14 +200,49 @@ async def _run_case(client: Any, case: GoldenCase) -> CaseOutcome:
     )
 
 
+async def _resolve_credentials(user_id: int = CALIBRATION_USER_ID) -> ResolvedCredentials:
+    """解析出能用的 Anthropic 凭据。
+
+    按**用户**去库里解析（用户行的 key 没有加密，能解开），解析不到再退回
+    环境变量层。
+
+    为什么用户行能解开而默认行不能：用户行是明文存的，默认行是加密的
+    （共享给所有用户的那把 key），而解密用的 ``CREDENTIALS_ENCRYPTION_KEY``
+    只在服务进程里有。脚本是独立进程，所以共享默认行用不了。
+    """
+    from app.db import get_sessionmaker
+
+    async with get_sessionmaker()() as db:
+        creds = await resolve_credentials(db, user_id)
+    if creds.anthropic_api_key:
+        return creds
+    env = resolve_env_credentials()
+    if env.anthropic_api_key:
+        return env
+    raise SystemExit(
+        f"用户 {user_id} 与环境变量里都没有可用的 ANTHROPIC_API_KEY。"
+        "用 --user-id 换一个配了 key 的用户。"
+    )
+
+
 async def calibrate(
     golden: GoldenSet,
     repeat: int = 1,
     check_order: bool = True,
+    credentials: ResolvedCredentials | None = None,
+    user_id: int = CALIBRATION_USER_ID,
 ) -> dict[str, Any]:
-    """跑完整轮校准，产出指标。"""
-    # 校准脚本是**部署级**工具（不针对某个用户），用环境变量里的凭据。
-    client = get_anthropic_client(resolve_env_credentials())
+    """跑完整轮校准，产出指标。
+
+    ``credentials`` 给定时用它；不给则按**用户**去库里解析（凭据按用户
+    独立存，见 ``app/services/credentials.py``），解析不到再退回环境变量。
+
+    为什么不是只用环境变量：部署的 key 存在共享默认行里，而那一行是**加密**
+    的，脚本进程解不开（``CREDENTIALS_ENCRYPTION_KEY`` 只在服务进程里）。
+    所以只用环境变量时，脚本会报「未配置」——2026-12-08 实测。
+    """
+    creds = credentials or await _resolve_credentials(user_id)
+    client = get_anthropic_client(creds)
 
     outcomes: list[CaseOutcome] = []
     for case in golden.cases:
@@ -323,9 +363,55 @@ async def calibrate(
         "cohen_kappa": kappa,
         "confusion": {"tp": tp, "fn": fn, "tn": tn, "fp": fp, "unjudged": unjudged},
         "per_category": per_category,
+        "per_case": _per_case_records(outcomes),
         "stability": stability,
         "order_sensitivity": order_sensitivity,
+        "failures": _failure_records(outcomes),
     }
+
+
+def _per_case_records(outcomes: Sequence[CaseOutcome]) -> list[dict[str, Any]]:
+    """逐条判定结果。
+
+    没有它就只有汇总数字：**哪一条判错了**看不到。2026-12-08 g021/g022 里
+    有一条判错，汇总里表现为「numeric_magnitude_error 类 1 TP 1 FN」，但
+    不知道是 g021 漏判（危险）还是 g022 误伤（次要）——两者的严重度完全不同。
+    """
+    records: list[dict[str, Any]] = []
+    for out in outcomes:
+        expected_verdicts = {
+            f"{footnote}:{variant}": expected
+            for (footnote, variant), expected in out.expected.items()
+        }
+        actual_verdicts = {
+            f"{footnote}:{variant}": actual for (footnote, variant), actual in out.actual.items()
+        }
+        records.append(
+            {
+                "case_id": out.case_id,
+                "category": out.category,
+                "expected": expected_verdicts,
+                "actual": actual_verdicts,
+                "correct": out.expected == out.actual and not out.skipped,
+                "skipped": out.skipped,
+                "reason": out.reason,
+            }
+        )
+    return records
+
+
+def _failure_records(outcomes: Sequence[CaseOutcome]) -> list[dict[str, str]]:
+    """调用失败的条目：**为什么失败**要落进结果文件。
+
+    2026-12-08 实测：中转站连不上时 28 条全部是 Connection error，脚本却以
+    退出码 0 结束，失败原因只记在内存里——结果 JSON 里看不出「一个判定都没
+    拿到」和「判定都拿到了」的区别。
+    """
+    return [
+        {"case_id": out.case_id, "category": out.category, "reason": out.reason}
+        for out in outcomes
+        if out.skipped and out.reason
+    ]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -333,10 +419,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repeat", type=int, default=1, help="每条跑几次（测非确定性）")
     parser.add_argument("--no-order-check", action="store_true", help="跳过 position bias 检查")
     parser.add_argument("--out", type=Path, default=None, help="结果写到这个 JSON 文件")
+    parser.add_argument(
+        "--user-id", type=int, default=CALIBRATION_USER_ID, help="用哪个用户的凭据"
+    )
     args = parser.parse_args(argv)
 
     golden = load_golden_set()
-    result = asyncio.run(calibrate(golden, repeat=args.repeat, check_order=not args.no_order_check))
+    result = asyncio.run(
+        calibrate(
+            golden,
+            repeat=args.repeat,
+            check_order=not args.no_order_check,
+            user_id=args.user_id,
+        )
+    )
 
     out_path = args.out or Path(__file__).parent / "reports" / "judge_calibration.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -357,6 +453,20 @@ def main(argv: list[str] | None = None) -> int:
     if result["order_sensitivity"]:
         print(f"顺序敏感：{result['order_sensitivity']['changed']}")
     print(f"\n结果写入：{out_path}")
+
+    # **一个判定都没拿到 → 失败退出**，不装作跑完了。
+    #
+    # 2026-12-08：中转站连不上时 28 条全是 Connection error，脚本以退出码 0
+    # 结束。上面那些 TPR 0%、TNR 0% 全是「没数据」，不是「模型判得差」——
+    # 退出码 0 让人以为校准通过了。
+    if result["judged_items"] == 0:
+        failures = result.get("failures") or []
+        print(f"\n!! 一个判定都没拿到（{len(failures)} 条调用失败），校准无效", file=sys.stderr)
+        for failure in failures[:5]:
+            print(f"   {failure['case_id']}: {failure['reason']}", file=sys.stderr)
+        if len(failures) > 5:
+            print(f"   ……还有 {len(failures) - 5} 条", file=sys.stderr)
+        return 1
     return 0
 
 

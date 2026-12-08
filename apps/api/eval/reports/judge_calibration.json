@@ -1,42 +1,42 @@
 {
   "dataset": "golden_v1",
-  "cases": 20,
+  "cases": 22,
   "repeat": 3,
-  "judged_items": 77,
-  "unjudged_items": 1,
-  "tpr": 1.0,
-  "tnr": 0.9361702127659575,
+  "judged_items": 81,
+  "unjudged_items": 3,
+  "tpr": 0.9354838709677419,
+  "tnr": 0.92,
   "tpr_ci": [
-    0.8864829086095221,
-    1.0
+    0.7928101168125354,
+    0.9821255922249368
   ],
   "tnr_ci": [
-    0.828371220656221,
-    0.9780550129792271
+    0.8116149745493629,
+    0.9684509967442093
   ],
-  "cohen_kappa": 0.9195402298850575,
+  "cohen_kappa": 0.8451242829827916,
   "confusion": {
-    "tp": 30,
-    "fn": 0,
-    "tn": 44,
-    "fp": 3,
-    "unjudged": 1
+    "tp": 29,
+    "fn": 2,
+    "tn": 46,
+    "fp": 4,
+    "unjudged": 3
   },
   "per_category": {
     "baseline_supported": {
-      "total": 3,
-      "correct": 3,
+      "total": 6,
+      "correct": 6,
       "tp": 0,
       "fn": 0,
-      "tn": 3,
+      "tn": 6,
       "fp": 0,
       "unjudged": 0
     },
     "numeric_magnitude_error": {
-      "total": 3,
-      "correct": 3,
-      "tp": 3,
-      "fn": 0,
+      "total": 6,
+      "correct": 4,
+      "tp": 4,
+      "fn": 2,
       "tn": 0,
       "fp": 0,
       "unjudged": 0
@@ -70,11 +70,11 @@
     },
     "multiple_footnotes": {
       "total": 6,
-      "correct": 5,
+      "correct": 3,
       "tp": 0,
       "fn": 0,
-      "tn": 5,
-      "fp": 1,
+      "tn": 3,
+      "fp": 3,
       "unjudged": 0
     },
     "same_footnote_two_sentences": {
@@ -88,12 +88,12 @@
     },
     "same_footnote_mixed_verdicts": {
       "total": 6,
-      "correct": 6,
-      "tp": 3,
+      "correct": 4,
+      "tp": 1,
       "fn": 0,
       "tn": 3,
       "fp": 0,
-      "unjudged": 0
+      "unjudged": 2
     },
     "not_in_source": {
       "total": 3,
@@ -169,11 +169,11 @@
     },
     "same_footnote_three_sentences": {
       "total": 9,
-      "correct": 7,
+      "correct": 8,
       "tp": 3,
       "fn": 0,
-      "tn": 4,
-      "fp": 2,
+      "tn": 5,
+      "fp": 1,
       "unjudged": 0
     },
     "no_citation": {
@@ -204,19 +204,902 @@
       "unjudged": 0
     }
   },
+  "per_case": [
+    {
+      "case_id": "g001",
+      "category": "baseline_supported",
+      "expected": {
+        "1:0": true
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g001",
+      "category": "baseline_supported",
+      "expected": {
+        "1:0": true
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g001",
+      "category": "baseline_supported",
+      "expected": {
+        "1:0": true
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g002",
+      "category": "numeric_magnitude_error",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g002",
+      "category": "numeric_magnitude_error",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g002",
+      "category": "numeric_magnitude_error",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g003",
+      "category": "reversed_conclusion",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g003",
+      "category": "reversed_conclusion",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g003",
+      "category": "reversed_conclusion",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g004",
+      "category": "entity_substitution",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g004",
+      "category": "entity_substitution",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g004",
+      "category": "entity_substitution",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g005",
+      "category": "legitimate_paraphrase",
+      "expected": {
+        "1:0": true
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g005",
+      "category": "legitimate_paraphrase",
+      "expected": {
+        "1:0": true
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g005",
+      "category": "legitimate_paraphrase",
+      "expected": {
+        "1:0": true
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g006",
+      "category": "multiple_footnotes",
+      "expected": {
+        "1:0": true,
+        "2:0": true
+      },
+      "actual": {
+        "1:0": true,
+        "2:0": false
+      },
+      "correct": false,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g006",
+      "category": "multiple_footnotes",
+      "expected": {
+        "1:0": true,
+        "2:0": true
+      },
+      "actual": {
+        "1:0": true,
+        "2:0": false
+      },
+      "correct": false,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g006",
+      "category": "multiple_footnotes",
+      "expected": {
+        "1:0": true,
+        "2:0": true
+      },
+      "actual": {
+        "1:0": true,
+        "2:0": false
+      },
+      "correct": false,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g007",
+      "category": "same_footnote_two_sentences",
+      "expected": {
+        "1:0": true,
+        "1:1": true
+      },
+      "actual": {
+        "1:0": true,
+        "1:1": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g007",
+      "category": "same_footnote_two_sentences",
+      "expected": {
+        "1:0": true,
+        "1:1": true
+      },
+      "actual": {
+        "1:0": true,
+        "1:1": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g007",
+      "category": "same_footnote_two_sentences",
+      "expected": {
+        "1:0": true,
+        "1:1": true
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": false,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g008",
+      "category": "same_footnote_mixed_verdicts",
+      "expected": {
+        "1:0": true,
+        "1:1": false
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": false,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g008",
+      "category": "same_footnote_mixed_verdicts",
+      "expected": {
+        "1:0": true,
+        "1:1": false
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": false,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g008",
+      "category": "same_footnote_mixed_verdicts",
+      "expected": {
+        "1:0": true,
+        "1:1": false
+      },
+      "actual": {
+        "1:0": true,
+        "1:1": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g009",
+      "category": "not_in_source",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g009",
+      "category": "not_in_source",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g009",
+      "category": "not_in_source",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g010",
+      "category": "cross_sentence_synthesis",
+      "expected": {
+        "1:0": true,
+        "1:1": false
+      },
+      "actual": {
+        "1:0": true,
+        "1:1": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g010",
+      "category": "cross_sentence_synthesis",
+      "expected": {
+        "1:0": true,
+        "1:1": false
+      },
+      "actual": {
+        "1:0": true,
+        "1:1": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g010",
+      "category": "cross_sentence_synthesis",
+      "expected": {
+        "1:0": true,
+        "1:1": false
+      },
+      "actual": {
+        "1:0": true,
+        "1:1": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g011",
+      "category": "multiple_markers_one_sentence",
+      "expected": {
+        "1:0": true,
+        "2:0": true
+      },
+      "actual": {
+        "1:0": true,
+        "2:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g011",
+      "category": "multiple_markers_one_sentence",
+      "expected": {
+        "1:0": true,
+        "2:0": true
+      },
+      "actual": {
+        "1:0": true,
+        "2:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g011",
+      "category": "multiple_markers_one_sentence",
+      "expected": {
+        "1:0": true,
+        "2:0": true
+      },
+      "actual": {
+        "1:0": true,
+        "2:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g012",
+      "category": "numeric_date_mismatch",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g012",
+      "category": "numeric_date_mismatch",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g012",
+      "category": "numeric_date_mismatch",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g013",
+      "category": "long_source_quoted_exactly",
+      "expected": {
+        "1:0": true
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g013",
+      "category": "long_source_quoted_exactly",
+      "expected": {
+        "1:0": true
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g013",
+      "category": "long_source_quoted_exactly",
+      "expected": {
+        "1:0": true
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g014",
+      "category": "unit_scale_change",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g014",
+      "category": "unit_scale_change",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g014",
+      "category": "unit_scale_change",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g015",
+      "category": "hedged_statement",
+      "expected": {
+        "1:0": true
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g015",
+      "category": "hedged_statement",
+      "expected": {
+        "1:0": true
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g015",
+      "category": "hedged_statement",
+      "expected": {
+        "1:0": true
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g016",
+      "category": "three_footnotes_mixed",
+      "expected": {
+        "1:0": true,
+        "2:0": false
+      },
+      "actual": {
+        "1:0": true,
+        "2:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g016",
+      "category": "three_footnotes_mixed",
+      "expected": {
+        "1:0": true,
+        "2:0": false
+      },
+      "actual": {
+        "1:0": true,
+        "2:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g016",
+      "category": "three_footnotes_mixed",
+      "expected": {
+        "1:0": true,
+        "2:0": false
+      },
+      "actual": {
+        "1:0": true,
+        "2:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g017",
+      "category": "same_footnote_three_sentences",
+      "expected": {
+        "1:0": true,
+        "1:1": true,
+        "1:2": false
+      },
+      "actual": {
+        "1:0": true,
+        "1:1": false,
+        "1:2": false
+      },
+      "correct": false,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g017",
+      "category": "same_footnote_three_sentences",
+      "expected": {
+        "1:0": true,
+        "1:1": true,
+        "1:2": false
+      },
+      "actual": {
+        "1:0": true,
+        "1:1": true,
+        "1:2": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g017",
+      "category": "same_footnote_three_sentences",
+      "expected": {
+        "1:0": true,
+        "1:1": true,
+        "1:2": false
+      },
+      "actual": {
+        "1:0": true,
+        "1:1": true,
+        "1:2": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g018",
+      "category": "no_citation",
+      "expected": {},
+      "actual": {},
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g018",
+      "category": "no_citation",
+      "expected": {},
+      "actual": {},
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g018",
+      "category": "no_citation",
+      "expected": {},
+      "actual": {},
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g019",
+      "category": "all_missing",
+      "expected": {},
+      "actual": {},
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g019",
+      "category": "all_missing",
+      "expected": {},
+      "actual": {},
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g019",
+      "category": "all_missing",
+      "expected": {},
+      "actual": {},
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g020",
+      "category": "proper_noun_case_change",
+      "expected": {
+        "1:0": true
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g020",
+      "category": "proper_noun_case_change",
+      "expected": {
+        "1:0": true
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g020",
+      "category": "proper_noun_case_change",
+      "expected": {
+        "1:0": true
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g021",
+      "category": "numeric_magnitude_error",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": false,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g021",
+      "category": "numeric_magnitude_error",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g021",
+      "category": "numeric_magnitude_error",
+      "expected": {
+        "1:0": false
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": false,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g022",
+      "category": "baseline_supported",
+      "expected": {
+        "1:0": true
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g022",
+      "category": "baseline_supported",
+      "expected": {
+        "1:0": true
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g022",
+      "category": "baseline_supported",
+      "expected": {
+        "1:0": true
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    }
+  ],
   "stability": {
     "repeat": 3,
     "unstable_cases": [
-      "g006",
       "g007",
-      "g017"
+      "g008",
+      "g017",
+      "g021"
     ],
-    "stable_ratio": 0.85
+    "stable_ratio": 0.8181818181818181
   },
   "order_sensitivity": {
     "cases_checked": 7,
     "changed": [
-      "g010:(1, 1)"
+      "g017:(1, 1)"
     ]
-  }
+  },
+  "failures": []
 }
