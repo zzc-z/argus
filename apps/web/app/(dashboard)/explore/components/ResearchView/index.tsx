@@ -69,6 +69,8 @@ export interface ResearchViewProps {
   miniProgress: ProgressStep['status'][]
   /** 收起时显示的进度文案。 */
   miniText: string
+  /** 进行中标题行的文字（「正在检索资料」）。 */
+  runningTitle: string
   /** 标题行的来源摘要。空串 = 不显示。 */
   sourceText: string
   /** 标题行的计时文案。 */
@@ -146,6 +148,7 @@ export function ResearchView(props: ResearchViewProps) {
     steps,
     miniProgress,
     miniText,
+    runningTitle,
     sourceText,
     timeText,
     nodes,
@@ -261,6 +264,7 @@ export function ResearchView(props: ResearchViewProps) {
                   steps={steps}
                   miniProgress={miniProgress}
                   miniText={miniText}
+                  title={runningTitle}
                   sourceText={sourceText}
                   sources={toProgressSources(citations)}
                   timeText={timeText}

@@ -133,7 +133,7 @@ export const research = {
     disclaimer: '内容由 AI 生成，结论请以引用原文为准',
   },
   actions: {
-    newSessionLabel: '停掉当前这一轮，回到空白会话',
+    newSessionLabel: '回到空白会话，正在跑的研究在后台继续',
     newSession: '新建会话',
     hideDetails: '隐藏详情',
     showDetails: '查看详情',

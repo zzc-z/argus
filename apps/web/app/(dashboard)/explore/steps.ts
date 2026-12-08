@@ -51,15 +51,14 @@ function activeStage(steps: ProgressStep[]): (typeof STEP_ORDER)[number] | undef
 /**
  * 运行态 → 步骤状态。
  *
- * ## 为什么没有 parallel
+ * ## parallel 只由 `toProgressSteps` 按位置合成
  *
- * 设计稿画了「撰写报告」标着「边核对边写」（虚线圆圈），但**当前后端
- * 表达不出这个状态**：agent 的节点追踪器 `NodeTracker._active` 是**单值**，
- * `switch()` 先 complete 旧的再 activate 新的——任何时刻只有一个节点
- * active。analyst 与 writer 是串行的，不是并行的。
- *
- * 所以这一版不画 parallel：那个圈画出来会是假的（用户会以为两个步骤
- * 同时在跑，实际上后端做不到）。等后端真支持并行再画。
+ * 后端任何时刻只有一个节点 active（`NodeTracker._active` 是单值），这里
+ * 单看一个节点永远得不出 parallel。但检索与核对是**交替**跑的：每检索一轮
+ * 就切到 analyst 核对新证据，再切回 researcher。按单节点映射，核对会显示
+ * 成「已完成」而检索还在跑——用户读到的是「第 3 步比第 2 步先结束」。
+ * 所以由 `toProgressSteps` 看位置：排在 active 之后、却已跑完过的步骤画成
+ * parallel（这一阶段还没结束，会随检索继续推进）。
  *
  * ## failed 不合成 pending
  *
@@ -84,11 +83,16 @@ function stepStatus(node: AgentNode): StepStatus {
 export function toProgressSteps(nodes: AgentNode[], now: number | null, locale: Locale): ProgressStep[] {
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const t = stepsTranslator(locale)
+  const activeIndex = STEP_ORDER.findIndex((id) => byId.get(id)?.lifecycle === 'active')
 
-  return STEP_ORDER.map((stageId) => {
+  return STEP_ORDER.map((stageId, index) => {
     const node = byId.get(stageId)
     const meta = STEP_BY_STAGE[stageId]
-    const status = node ? stepStatus(node) : 'pending'
+    const own = node ? stepStatus(node) : 'pending'
+    // 后端每检索一轮就核对一次新证据，再切回检索（`stages._run_analyst`）。
+    // 排在正在跑的那步**之后**却已跑完过，说明它是穿插着跑的、还会再跑：
+    // 画成「同时进行中」，画成「已完成」会让核对看起来比检索先结束。
+    const status: StepStatus = own === 'done' && activeIndex !== -1 && index > activeIndex ? 'parallel' : own
 
     return {
       label: t(`label.${stageId}`),
@@ -112,7 +116,7 @@ const PLACEHOLDER_LATENCY: ReadonlySet<string> = new Set(['排队中', '运行�
  */
 function timeOf(node: AgentNode | undefined, status: StepStatus, now: number | null): string {
   if (!node) return ''
-  if (status === 'done') return PLACEHOLDER_LATENCY.has(node.latency) ? '' : node.latency
+  if (status === 'done' || status === 'parallel') return PLACEHOLDER_LATENCY.has(node.latency) ? '' : node.latency
   if (status === 'active' && now != null && node.segmentStartedAt != null) {
     return formatClock(node.elapsedBaseMs + Math.max(0, now - node.segmentStartedAt))
   }

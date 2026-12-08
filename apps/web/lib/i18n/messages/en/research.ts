@@ -135,7 +135,7 @@ export const research: typeof source = {
     disclaimer: 'AI-generated content. Rely on the cited sources for conclusions.',
   },
   actions: {
-    newSessionLabel: 'Stop the current run and start a blank session',
+    newSessionLabel: 'Start a blank session; the current run keeps going in the background',
     newSession: 'New session',
     hideDetails: 'Hide details',
     showDetails: 'Show details',

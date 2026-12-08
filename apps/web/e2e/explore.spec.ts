@@ -249,6 +249,10 @@ test.describe('研究进行中', () => {
     await expect(page).not.toHaveURL(/run=/)
     await expect(page.getByRole('textbox', { name: '研究问题' })).toBeEditable()
     expect(api.called.filter((c) => c.startsWith('DELETE'))).toEqual([])
+
+    // 侧边栏里带绿点的那条能点回去接上这一轮。
+    await page.getByRole('complementary', { name: '主导航' }).getByRole('link', { name: QUESTION }).click()
+    await expect(page).toHaveURL(new RegExp(`run=${RUN_ID}`))
   })
 
   test('开始研究后侧边栏的最近研究立刻出现这一轮', async ({ page, api }) => {

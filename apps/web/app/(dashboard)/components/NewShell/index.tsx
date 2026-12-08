@@ -280,8 +280,10 @@ function toThreads(reports: ReportSummaryV[], latestRun: LatestRunV | null): Rec
   })
   if (!runningQuestion) return sortThreads(threads)
   const { root, followUp } = splitQuestion(runningQuestion)
+  // 必须带 run id：地址栏没有 run id 的 `/explore` 是空白的新研究（见 `useRunSession`）。
+  const href = latestRun?.run_id ? `/explore?run=${encodeURIComponent(latestRun.run_id)}` : '/explore'
   return sortThreads([
-    { key: 'running', title: followUp ?? root, href: '/explore', running: true, rounds: [] },
+    { key: 'running', title: followUp ?? root, href, running: true, rounds: [] },
     ...threads,
   ])
 }

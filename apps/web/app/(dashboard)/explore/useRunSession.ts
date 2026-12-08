@@ -3,10 +3,9 @@
 import * as React from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 
-import { API_BASE, ApiError, apiStream, apiStreamGet, type SseEvent } from '@/lib/api/client'
+import { ApiError, apiStream, apiStreamGet, type SseEvent } from '@/lib/api/client'
 import { parseEvent } from '@/lib/api/sse'
 import type { RunEventV } from '@/lib/api/sse'
-import { clearActiveRunId } from './activeRun'
 
 /**
  * 一次研究 run 的客户端会话。
@@ -23,14 +22,12 @@ import { clearActiveRunId } from './activeRun'
  * 第三条是 localStorage 方案做不到的 —— 它是全局一份，两个标签页会互相
  * 覆盖（一个标签页的提问被另一个抢走）。
  *
- * ## 为什么还要 localStorage
+ * ## 地址栏没有 run id = 空白的新研究
  *
- * 用户从别的页面直接点进 ``/explore``（地址栏里没有 run id），那一轮就
- * 接不回来了。localStorage 记着「我最近一轮是什么」，用来在无 id 时
- * 问一次后端、把 URL 补上。
- *
- * 两者分工：**URL 是权威**（分享、收藏、隔离都靠它），localStorage 只是
- * 「无 id 时的回退线索」。
+ * 以前无 id 时会问后端「最近一轮」并接回去。结果侧边栏的「新研究」
+ * （链到 `/explore`）在有研究进行中时永远进不了空白页——刚清掉的 id 又被
+ * 补回来。正在跑的那一轮在侧边栏「最近研究」里带绿点，点它就能接回，
+ * 不需要这条回退。
  */
 
 export interface RunSession {
@@ -60,23 +57,13 @@ export interface RunSession {
   /** 断开连接（不终止生成——生成在服务端跑着）。 */
   disconnect: () => void
   /**
-   * 无 id 时问后端「我最近一轮是什么」。
+   * 「新建会话」：回到空白状态，**不取消**当前这一轮。
    *
-   * 返回 run id（没有就返回 null）。
+   * 只断开订阅、去掉 URL 上的 run 参数。生成在服务端接着跑，用户从侧边栏
+   * 「最近研究」点回来就能接上（服务端回放已生成的部分，再继续推流）。
+   * 要停掉它用「停止研究」。
    */
-  findLatest: () => Promise<string | null>
-  /**
-   * 「新建会话」：停掉当前这一轮，回到空白状态。
-   *
-   * 内部会：
-   * 1. 取消当前 run（如果还在跑）——否则它继续烧 token、占并发槽位
-   * 2. 把 URL 上的 run 参数去掉（`replaceState`，不加历史记录）
-   * 3. 断开连接、清掉 localStorage 里的线索
-   *
-   * 取消时已生成的半截报告会**落盘**（服务端行为），用户在历史报告里
-   * 仍能看到 —— 与主流项目一致（ChatGPT 的停止按钮）。
-   */
-  newSession: () => Promise<void>
+  newSession: () => void
 }
 
 export interface UseRunSessionOptions {
@@ -84,9 +71,11 @@ export interface UseRunSessionOptions {
   onEvent: (event: SseEvent) => void
   /** 本轮出错时调它（HTTP 层 / 网络层，流内的 error 帧不走这里）。 */
   onError: (err: unknown) => void
+  /** 离开了一轮、回到空白页（新建会话，或地址栏的 run id 被去掉）。调用方清界面。 */
+  onBlank: () => void
 }
 
-export function useRunSession({ onEvent, onError }: UseRunSessionOptions): RunSession {
+export function useRunSession({ onEvent, onError, onBlank }: UseRunSessionOptions): RunSession {
   const pathname = usePathname()
   const searchParams = useSearchParams()
 
@@ -95,10 +84,8 @@ export function useRunSession({ onEvent, onError }: UseRunSessionOptions): RunSe
 
   // 当前的 AbortController。断开时 abort 它。
   const abortRef = React.useRef<AbortController | null>(null)
-  // 本标签页正在跑的那一轮。重问时按它精确取消。
+  // 本标签页正在看的那一轮。重问时按它精确取消。
   const currentRunRef = React.useRef<string | null>(null)
-  // 「新建会话」之后不回退到「最近一轮」。见 connect 里的说明。
-  const skipFallbackRef = React.useRef(false)
 
   // 「最新回调」的 ref 模式。
   //
@@ -112,6 +99,7 @@ export function useRunSession({ onEvent, onError }: UseRunSessionOptions): RunSe
   // （`react-hooks/refs` 规则：渲染期间的 ref 值不可靠）。
   const onEventRef = React.useRef(onEvent)
   const onErrorRef = React.useRef(onError)
+  const onBlankRef = React.useRef(onBlank)
   // 「最新 searchParams」的 ref 模式。
   //
   // `useSearchParams()` 返回的**每次渲染都是新对象**（Next 不做 memo）。
@@ -126,6 +114,7 @@ export function useRunSession({ onEvent, onError }: UseRunSessionOptions): RunSe
   React.useEffect(() => {
     onEventRef.current = onEvent
     onErrorRef.current = onError
+    onBlankRef.current = onBlank
     searchParamsRef.current = searchParams
   })
 
@@ -157,26 +146,6 @@ export function useRunSession({ onEvent, onError }: UseRunSessionOptions): RunSe
     [pathname],
   )
 
-  const findLatest = React.useCallback(async (): Promise<string | null> => {
-    try {
-      const res = await fetch(`${API_BASE}/api/v1/research/runs/latest`, {
-        credentials: 'include',
-        cache: 'no-store',
-      })
-      if (!res.ok) return null
-      const body = (await res.json()) as { run_id?: string }
-      const id = body.run_id
-      if (!id) return null
-      // 把找到的 run id 补进 URL —— 这样用户刷新 / 分享出去的链接都指向
-      // 这一轮。`replaceState` 不加历史记录（不是「新页面」，只是把当前
-      // 页面补全）。
-      writeRunIdToUrl(id)
-      return id
-    } catch {
-      return null
-    }
-  }, [writeRunIdToUrl])
-
   /** 订阅指定的 run。把事件转发给调用方。 */
   const openStream = React.useCallback((target: string) => {
     const controller = new AbortController()
@@ -207,35 +176,19 @@ export function useRunSession({ onEvent, onError }: UseRunSessionOptions): RunSe
       abortRef.current?.abort()
       abortRef.current = null
 
-      // 目标 id：优先用调用方给的；没有就用 URL 上的；还没有就问后端
-      // 「我最近一轮是什么」（用户从别的页面直接点进 /explore 的情况）。
-      //
-      // **查最近一轮放在这里，不在组件的 effect 里** —— effect 里同步
-      // setState 会触发级联渲染（`react-hooks/set-state-in-effect` 规则）。
-      // 这里整个流程都在异步闭包里，setState 发生在 await 之后。
       const wanted = target ?? runId
       if (wanted) {
         openStream(wanted)
         return
       }
-      // **「新建会话」之后不回退。**
-      //
-      // 那个回退是为了「用户从别的页面直接点进 /explore 时接回上一轮」。
-      // 但「新建会话」的意思恰恰是「我要空白的一页」——再把上一轮接回来，
-      // 用户点了新建会话却还在看旧报告。
-      //
-      // 机制：`newSession` 清掉 URL 上的 run 参数 → `useSearchParams` 更新
-      // → `session` 身份变化 → 页面的 connect effect 重跑 → 无 id → 走
-      // 回退 → 后端返回最近一轮（已跑完的那轮**不算被取消**，后端要留着
-      // 它给用户刷新页面重放）→ URL 又被补上 run id。
-      if (skipFallbackRef.current) return
-      void (async () => {
-        const latest = await findLatest()
-        if (!latest) return
-        openStream(latest)
-      })()
+      // 地址栏的 run id 没了（侧边栏「新研究」链到 `/explore`）：界面上还是
+      // 刚才那一轮，要清掉。也要忘掉它——否则下一次提问会带着
+      // `replace_run_id` 把它在服务端取消。
+      if (currentRunRef.current === null) return
+      currentRunRef.current = null
+      onBlankRef.current()
     },
-    [runId, findLatest, openStream],
+    [runId, openStream],
   )
 
   const start = React.useCallback(
@@ -244,13 +197,6 @@ export function useRunSession({ onEvent, onError }: UseRunSessionOptions): RunSe
 
       const controller = new AbortController()
       abortRef.current = controller
-
-      // 开始新的一轮 → 恢复「无 id 时回退到最近一轮」的能力。
-      //
-      // 「新建会话」把它关掉了，但用户接着提了新问题，那一轮就该像平常
-      // 一样被记住（刷新页面能接回来）。不恢复的话，用户提完问题刷新，
-      // 页面会一片空白——他以为白问了。
-      skipFallbackRef.current = false
 
       // 取消同一标签页上一轮。**按 id 精确**——用户可能开着两个标签页，
       // 按「用户最近一轮」会把另一个标签页的生成掐掉。
@@ -285,48 +231,14 @@ export function useRunSession({ onEvent, onError }: UseRunSessionOptions): RunSe
     [writeRunIdToUrl],
   )
 
-  const newSession = React.useCallback(async () => {
-    // 1) 停掉当前这一轮（如果还在跑）。
-    //
-    // 不停的话它会继续烧 token、继续占着并发槽位（闸门只有 4 个）。
-    // 生成跑在服务端，**断开连接不会终止它** —— 必须显式取消。
-    const target = currentRunRef.current ?? runId
-    if (target) {
-      try {
-        await fetch(`${API_BASE}/api/v1/research/runs/${encodeURIComponent(target)}`, {
-          method: 'DELETE',
-          credentials: 'include',
-        })
-      } catch {
-        // 取消失败不该挡住「回到空白会话」——用户要的是新会话，
-        // 那一轮就让它在后台跑完（最多烧一点 token）。
-      }
-    }
-
-    // 2) 断开订阅。**不等于终止生成** —— 第 1 步已经显式取消了。
+  const newSession = React.useCallback(() => {
+    // 只断开订阅，**不取消**这一轮：它在服务端接着跑，从侧边栏点回来能接上。
     abortRef.current?.abort()
     abortRef.current = null
+    // 先忘掉这一轮再改 URL：改 URL 触发的 connect(null) 看到它是 null，
+    // 不会再清一遍界面。
     currentRunRef.current = null
 
-    // 3) 之后**不再回退**到「最近一轮」。
-    //
-    // 第 4 步清掉 URL 上的 run 参数 → `useSearchParams` 更新 → 页面那个
-    // connect effect 重跑 → 没有 id → 本来会走「问后端最近一轮」的回退
-    // → 把刚才那一轮又接回来。
-    //
-    // 后端救不了这个场：**已跑完的 run 不算「被取消」**（后端要留着它，
-    // 用户刷新页面时靠它重放报告）。所以「已跑完的那一轮」在
-    // `latest_for_user` 里照样会被返回。
-    //
-    // 用户点了「新建会话」就是要空白的一页——这一轮不管跑完没跑完，
-    // 都不该再被接回来。
-    //
-    // **必须在改 URL 之前写**：改 URL 会触发重渲染，effect 重跑时读到的
-    // 必须是已经为 true 的这个标志。
-    skipFallbackRef.current = true
-
-    // 4) 清掉 URL 上的 run 参数。
-    //
     // `replaceState` 不加历史记录：用户按后退键期待的是离开这个页面，
     // 不是回到刚才那一轮。
     const params = new URLSearchParams(searchParamsRef.current.toString())
@@ -334,12 +246,10 @@ export function useRunSession({ onEvent, onError }: UseRunSessionOptions): RunSe
     const query = params.toString()
     window.history.replaceState(null, '', query ? `${pathname}?${query}` : pathname)
 
-    // 5) 清掉 localStorage 里的线索。
-    //
-    // 不清的话，下次进 /explore 的回退逻辑会问后端「最近一轮是什么」，
-    // 拿到刚才那个已被取消的 run，接回来一个空界面。
-    clearActiveRunId()
-  }, [runId, pathname])
+    // URL 本来就没有 run id 时（例如开流前就报错的那一轮）改 URL 不会触发
+    // 重连，所以清界面直接在这里做。
+    onBlankRef.current()
+  }, [pathname])
 
   // 卸载时断开连接（**不终止生成**——生成在服务端跑着）。
   React.useEffect(
@@ -356,7 +266,7 @@ export function useRunSession({ onEvent, onError }: UseRunSessionOptions): RunSe
   // 重连 → 服务端把缓冲里的正文**一次性回放** → 用户看到「一下全出」，
   // 而且连接被反复重建 → 页面卡。
   return React.useMemo(
-    () => ({ runId, connect, start, disconnect, findLatest, newSession }),
-    [runId, connect, start, disconnect, findLatest, newSession],
+    () => ({ runId, connect, start, disconnect, newSession }),
+    [runId, connect, start, disconnect, newSession],
   )
 }

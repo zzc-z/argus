@@ -52,6 +52,7 @@ import { API_BASE, ApiError, type SseEvent } from '@/lib/api/client'
 import { clearChunkCache, fetchChunks } from '@/lib/api/sources'
 import { parseEvent } from '@/lib/api/sse'
 import { takeResearchDraft, type DraftOrigin } from '@/lib/research/draft'
+import { notifyReportsChanged } from '@/lib/research/events'
 import { recordSentQuestion } from '@/lib/research/spaces'
 import { useStickToBottom } from '@/lib/hooks/useStickToBottom'
 import type {
@@ -82,11 +83,10 @@ import {
   subscribeLastRun,
   writeLastRun,
 } from './lastRun'
-import { writeActiveRunId } from './activeRun'
 import { useRunClock } from './useRunClock'
 import { useRunSession } from './useRunSession'
 import { formatClock, formatDuration, formatElapsed } from './formatElapsed'
-import { toMiniProgress, toMiniText, toProgressSteps, toSourceText } from './steps'
+import { toMiniProgress, toMiniText, toProgressSteps, toRunningTitle, toSourceText } from './steps'
 
 /**
  * 运行态。刻意不含 'error'——错误由 `errorInfo` 单独承担。
@@ -303,12 +303,10 @@ function applyEvent(event: SseEvent, h: RunHandlers): void {
 function applyEventInner(event: SseEvent, h: RunHandlers): void {
   switch (event.type) {
     case 'run': {
-      // 第一帧：这次研究的 run id + 问题原文。
-      //
-      // run id 的**权威在 URL**（`useRunSession` 负责写进去）。这里存一份
-      // 到 localStorage 只是在「无 id 时找回这一轮」用（见 activeRun.ts）。
+      // 第一帧：这次研究的 run id + 问题原文。run id 由 `useRunSession` 写进 URL。
       const run = parseEvent<RunEventV>(event)
-      writeActiveRunId(run.run_id)
+      // 侧边栏「最近研究」要立刻出现这一轮（带绿点）——它只在换页时自己重拉。
+      notifyReportsChanged()
       // **重置界面放在这里**，而不是在挂载 / 重连之前。
       //
       // 第一帧天然标记「新的一轮开始了」——之后的 delta、node、reference
@@ -383,6 +381,8 @@ function applyEventInner(event: SseEvent, h: RunHandlers): void {
       const done = parseEvent<DoneEventV>(event)
       h.setSummary(done)
       h.setRunState('completed')
+      // 报告已落盘：侧边栏把这一轮从「进行中」换成历史报告。
+      notifyReportsChanged()
       // done 先于校验帧发出（见 FaithfulnessPanel 的模块注释），所以
       // 这里把校验切到 pending 而不是等 faithfulness 到了才显示。
       h.setFaithfulness({ kind: 'pending' })
@@ -711,12 +711,28 @@ export default function ExplorePage() {
     handlersRef.current = buildHandlers()
   })
 
+  /**
+   * 回到空白页：清掉上一轮在界面上的全部产物。
+   *
+   * 「新建会话」与侧边栏「新研究」（地址栏的 run id 被去掉）都走这里，
+   * 由 `useRunSession` 的 `onBlank` 调。那一轮本身不取消，在服务端接着跑。
+   */
+  const resetToBlank = () => {
+    resetForRun(buildHandlers(), '')
+    setRunState('idle')
+    // **父报告 id 也要清**：用户从报告页「继续追问」跳过来时，这个 ref 里
+    // 存着父报告 id。回到空白页意味着下一轮是**新会话的首轮**——不清的话，
+    // 提的第一个问题会挂到旧报告下面，界面凭空多出一条用户没问过的追问。
+    parentReportIdRef.current = null
+  }
+
   const session = useRunSession({
     onEvent: useCallback((event: SseEvent) => {
       const h = handlersRef.current
       if (h) applyEvent(event, h)
     }, []),
     onError: reportStreamError,
+    onBlank: resetToBlank,
   })
 
   const handleSelectCitation = useCallback(
@@ -836,56 +852,17 @@ export default function ExplorePage() {
   }, [])
 
   /**
-   * 「新建会话」：回到空白状态。
+   * 「新建会话」：回到空白页，**不取消**正在跑的那一轮。
    *
-   * ## 为什么需要
-   *
-   * 主流项目（ChatGPT / Claude）都有这个动作。没有它，用户想换个问题
-   * 就只能「在当前这轮里重问」——旧那轮的正文还挂在页面上，而 URL 里
-   * 的 run id 指向的也是旧那轮。
-   *
-   * ## 做了什么
-   *
-   * 1. 停掉当前这一轮（如果还在跑）—— 它会继续烧 token、占并发槽位
-   * 2. URL 上的 run 参数去掉 → 当前页面变成一个「空白会话」
-   * 3. 界面清空（正文、DAG、引用、统计、错误）
-   * 4. 聚焦输入框 —— 用户接着就能输入下一个问题
-   *
-   * ## 已生成的半截报告会落盘
-   *
-   * 服务端行为：取消时把已生成的正文落盘（标 truncated）。用户能在
-   * 历史报告里看到它 —— 与主流项目一致（ChatGPT 的停止按钮）。
+   * 那一轮在服务端接着跑，侧边栏「最近研究」里带绿点，点回来能接上
+   * （服务端回放已生成的部分再继续推流）。要停掉它用「停止研究」。
+   * 清界面在 `resetToBlank`（经 `useRunSession` 的 `onBlank` 调）。
    */
   const handleNewSession = useCallback(() => {
-    void (async () => {
-      await session.newSession()
-      // 清界面。**不清的话旧那轮的正文还挂在页面上**，而 URL 已经
-      // 指向一个空白会话 —— 两边不一致。
-      const handlers = buildHandlers()
-      resetForRun(handlers, '')
-      setRunState('idle')
-      setNodes(initialNodes())
-      setQuestion('')
-      setErrorInfo(null)
-      setSummary(null)
-      setFaithfulness({ kind: 'idle' })
-      setCitations([])
-      setToolCalls([])
-      setInspectorCitation(null)
-      clearChunkCache()
-      sourceAbortRef.current?.abort()
-      sourceTextToken.current += 1
-      setSourceText({ kind: 'none' })
-      // **父报告 id 也要清**：用户从报告页「继续追问」跳过来时，
-      // 这个 ref 里存着父报告 id。「新建会话」意味着从头开始，
-      // 下一轮是**新会话的首轮**，不是那份报告的追问。
-      // 不清的话，用户改主意点了「新建会话」，提的第一个问题会挂到
-      // 旧报告下面——界面凭空多出一条用户没问过的追问。
-      parentReportIdRef.current = null
-      // 聚焦输入框 —— 用户接着就能输入下一个问题。
-      promptInputRef.current?.focus()
-    })()
-  }, [buildHandlers, session])
+    session.newSession()
+    // 聚焦输入框 —— 用户接着就能输入下一个问题。
+    promptInputRef.current?.focus()
+  }, [session])
 
   /**
    * 停止当前这一轮。
@@ -1021,6 +998,8 @@ export default function ExplorePage() {
   const miniProgress = toMiniProgress(steps)
   /** 收起时显示的进度文案。 */
   const miniText = toMiniText(steps, locale)
+  /** 进行中标题行的文字，跟着当前那一步走。 */
+  const runningTitle = toRunningTitle(steps, locale)
 
   /** 三张模板卡（按界面语言出文案）。 */
   const templates: ResearchTemplate[] = TEMPLATES.map(({ key, icon, preview }) => ({
@@ -1109,6 +1088,7 @@ export default function ExplorePage() {
         steps={steps}
         miniProgress={miniProgress}
         miniText={miniText}
+        runningTitle={runningTitle}
         sourceText={toSourceText(citations.length, runState === 'running', locale)}
         timeText={summary ? formatDuration(summary.elapsed_ms, locale) : undefined}
         nodes={nodes}
