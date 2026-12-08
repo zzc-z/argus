@@ -8,7 +8,7 @@ import { InlineTokens, MarkdownBlocks } from '@/components/argus/MarkdownBlocks'
 import { occurrenceKeys } from '@/components/argus/MarkdownBlocks/keys'
 import { SourcePreview } from '@/components/argus/SourcePreview'
 import type { ReferenceV } from '@/lib/api/sse'
-import { parseBlocks } from '@/lib/markdown/parse'
+import { parseBlocks, parseInline } from '@/lib/markdown/parse'
 
 import { previewTargetOf, type PreviewTarget } from '../../sources'
 import { SourcePopover } from '../SourcePopover'
@@ -182,7 +182,7 @@ function InlineWithCitations({
         // 行内代码不经 `renderText`，里面的 `[1]`（数组下标）不会被当成角标。
         const body = (
           <InlineTokens
-            text={segment.text}
+            text={attachRunsToBold(segment.text)}
             renderText={(value) => (
               <CitedText value={value} citations={citations} onSelect={onSelect} doubtful={doubtful} />
             )}
@@ -201,6 +201,33 @@ function InlineWithCitations({
       })}
     </>
   )
+}
+
+/** 文本开头的一串角标（可带前导空白）。 */
+const LEADING_RUN_RE = /^\s*\[\d+\](?:\s*\[\d+\])*/
+
+/**
+ * `**…。**[9]` → `**…。[9]**`：紧跟粗体的角标并进粗体。
+ *
+ * 粗体与它后面的文字是两个行内 token，角标所在 token 里前面没有文字，
+ * 荧光笔就找不到被引句（2026-12-07 统计开发库 164 个角标里有 28 个是这种写法）。
+ * 并进粗体后角标与句子在同一个 token 里；粗体里的角标本来就照常渲染。
+ * 按 `parseInline` 的切法拼回，行内代码原样保留（里面的 `[1]` 不是角标）。
+ */
+function attachRunsToBold(text: string): string {
+  const tokens = parseInline(text)
+  return tokens
+    .map((token, pos) => {
+      if (token.kind === 'code') return `\`${token.value}\``
+      if (token.kind === 'bold') {
+        const next = tokens[pos + 1]
+        const run = next?.kind === 'text' ? (LEADING_RUN_RE.exec(next.value)?.[0] ?? '') : ''
+        return `**${token.value}${run.trim()}**`
+      }
+      const prev = tokens[pos - 1]
+      return prev?.kind === 'bold' ? token.value.replace(LEADING_RUN_RE, '') : token.value
+    })
+    .join('')
 }
 
 /** 一段文本：普通段 or 存疑段。 */
@@ -303,9 +330,12 @@ const CITE_RUN_RE = /(\[\d+\](?:\s*\[\d+\])*)/
  * 不是整个长句。边界字符只取明确的中西文标点与换行；顿号不算（「A、B、C
  * 都支持」是一个并列短语）。
  *
- * 切不准宁可不亮：角标前面没有标点边界时，整段前文都归 `lead`，所以只有
- * 文本里确实没有标点才会出现长高亮；角标紧跟标点（或紧跟另一个角标）时
- * `lead` 为空，不亮。
+ * 角标前面没有标点边界时，整段前文都归 `lead`，所以只有文本里确实没有标点
+ * 才会出现长高亮；角标紧跟另一个角标时 `lead` 为空，不亮。
+ *
+ * 角标紧跟的标点不算边界（`…A，B。[1]` 亮「B。」）：模型的中文输出习惯是
+ * 句号后接角标，2026-12-07 统计开发库 164 个角标里有 59 个是这种写法，
+ * 把句号当边界会让它们全都不亮。
  */
 const CLAUSE_BOUNDARY_RE = /[，。：；！？,.:;!?\n]/
 
@@ -331,9 +361,17 @@ function splitCitedGroups(value: string): CitedGroupData[] {
   return groups
 }
 
-/** 最后一个边界字符之后的位置；没有边界返回 0（整段都是被引句）。 */
+/**
+ * 被引句的起点：跳过末尾紧挨角标的标点与空白，再找上一个边界字符之后的位置；
+ * 没有边界返回 0（整段都是被引句）。只剩标点（`[1]。[2]`）返回末尾，不亮。
+ */
 function lastBoundaryEnd(text: string): number {
-  for (let i = text.length - 1; i >= 0; i -= 1) {
+  let end = text.length
+  while (end > 0 && (CLAUSE_BOUNDARY_RE.test(text.charAt(end - 1)) || /\s/.test(text.charAt(end - 1)))) {
+    end -= 1
+  }
+  if (end === 0) return text.length
+  for (let i = end - 1; i >= 0; i -= 1) {
     if (CLAUSE_BOUNDARY_RE.test(text.charAt(i))) return i + 1
   }
   return 0
