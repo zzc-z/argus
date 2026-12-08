@@ -35,6 +35,7 @@ const ME = '/api/v1/me'
 const REPORTS = '/api/v1/reports'
 const SOURCES = '/api/v1/sources'
 const RUNS_LATEST = '/api/v1/research/runs/latest'
+const RUNS_ACTIVE = '/api/v1/research/runs/active'
 const SETTINGS_STATUS = '/api/v1/settings/status'
 const SETTINGS_CREDENTIALS = '/api/v1/settings/credentials'
 const HEALTHZ = '/api/v1/healthz'
@@ -95,6 +96,7 @@ export function defaultHandlers(): MockHandlers {
     [mockKey('GET', REPORTS)]: json({ items: [REPORT], total: 1, limit: 20, offset: 0 }),
     [mockKey('GET', SOURCES)]: json({ items: [], total: 0 }),
     [mockKey('GET', RUNS_LATEST)]: json({ run_id: null }),
+    [mockKey('GET', RUNS_ACTIVE)]: json({ items: [] }),
 
     // 通知中心的存活探针。
     [mockKey('GET', HEALTHZ)]: json({

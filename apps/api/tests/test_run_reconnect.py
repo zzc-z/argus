@@ -51,8 +51,8 @@ from app.services.runs import get_run_registry
 from app.services.stream import AgentEvent, DeltaEvent, DoneEvent, NodeEvent
 
 
-async def _login(client: TestClient, db: AsyncSession, tag: str = "a") -> None:
-    """建用户并把 session cookie 写进 client。见 test_research_router。"""
+async def _login(client: TestClient, db: AsyncSession, tag: str = "a") -> int:
+    """建用户并把 session cookie 写进 client，返回用户 id。见 test_research_router。"""
     from app.models import User
     from app.services.token import create_access_token
 
@@ -61,6 +61,7 @@ async def _login(client: TestClient, db: AsyncSession, tag: str = "a") -> None:
     await db.commit()
     await db.refresh(user)
     client.cookies.set(SESSION_COOKIE, create_access_token(user.id))
+    return user.id
 
 
 def _frames(resp: Any) -> list[dict[str, Any]]:
@@ -569,3 +570,81 @@ async def _drain(agen: Any) -> None:
     """消费一个异步生成器，把事件丢掉（这里只关心落盘）。"""
     async for _ in agen:
         pass
+
+
+# ── 后台研究：列出全部进行中的、按用户限并发 ──────────────────
+
+
+async def test_active_runs_lists_every_running_run(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """``GET /runs/active`` 列出这个用户**所有**还在跑的研究，最新的在前。
+
+    新建会话不再取消上一轮，用户可能同时有两轮在后台跑。只给「最近一轮」
+    的话，较早那轮在跑完之前侧边栏没有入口接回去。
+    已跑完、已取消、别人的都不算。
+    """
+    owner = await _login(client, api_db)
+    registry = get_run_registry()
+    older = registry.create(user_id=owner, question="较早的一轮")
+    newer = registry.create(user_id=owner, question="较新的一轮")
+    finished = registry.create(user_id=owner, question="跑完的")
+    await finished.close()
+    cancelled = registry.create(user_id=owner, question="取消的")
+    await cancelled.cancel()
+    registry.create(user_id=owner + 1000, question="别人的")
+
+    resp = client.get("/api/v1/research/runs/active")
+
+    assert resp.status_code == 200
+    assert resp.json() == {
+        "items": [
+            {"run_id": newer.id, "question": "较新的一轮"},
+            {"run_id": older.id, "question": "较早的一轮"},
+        ]
+    }
+
+
+async def test_ask_rejects_when_user_already_has_max_running_runs(
+    client: TestClient, api_db: AsyncSession
+) -> None:
+    """同一用户进行中的研究到上限时，再提问回 429，不占全局并发槽位。
+
+    全局闸门只有 4 个槽、所有用户共用。不按用户限的话，一个人连点几次
+    「新建会话 + 提问」就能让所有人的提问 503。
+    """
+    owner = await _login(client, api_db)
+    registry = get_run_registry()
+    for i in range(research_module.MAX_RUNS_PER_USER):
+        registry.create(user_id=owner, question=f"后台第 {i} 轮")
+
+    free_slots = research_module._slots._value
+
+    resp = client.post("/api/v1/research/ask", json={"question": "再来一轮"})
+
+    assert resp.status_code == 429
+    assert len(get_run_registry()._runs) == research_module.MAX_RUNS_PER_USER, "被拒的请求仍建了 run"
+    assert research_module._slots._value == free_slots, "被拒的请求占着全局槽位没还"
+
+
+async def test_ask_counts_replaced_run_out_of_the_user_limit(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, api_db: AsyncSession
+) -> None:
+    """带 ``replace_run_id`` 的重问会先取消那一轮，它不该算进上限。
+
+    否则用户在已满的状态下「重问当前这一轮」也会被 429 挡住。
+    """
+
+    async def _agent(question: str, *, user_id: int, **_: Any) -> AsyncIterator[AgentEvent]:
+        yield DoneEvent(session_id="s", elapsed_ms=1, turns=1, input_tokens=1, output_tokens=1)
+
+    owner = await _login(client, api_db)
+    monkeypatch.setattr(research_module, "run_agent", _agent)
+    registry = get_run_registry()
+    runs = [registry.create(user_id=owner, question=f"后台第 {i} 轮") for i in range(research_module.MAX_RUNS_PER_USER)]
+
+    with client.stream(
+        "POST", "/api/v1/research/ask", json={"question": "重问", "replace_run_id": runs[-1].id}
+    ) as resp:
+        assert resp.status_code == 200
+        resp.read()

@@ -276,6 +276,28 @@ test.describe('研究进行中', () => {
   })
 })
 
+test.describe('后台研究', () => {
+  /**
+   * 新建会话不再取消正在跑的那一轮，用户可能同时有两轮在后台跑。
+   * 侧边栏只认「最近一轮」时，较早那轮在跑完前没有入口接回。
+   */
+  test('侧边栏列出每一轮进行中的研究，各自链到自己的 run', async ({ page, api }) => {
+    api.handlers[mockKey('GET', '/api/v1/research/runs/active')] = json({
+      items: [
+        { run_id: 'run-newer', question: '较新的一轮' },
+        { run_id: 'run-older', question: '较早的一轮' },
+      ],
+    })
+
+    await page.goto('/library')
+    await waitForHydration(page)
+    const sidebar = page.getByRole('complementary', { name: '主导航' })
+
+    await expect(sidebar.getByRole('link', { name: '较新的一轮' })).toHaveAttribute('href', '/explore?run=run-newer')
+    await expect(sidebar.getByRole('link', { name: '较早的一轮' })).toHaveAttribute('href', '/explore?run=run-older')
+  })
+})
+
 test.describe('悬停角标时被引句的荧光笔', () => {
   /** 当前铺着荧光笔的被引句（`CitationHighlight` 展开态的类名）。 */
   const ACTIVE_HIGHLIGHT = 'span[class*="inset_0_-9px_0_var(--green-highlight)"]'
