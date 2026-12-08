@@ -2,6 +2,7 @@ import {
   BODY_TEXT,
   QUESTION,
   REFERENCES,
+  RUN_ID,
   RESET_TEXT,
   UNSUPPORTED_SENTENCE,
   errorEvents,
@@ -10,7 +11,7 @@ import {
 } from './data/research'
 import { gate, json, mockKey, sse } from './fixtures/mockApi'
 import { encodeSse } from './fixtures/sse'
-import { expect, test } from './fixtures/test'
+import { expect, test, waitForHydration } from './fixtures/test'
 
 /**
  * 研究主流程（`app/(dashboard)/explore`）。
@@ -188,6 +189,86 @@ test.describe('研究主流程', () => {
     const text = (await report.textContent()) ?? ''
     const occurrences = text.split(RESET_TEXT).length - 1
     expect(occurrences).toBe(1)
+  })
+})
+
+/** 一条 node 帧。 */
+function node(nodeId: string, lifecycle: string) {
+  return { type: 'node', v: { node_id: nodeId, lifecycle, detail: '', elapsed_ms: 1200 } }
+}
+
+/**
+ * 跑到一半的研究：后端检索一轮后先核对、再回去接着检索（`stages._run_analyst`），
+ * 流在这里结束、没有 done——界面停在「进行中」。
+ */
+function midRunEvents() {
+  const run = successEvents().find((e) => e.type === 'run')
+  return encodeSse([
+    ...(run ? [run] : []),
+    node('supervisor', 'active'),
+    node('supervisor', 'completed'),
+    node('researcher', 'active'),
+    node('researcher', 'completed'),
+    node('analyst', 'active'),
+    node('analyst', 'completed'),
+    node('researcher', 'active'),
+  ])
+}
+
+test.describe('研究进行中', () => {
+  test('检索与核对交替时，核对证据不显示成已完成，标题跟着当前步骤', async ({ page, api }) => {
+    api.handlers[mockKey('POST', ASK)] = sse(midRunEvents())
+
+    await page.goto('/explore')
+    await askQuestion(page)
+
+    // 进度卡标题行（可展开的那个按钮）。
+    const header = page.locator('button[aria-expanded]').filter({ hasText: '正在' }).first()
+    await expect(header).toContainText('正在检索资料')
+    // 后端仍在检索，核对只做了一部分：标成「同时进行中」，不能是「已完成」。
+    const analystRow = page.getByText('核对证据', { exact: true }).locator('..')
+    await expect(analystRow).toContainText('同时进行中')
+    await expect(analystRow).not.toContainText('已完成')
+  })
+
+  test('研究进行中点侧边栏「新研究」：回到空白页，且不取消正在跑的那一轮', async ({ page, api }) => {
+    api.handlers[mockKey('POST', ASK)] = sse(midRunEvents())
+    // 服务端视角：这一轮还在跑（侧边栏与旧的「无 id 时接回最近一轮」都读它）。
+    api.handlers[mockKey('GET', '/api/v1/research/runs/latest')] = json({
+      run_id: RUN_ID,
+      question: QUESTION,
+      running: true,
+    })
+
+    await page.goto('/explore')
+    await askQuestion(page)
+    await expect(page).toHaveURL(/run=/)
+
+    await page.getByRole('link', { name: '新研究' }).first().click()
+
+    await expect(page).not.toHaveURL(/run=/)
+    await expect(page.getByRole('textbox', { name: '研究问题' })).toBeEditable()
+    expect(api.called.filter((c) => c.startsWith('DELETE'))).toEqual([])
+  })
+
+  test('开始研究后侧边栏的最近研究立刻出现这一轮', async ({ page, api }) => {
+    let asked = false
+    api.handlers[mockKey('POST', ASK)] = async (route) => {
+      asked = true
+      await sse(midRunEvents())(route)
+    }
+    // 提问前没有进行中的一轮，提问后有。
+    api.handlers[mockKey('GET', '/api/v1/research/runs/latest')] = async (route) => {
+      await json(asked ? { run_id: RUN_ID, question: QUESTION, running: true } : { run_id: null })(route)
+    }
+
+    await page.goto('/explore')
+    await waitForHydration(page)
+    const sidebar = page.getByRole('complementary', { name: '主导航' })
+    await expect(sidebar).not.toContainText(QUESTION)
+    await askQuestion(page)
+
+    await expect(sidebar).toContainText(QUESTION)
   })
 })
 
