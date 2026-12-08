@@ -235,8 +235,10 @@ function FailureBox({
         {item.error ?? t('ingestFailed')}
       </div>
       {item.isUrl ? null : (
+        // `relative`：sr-only 的 input 是绝对定位，没有定位祖先时会逃出队列的滚动区、
+        // 撑高弹窗，聚焦它时弹窗整体上滚（e2e/library.spec.ts）。
         <label
-          className={`flex h-7 shrink-0 cursor-pointer items-center rounded-[8px] bg-surface px-[11px] text-[12.5px] font-medium text-title has-focus-visible:outline-2 has-focus-visible:outline-evidence ${BTN_SECONDARY_SHADOW}`}
+          className={`relative flex h-7 shrink-0 cursor-pointer items-center rounded-[8px] bg-surface px-[11px] text-[12.5px] font-medium text-title has-focus-visible:outline-2 has-focus-visible:outline-evidence ${BTN_SECONDARY_SHADOW}`}
         >
           {t('reselectFile')}
           <input
