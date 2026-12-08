@@ -110,10 +110,9 @@ _PROVIDER_FAILURES: tuple[type[BaseException], ...] = (
 Tavily 自己的错误类单列——它们是裸 ``Exception`` 子类，只能按类型认。
 """
 
-# 本地检索取几条切片。与 citation.MAX_REFERENCES 对齐：引用表 10 条封顶，
-# 检索取更多只会让超出的部分被**静默丢弃**——第一次调用就把表灌满的话，
-# 第二次调用注册的全是新切片、整段被丢，证据块是空字符串（模型只拿到
-# 「编号 [1] 到 [10]」却一条证据都没有）。
+# 本地检索取几条切片。必须**小于** citation.MAX_REFERENCES（20）：等于时第一次
+# 调用就把表灌满，第二次调用的新切片整段被丢（检索评测 2026-12-08 实测）；
+# 大于时单次检索就有一部分被静默丢弃。
 LOCAL_SEARCH_TOP_K = 10
 
 # Tavily SDK 自带的超时（只管 HTTP 连接阶段）。
@@ -306,7 +305,9 @@ LOCAL_SEARCH_SPEC = ToolSpec(
             "query": {
                 "type": "string",
                 "description": "检索关键词。用用户问题里的核心名词，"
-                "不要把整句问题塞进来——切面太宽会召回不相关的段落",
+                "不要把整句问题塞进来——切面太宽会召回不相关的段落。"
+                "资料与问题语言不同时（如中文问题、英文资料），用资料的语言再检索一次"
+                "（英文术语、原文标题）：跨语言的语义匹配很弱，只用中文常常一条都检索不到",
             },
         },
         "required": ["query"],
@@ -1002,7 +1003,7 @@ async def _register_and_render(outcome: ToolOutcome, context: ToolContext) -> To
     rules = web_citation_rules(entries[0][0], entries[-1][0])
     # **表满了要告诉模型**。
     #
-    # 引用表封顶 ``MAX_REFERENCES``（10）。超出的搜索结果没有编号——
+    # 引用表封顶 ``MAX_REFERENCES``（20）。超出的搜索结果没有编号——
     # 而模型看到的证据块里没有它们，它却已经付了这次调用的钱。不说
     # 的话，模型会以为「就这些资料」，在结论里下「没有更多数据」的判断。
     saturated = citation.render_saturated_notice(context.citations.dropped)

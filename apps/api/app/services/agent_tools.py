@@ -183,8 +183,8 @@ async def _source_urls(
 
     公开来源（``source_type="web"``）有 URL，用户上传的资料没有。
 
-    **一条查询**而不是每个 source_id 查一次——一轮研究最多 10 条引用，
-    逐个查就是 10 次 SELECT（N+1）。
+    **一条查询**而不是每个 source_id 查一次——一轮研究最多 20 条引用（``citation.MAX_REFERENCES``），
+    逐个查就是 20 次 SELECT（N+1）。
 
     查不到不是错误——引用表里的 chunk 可能来自已被删除的资料。
     """

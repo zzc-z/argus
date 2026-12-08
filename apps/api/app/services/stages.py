@@ -520,19 +520,10 @@ def _checked_note(evidence: list[Any], total: int) -> str:
     说「核对最近 12 条（共 N 条）」才是实情。早先的 note 只写核对数，
     省略了总数（CR 实测，2026-11-08）。
 
-    ## 当前这条分支其实走不到（防御性代码）
+    ## 这条分支会走到
 
-    引用表封顶 ``MAX_REFERENCES = 10``（``citation.py``），而
-    ``MAX_ANALYST_EVIDENCE = 12``——去重后的证据数**最多 10 条**，
-    永远小于 12。所以 ``selected`` 恒为全量，``total`` 恒等于
-    ``checked``，``total <= checked`` 恒真。
-
-    早先这里的注释写「第 1 轮 20 条证据 → 前 8 条永远不会被核对」，
-    **那个 20 条产生不出来**（引用表在 10 条就封顶了）。照那个说法
-    判断代码正确性会得出错误结论。
-
-    保留这个分支是**防御**：若将来引用表上限被调高到 12 以上，
-    它立刻开始起作用，且不用改这里。
+    引用表上限 ``MAX_REFERENCES`` 在 2026-12-08 从 10 调到 20（``citation.py``），
+    大于 ``MAX_ANALYST_EVIDENCE = 12``：两次满额检索之后证据有 20 条，只核对最后 12 条。
     """
     checked = len(evidence)
     if total <= checked:
@@ -607,9 +598,7 @@ async def _run_analyst(
     # 前 8 条永远不会被核对；而 note 写「核对 12 条证据」，用户以为全对
     # 了。
     #
-    # 注意：**当前引用表封顶 10 条**（``citation.MAX_REFERENCES``），
-    # 20 条这个场景产生不出来——上面的 bug 修的是**判据本身**的错
-    # （用全量算差集 + 记全量），那个错在上限提高后会立刻显现。
+    # 引用表上限是 20（``citation.MAX_REFERENCES``），上面这个场景真的会发生。
     new_keys = {("ref", ref.chunk_id) for ref in selected} - seen
     if not new_keys:
         # 没有新证据——没有新增的东西要核对。
