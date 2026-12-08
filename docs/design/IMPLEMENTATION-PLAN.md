@@ -55,7 +55,7 @@
 
 - 存疑高亮：`FaithfulnessEventV.unsupported` 已带脚注号与原文（`app/services/faithfulness.py` 的 `verify_citations`）。
 - 设置页三个服务分组：`CredentialsResponse` 已有 `configured` + `source`；模型名 `anthropic_complex_model` / `anthropic_default_model` / `anthropic_critic_model` 已在 `CredentialsResponse` 与 `ProviderCredentials` 表里。
-- 侧边栏「最近研究（正在跑的带绿点）」：`GET /api/v1/research/runs/latest` 已有。
+- 侧边栏「最近研究（正在跑的带绿点）」：`GET /api/v1/research/runs/active` 列出全部进行中的研究（2026-12-08 替换了只给一条的 `runs/latest`）。
 - 资料库行状态 / `citation_count` / `version_label`：`SourceResponse` 已有。
 
 要补的 4 个：

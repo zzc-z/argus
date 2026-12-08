@@ -376,44 +376,6 @@ async def test_replace_run_id_ignores_other_users_run(
     assert not owner_run.cancelled, "别人的 run 被取消了——鉴权漏了"
 
 
-async def test_latest_run_returns_the_most_recent_one(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, api_db: AsyncSession
-) -> None:
-    """``GET /runs/latest`` 返回最近一轮的 id 与问题。
-
-    前端从别的页面直接点进 ``/explore``（地址栏里没有 run id）时靠它
-    找回当前那一轮，并把 id 补进 URL。
-    """
-
-    async def _agent(question: str, *, user_id: int, **_: Any) -> AsyncIterator[AgentEvent]:
-        yield DoneEvent(session_id="s", elapsed_ms=1, turns=1, input_tokens=1, output_tokens=1)
-
-    await _login(client, api_db)
-    monkeypatch.setattr(research_module, "run_agent", _agent)
-
-    with client.stream("POST", "/api/v1/research/ask", json={"question": "第一个问题"}) as resp:
-        resp.read()
-    first_id = _only_run_id()
-
-    with client.stream("POST", "/api/v1/research/ask", json={"question": "第二个问题"}) as resp:
-        resp.read()
-
-    resp = client.get("/api/v1/research/runs/latest")
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["run_id"] != first_id, "返回的不是最近一轮"
-    assert body["question"] == "第二个问题"
-
-
-async def test_latest_run_returns_404_without_any_run(
-    client: TestClient, api_db: AsyncSession
-) -> None:
-    """没有任何 run 时 404——前端据此停在空态。"""
-    await _login(client, api_db)
-    resp = client.get("/api/v1/research/runs/latest")
-    assert resp.status_code == 404
-
-
 # ── 新建会话：取消 ────────────────────────────────────────────
 
 
@@ -480,36 +442,6 @@ async def test_cancel_endpoint_rejects_other_users_run(
     run = get_run_registry().get(run_id)
     assert run is not None
     assert not run.cancelled, "别人的 run 被取消了——鉴权漏了"
-
-
-async def test_latest_run_skips_cancelled_runs(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, api_db: AsyncSession
-) -> None:
-    """已取消的 run 不算「最近一轮」。
-
-    用户点了「新建会话」，那一轮被取消。离开再回来时回退逻辑会问
-    「最近一轮是什么」—— 拿到刚被取消的那个，会接回来一个空界面。
-    他明明要的是空白的新会话。
-    """
-
-    async def _agent(question: str, *, user_id: int, **_: Any) -> AsyncIterator[AgentEvent]:
-        yield DoneEvent(session_id="s", elapsed_ms=1, turns=1, input_tokens=1, output_tokens=1)
-
-    await _login(client, api_db)
-    monkeypatch.setattr(research_module, "run_agent", _agent)
-
-    with client.stream("POST", "/api/v1/research/ask", json={"question": "唯一一轮"}) as resp:
-        resp.read()
-    run_id = _only_run_id()
-
-    # 这一轮已经跑完（closed）。取消对已收尾的 run 不生效（没什么可停的），
-    # 但**已取消状态**才是这条要守的性质——所以直接把它标成取消。
-    run = get_run_registry().get(run_id)
-    assert run is not None
-    await run.cancel()
-
-    resp = client.get("/api/v1/research/runs/latest")
-    assert resp.status_code == 404, "已取消的 run 还被当成最近一轮"
 
 
 # ── 取消时落盘：已生成的正文不能丢 ────────────────────────────

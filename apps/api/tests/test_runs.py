@@ -276,40 +276,6 @@ async def test_cancel_on_finished_run_is_harmless() -> None:
     assert run.closed
 
 
-async def test_registry_cancels_latest_run_for_user() -> None:
-    """取消这个用户**最近创建**的那一轮。
-
-    ## 调用时机决定语义
-
-    端点是在**建新 run 之前**调它的——那时「最近的那个」就是上一轮，
-    取消它正是「重问 = 上一轮停」的语义。
-
-    所以这条测试模拟真实顺序：先有一轮（旧的），再调取消 → 取消的
-    应该是旧的。
-    """
-    registry = RunRegistry()
-    old = registry.create(user_id=1, question="旧问题")
-
-    await registry.cancel_latest_for_user(1)
-
-    assert old.cancelled
-
-
-async def test_registry_does_not_cancel_other_users_run() -> None:
-    """不能取消别人的 run。"""
-    registry = RunRegistry()
-    other = registry.create(user_id=2, question="别人的")
-
-    await registry.cancel_latest_for_user(1)
-
-    assert not other.cancelled
-
-
-async def test_registry_cancel_is_noop_without_runs() -> None:
-    """没有 run 时取消不能抛。"""
-    await RunRegistry().cancel_latest_for_user(1)
-
-
 # ── 按 id 精确取消 ────────────────────────────────────────────
 
 

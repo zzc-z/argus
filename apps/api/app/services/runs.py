@@ -238,35 +238,15 @@ class RunRegistry:
         self._prune()
         return self._runs.get(run_id)
 
-    def latest_for_user(self, user_id: int) -> Run | None:
-        """取这个用户最近的一个**有效**的 run。
-
-        ## 「有效」= 没被取消
-
-        被取消的 run（用户点了「停止研究」，或重问时被替换）不算——接回一个
-        被停掉的 run 只会看到半截界面。被取消的那一轮已经落盘了（半截报告），
-        用户能在历史报告里看到。
-
-        ## 用插入顺序而不是 ``created_at``
-
-        ``created_at`` 是 ``time.monotonic()``，两次创建可能落在同一个
-        浮点值上（同一微秒内），取 max 就变成任取一个 —— 可能返回了
-        **新**的那轮而留下旧的。字典保序（Python 3.7+ 语言保证），最后
-        一个就是最近创建的。
-        """
-        self._prune()
-        latest: Run | None = None
-        for run in self._runs.values():
-            if run.user_id == user_id and not run.cancelled:
-                latest = run
-        return latest
-
     def running_for_user(self, user_id: int) -> list[Run]:
         """这个用户所有**还在跑**的 run，最新的在前。
 
         新建会话不取消上一轮，同一用户可能有几轮同时在后台跑：侧边栏要
-        逐条给接回入口，提问时要按它限每个用户的并发。顺序同
-        :meth:`latest_for_user`，按插入顺序。
+        逐条给接回入口，提问时要按它限每个用户的并发。
+
+        用插入顺序而不是 ``created_at``：后者是 ``time.monotonic()``，两次
+        创建可能落在同一个浮点值上，按它排序不稳定。字典保序（Python 3.7+
+        语言保证），倒过来遍历就是最新的在前。
         """
         self._prune()
         return [
@@ -274,16 +254,6 @@ class RunRegistry:
             for run in reversed(self._runs.values())
             if run.user_id == user_id and not run.closed and not run.cancelled
         ]
-
-    async def cancel_latest_for_user(self, user_id: int) -> None:
-        """取消这个用户最近的一个 run（如果还在跑）。
-
-        只在**没有指定 run id** 时用——见 :meth:`cancel_by_id`。
-        """
-        run = self.latest_for_user(user_id)
-        if run is None or run.closed:
-            return
-        await run.cancel()
 
     async def cancel_by_id(self, run_id: str, user_id: int) -> bool:
         """取消指定的那一轮。返回是否真的取消了。

@@ -235,54 +235,13 @@ async def stream_run(run_id: str, user: CurrentUser) -> StreamingResponse:
     )
 
 
-@router.get("/runs/latest", summary="当前用户最近的一轮研究")
-async def latest_run(user: CurrentUser) -> dict[str, str | bool]:
-    """取当前用户最近的一轮研究（只要 id 与问题，不给事件流）。
-
-    ## 为什么需要这个端点
-
-    run id 在 **URL** 上（主流项目的做法）。但用户从别的页面直接点进
-    ``/explore``（地址栏里没有 run id），那一轮就接不回来了 —— 他会看到
-    一片空白，以为自己刚才白问了。
-
-    这个端点给「无 id 时的回退」：前端在 ``/explore``（没 id）时问一次
-    「我最近一轮是什么」，拿到 id 就把 URL 补上（``replaceState``），
-    然后照常接回。
-
-    ## 只给 id 不给内容
-
-    内容要走 SSE 重放（那才是一致的那一份）。这个端点只是**找到它**。
-
-    404 = 没有过 run（或者都过期了）。前端据此停在空态。
-
-    ## running 字段
-
-    ``latest_for_user`` 只排除**被取消**的 run，不排除**已跑完**的——
-    刚跑完那一轮还在内存里（TTL 30 分钟），它同样会被返回。
-
-    所以「最近一轮」≠「正在跑的一轮」。侧边栏的「最近研究」要把
-    正在跑的那条标绿点，靠的就是这个字段——不返回的话，前端会把
-    一条已经跑完的研究标成「正在跑」，绿点是假的。
-    """
-    run = get_run_registry().latest_for_user(user.id)
-    if run is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "没有进行中的研究")
-    # closed = 跑完了（流已关闭）；cancelled = 用户取消的。
-    # 两种都算「没在跑」。
-    return {
-        "run_id": run.id,
-        "question": run.question,
-        "running": not run.closed and not run.cancelled,
-    }
-
-
 @router.get("/runs/active", summary="当前用户所有进行中的研究")
 async def active_runs(user: CurrentUser) -> dict[str, list[dict[str, str]]]:
     """列出当前用户所有还在跑的研究（只给 id 与问题），最新的在前。
 
     新建会话不取消上一轮，用户可能同时有几轮在后台跑。侧边栏要给每一轮
-    一个绿点和接回链接——只给「最近一轮」（``/runs/latest``）的话，较早
-    那轮在跑完落盘之前没有任何入口。
+    一个绿点和接回链接，只给「最近一轮」的话，较早那轮在跑完落盘之前
+    没有任何入口。
 
     没有就是空列表，不是 404：「没有在跑的」是正常状态。
     """
