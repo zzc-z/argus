@@ -5,8 +5,10 @@ import { usePathname } from 'next/navigation'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'use-intl'
 
+import { CitationHighlight } from '@/components/argus/CitationBadge'
 import { FeedbackButtons, type FeedbackVote } from '@/components/argus/FeedbackButtons'
-import { MarkdownBlocks } from '@/components/argus/MarkdownBlocks'
+import { InlineTokens, MarkdownBlocks } from '@/components/argus/MarkdownBlocks'
+import { occurrenceKeys } from '@/components/argus/MarkdownBlocks/keys'
 import { SourceIcon } from '@/components/argus/SourceIcon'
 import type { ReferenceV } from '@/lib/api/sse'
 import { formatCalendarDate } from '@/lib/format/date'
@@ -16,6 +18,7 @@ import { safeHttpUrl } from '@/lib/safeUrl'
 
 import { WarnIcon } from '../../icons'
 import { citationTargetOf, displayHostOf, iconSpecOf, isPublicSource } from '../../sources'
+import { bestSupportScore, splitSentences, supportScore, termsOf, type Terms } from '../../supporting'
 
 /**
  * 引用角标悬停时弹出的来源卡。
@@ -60,6 +63,8 @@ export interface SourcePopoverProps {
   onVote?: (next: FeedbackVote | null) => void
   /** 打开资料预览抽屉。不传就不显示「预览全文」（抽屉由 `ReportBody` 持有，卡片卸载后仍在）。 */
   onPreview?: () => void
+  /** 报告里被引的那句话（纯文本）：原文里与它关键词重合最多的句子标绿。 */
+  citedText?: string
 }
 
 /** 卡片外壳：画板的玻璃底、14px 圆角、14/16/12 内边距。 */
@@ -98,14 +103,40 @@ type PopoverTranslator = ReturnType<typeof useTranslations<typeof NAMESPACE>>
  * 不算坏）。围栏未收尾时，剩下的内容会被当成代码块——这是 Markdown 的正常行为，
  * 也与预览抽屉一致（那里同样按整页解析）。
  */
-function QuoteBody({ text }: { text: string }) {
+function QuoteBody({ text, citedText }: { text: string; citedText: string | undefined }) {
   // 直接解析，不 useMemo：卡片只在悬停时存在，512 字切片的解析成本可忽略，
   // 而项目规范禁止 useMemo（门禁 `no-restricted-imports`）。
   const blocks = parseBlocks(text)
+  const lead = citedText ? termsOf(citedText) : null
+  const best = lead ? bestSupportScore(text, lead) : 0
   return (
     <div className="text-[13px] leading-5">
-      <MarkdownBlocks blocks={blocks} compact />
+      <MarkdownBlocks
+        blocks={blocks}
+        compact
+        {...(lead && best > 0
+          ? { renderInline: (value: string) => <SupportedInline value={value} lead={lead} best={best} /> }
+          : {})}
+      />
     </div>
+  )
+}
+
+/**
+ * 一段行内原文：得分等于全文最高分的句子铺荧光笔（与正文被引句同一种样式）。
+ * 每块各自切句打分，与 {@link bestSupportScore} 用同一套打分，所以分数可比。
+ */
+function SupportedInline({ value, lead, best }: { value: string; lead: Terms; best: number }) {
+  const pieces = splitSentences(value)
+  const keys = occurrenceKeys(pieces)
+  return pieces.map((piece, pos) =>
+    supportScore(lead, termsOf(piece)) === best ? (
+      <CitationHighlight key={keys[pos]} active>
+        <InlineTokens text={piece} />
+      </CitationHighlight>
+    ) : (
+      <InlineTokens key={keys[pos]} text={piece} />
+    ),
   )
 }
 
@@ -143,7 +174,7 @@ const SCROLLBAR_THIN = 'scrollbar-thin'
  * 溢出只能在渲染后量（`scrollHeight > clientHeight`），所以用 `useLayoutEffect`
  * 在绘制前测一次。
  */
-function QuoteArea({ text, loading }: { text: string; loading: boolean }) {
+function QuoteArea({ text, loading, citedText }: { text: string; loading: boolean; citedText: string | undefined }) {
   const t = useTranslations(NAMESPACE)
   const bodyRef = useRef<HTMLDivElement>(null)
   const [hasBelow, setHasBelow] = useState(false)
@@ -176,7 +207,7 @@ function QuoteArea({ text, loading }: { text: string; loading: boolean }) {
         {loading ? (
           <span className="text-control">{t('loading')}</span>
         ) : (
-          <QuoteBody text={text} />
+          <QuoteBody text={text} citedText={citedText} />
         )}
       </div>
     </div>
@@ -193,6 +224,7 @@ export function SourcePopover({
   vote = null,
   onVote,
   onPreview,
+  citedText,
 }: SourcePopoverProps) {
   const t = useTranslations(NAMESPACE)
   const locale = useLocale()
@@ -227,7 +259,7 @@ export function SourcePopover({
         <TitleText text={titleLine(citation, t)} href={publicSource ? safeHref : null} />
       </div>
 
-      <QuoteArea text={quote} loading={Boolean(loading)} />
+      <QuoteArea text={quote} loading={Boolean(loading)} citedText={citedText} />
 
       {error ? <div className="mt-1.5 text-[12px] text-caution">{error}</div> : null}
 

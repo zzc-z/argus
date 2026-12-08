@@ -484,6 +484,7 @@ function CitedGroup({ group, citations, onSelect, doubtful }: CitedGroupProps) {
           citations={citations}
           onSelect={onSelect}
           doubtful={doubtful}
+          citedText={group.lead.replaceAll(/\*\*|`/g, '')}
           onOpenChange={(open) => setOpen(id, open)}
         />
       ))}
@@ -496,10 +497,12 @@ interface CiteBadgeProps {
   citations: Map<number, ReportCitation>
   onSelect: (reference: ReferenceV) => void
   doubtful: ReadonlyMap<number, DoubtInfo> | undefined
+  /** 这个角标前面的被引句（纯文本），来源卡据此在原文里标出支撑它的那句。 */
+  citedText: string
   onOpenChange: (open: boolean) => void
 }
 
-function CiteBadge({ id, citations, onSelect, doubtful, onOpenChange }: CiteBadgeProps) {
+function CiteBadge({ id, citations, onSelect, doubtful, citedText, onOpenChange }: CiteBadgeProps) {
   const entry = citations.get(id)
   const votes = useContext(CiteVotesContext)
   const setVotes = useContext(CiteSetVotesContext)
@@ -533,6 +536,7 @@ function CiteBadge({ id, citations, onSelect, doubtful, onOpenChange }: CiteBadg
             error={entry.error}
             href={reference.url}
             doubtReason={doubt?.reason}
+            citedText={citedText}
             vote={votes[id] ?? null}
             onVote={setVotes ? (next) => setVotes((prev) => ({ ...prev, [id]: next })) : undefined}
             onPreview={
