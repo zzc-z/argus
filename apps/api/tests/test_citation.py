@@ -100,7 +100,7 @@ def test_table_caps_at_max_references() -> None:
     """不封顶的话 6 轮 × 12 片能堆到 72 条，模型记不住那么大的编号跨度。"""
     table = ReferenceTable()
 
-    table.register([_make(idx=i) for i in range(20)])
+    table.register([_make(idx=i) for i in range(MAX_REFERENCES + 10)])
 
     assert len(table.all) == MAX_REFERENCES
     assert [r.n for r in table.all] == list(range(1, MAX_REFERENCES + 1))
@@ -108,9 +108,9 @@ def test_table_caps_at_max_references() -> None:
 
 def test_dropped_count_is_reported() -> None:
     table = ReferenceTable()
-    table.register([_make(idx=i) for i in range(20)])
+    table.register([_make(idx=i) for i in range(MAX_REFERENCES + 10)])
 
-    assert table.dropped == 20 - MAX_REFERENCES
+    assert table.dropped == 10
 
 
 def test_dropped_still_reuses_existing_numbers() -> None:
@@ -126,7 +126,7 @@ def test_dropped_still_reuses_existing_numbers() -> None:
 def test_rules_tell_model_more_exists() -> None:
     """截断了就要明说，否则模型会以为资料库就这么大。"""
     table = ReferenceTable()
-    table.register([_make(idx=i) for i in range(20)])
+    table.register([_make(idx=i) for i in range(MAX_REFERENCES + 10)])
 
     assert "没有展示" in citation_rules(table)
 
@@ -140,10 +140,10 @@ def test_rules_omit_overflow_note_when_nothing_dropped() -> None:
 
 def test_dropped_accumulates_across_calls() -> None:
     table = ReferenceTable()
-    table.register([_make(idx=i) for i in range(12)])
-    table.register([_make(idx=i) for i in range(12, 20)])
+    table.register([_make(idx=i) for i in range(MAX_REFERENCES - 2)])
+    table.register([_make(idx=i) for i in range(MAX_REFERENCES - 2, MAX_REFERENCES + 8)])
 
-    assert table.dropped == 20 - MAX_REFERENCES
+    assert table.dropped == 8
 
 
 # ── 引用内容 ──────────────────────────────────────────────────

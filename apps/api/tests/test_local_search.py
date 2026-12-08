@@ -17,7 +17,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.models import DocumentChunk, Source, SourceStatus, SourceType, User
-from app.services import bm25, retriever, vectorstore
+from app.services import bm25, citation, retriever, vectorstore
 from app.services import tools as tools_module
 from app.services.citation import MAX_REFERENCES, ReferenceTable
 from app.services.credentials import resolve_env_credentials
@@ -388,24 +388,29 @@ def test_local_search_schema_declares_query() -> None:
     assert spec.input_schema["required"] == ["query"]
 
 
-# ── 检索条数与引用表容量对齐 ─────────────────────────────────
-#
-# 引用表 10 条封顶（MAX_REFERENCES），检索一次却要 12 条（LOCAL_SEARCH_TOP_K），
-# 错配的后果是：第一次调用就把表灌满，第二次调用注册的全是新切片 → 全部被丢弃
-# → 证据块是空字符串，模型只看到「编号 [1] 到 [10]」却一条证据都没有。
+def test_local_search_tells_model_to_query_in_the_material_language() -> None:
+    """中文问题对英文资料，向量距离 0.49–0.83，全被相关性下限挡掉（2026-12-08 检索评测）。
 
-
-def test_local_search_top_k_matches_max_references() -> None:
-    """检索条数必须与引用表容量一致。
-
-    **注入回归**：把 LOCAL_SEARCH_TOP_K 改回 12 —— 这条会红。
-
-    为什么是改检索条数而不是调大引用表：MAX_REFERENCES=10 是有意选的
-    （docstring 写了「模型会被告知『编号 [1] 到 [72]』，那个跨度它根本记不住」），
-    调大要重新论证；改检索条数最小，且不动那个论证。
+    业内做法是把查询翻成资料的语言再检索；agent 自己就是大模型，翻译交给它，
+    靠工具说明告诉它这件事。反例实现：说明里不提语言 → 这条会红。
     """
-    assert tools_module.LOCAL_SEARCH_TOP_K == MAX_REFERENCES
-    assert tools_module.LOCAL_SEARCH_TOP_K == 10
+    query_doc = tools_module.LOCAL_SEARCH_SPEC.input_schema["properties"]["query"]["description"]
+    assert "资料的语言" in query_doc
+
+
+# ── 检索条数与引用表容量 ─────────────────────────────────────
+#
+# 单次检索条数（LOCAL_SEARCH_TOP_K）大于引用表容量（MAX_REFERENCES）时，
+# 单次检索就有一部分被静默丢弃；等于时第一次检索就把表灌满，第二次检索全被丢弃
+# （2026-12-08 检索评测实测，见 test_second_full_local_search_still_gets_numbered）。
+
+
+def test_reference_table_holds_two_full_searches() -> None:
+    """引用表要装得下两次满额检索。
+
+    **注入回归**：把 MAX_REFERENCES 改回 10（等于单次检索条数）—— 这条会红。
+    """
+    assert MAX_REFERENCES >= 2 * tools_module.LOCAL_SEARCH_TOP_K
 
 
 async def test_second_local_search_still_carries_evidence(
@@ -449,8 +454,38 @@ async def test_second_local_search_still_carries_evidence(
     assert {chunks[12].id, chunks[13].id} <= {r.chunk_id for r in second.references}
 
 
-async def test_second_local_search_says_so_when_reference_table_is_full(
+async def test_second_full_local_search_still_gets_numbered(
     shared_db: tuple[AsyncSession, AsyncEngine], _no_embed: None
+) -> None:
+    """第一次检索拿满 ``LOCAL_SEARCH_TOP_K`` 条之后，第二次检索的新切片仍要进证据。
+
+    ## 要防的回归（2026-12-08 检索评测实测）
+
+    研究是分几次检索的（先搜一份资料、再搜另一份）。引用表上限等于单次检索条数时，
+    第一次检索就把表占满，第二次检索到的全被丢弃——Q6 报告因此写「未检索到
+    Lost in the Middle 论文原文」，而那份资料已索引 151 片。评测里 34 条事实有 3 条
+    丢在这一层。
+
+    反例实现：``MAX_REFERENCES == LOCAL_SEARCH_TOP_K`` → 第二次一条都进不去 → 这条会红。
+    """
+    db, engine = shared_db
+    k = tools_module.LOCAL_SEARCH_TOP_K
+    contents = [f"医保接口说明 第 {i} 段" for i in range(1, k + 1)]
+    contents += [f"结算清单 对账口径 第 {i} 段" for i in range(1, k + 1)]
+    uid, chunks = await _seed(db, "two-full-searches@t.local", contents)
+    await _index(engine, chunks)
+    ctx = _context(db, engine, uid)
+
+    first = await execute_tool("local_search", {"query": "医保"}, ctx)
+    second = await execute_tool("local_search", {"query": "结算"}, ctx)
+
+    assert len(first.references) == k
+    assert {c.id for c in chunks[k:]} <= {r.chunk_id for r in second.references}
+    assert "引用表已满" not in second.content
+
+
+async def test_second_local_search_says_so_when_reference_table_is_full(
+    shared_db: tuple[AsyncSession, AsyncEngine], _no_embed: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """引用表灌满后，第二次调用**不能只给一个空的证据块**。
 
@@ -470,7 +505,11 @@ async def test_second_local_search_says_so_when_reference_table_is_full(
     它碰不到「表真的满了」这个生产常态，那是另一条独立的失效路径。
 
     反例实现：证据块为空时不加任何说明 → 这条会红。
+
+    表容量压到与单次检索条数相等来造「第一次就灌满」：测的是满表时的说明，
+    不依赖 ``MAX_REFERENCES`` 的当前取值。
     """
+    monkeypatch.setattr(citation, "MAX_REFERENCES", tools_module.LOCAL_SEARCH_TOP_K)
     db, engine = shared_db
     # 10 条互不相同的正文 —— 第一次调用正好把引用表灌满
     contents = [f"医保接口说明 第 {i} 段" for i in range(1, 11)]
