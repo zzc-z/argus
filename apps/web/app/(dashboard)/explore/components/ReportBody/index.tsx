@@ -344,6 +344,22 @@ const CITE_RUN_RE = /(\[\d+\](?:\s*\[\d+\])*)/
 const CLAUSE_BOUNDARY_RE = /[，。：；！？,.:;!?\n]/
 
 /**
+ * 角标前面可以跳过的结尾：分句标点、空白，以及右引号 / 右括号——
+ * 「“……达到 35%。”[6]」里句号在引号里面，不跳过「”」会只亮一个引号。
+ */
+const TRAILING_RE = /[，。：；！？,.:;!?\s”’」』）)\]"']/
+
+/** 半角标点后面紧跟字母或数字时不是边界：`1,792`、`1.792`、`0.8.0`、`v1.26`。 */
+const ASCII_PUNCT_RE = /[,.:;!?]/
+const ALNUM_RE = /[A-Za-z0-9]/
+
+function isBoundaryAt(text: string, i: number): boolean {
+  const ch = text.charAt(i)
+  if (!CLAUSE_BOUNDARY_RE.test(ch)) return false
+  return !(ASCII_PUNCT_RE.test(ch) && ALNUM_RE.test(text.charAt(i + 1)))
+}
+
+/**
  * 把一串行内 token 切成若干「前文 + 被引句 + 角标串」。
  *
  * 角标只在文字与粗体里找（行内代码里的 `[1]` 是数组下标）；被引句的左边界在
@@ -417,12 +433,12 @@ function toMarkdown(tokens: readonly InlineToken[]): string {
  */
 function lastBoundaryEnd(text: string): number {
   let end = text.length
-  while (end > 0 && (CLAUSE_BOUNDARY_RE.test(text.charAt(end - 1)) || /\s/.test(text.charAt(end - 1)))) {
+  while (end > 0 && TRAILING_RE.test(text.charAt(end - 1))) {
     end -= 1
   }
   if (end === 0) return text.length
   for (let i = end - 1; i >= 0; i -= 1) {
-    if (CLAUSE_BOUNDARY_RE.test(text.charAt(i))) return i + 1
+    if (isBoundaryAt(text, i)) return i + 1
   }
   return 0
 }
