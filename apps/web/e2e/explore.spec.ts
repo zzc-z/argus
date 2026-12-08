@@ -362,4 +362,40 @@ test.describe('悬停角标时被引句的荧光笔', () => {
     await report.getByRole('button', { name: '引用 2' }).hover()
     await expect(report.locator(ACTIVE_HIGHLIGHT)).toHaveText(['性能排查用 EXPLAIN ANALYZE'])
   })
+
+  /**
+   * 数字里的千分位逗号、小数点、版本号不是分句边界（2026-12-08 报告 1：
+   * 「1,792 GB/s = 1.792 TB/s [5]」只亮了「792 TB/s」）。
+   */
+  test('数字里的逗号、小数点不算分句边界', async ({ page, api }) => {
+    const events = successEvents().filter((e) => e.type !== 'delta')
+    const doneAt = events.findIndex((e) => e.type === 'done')
+    const texts = ['峰值带宽为 1,792 GB/s = 1.792 TB/s [1]', '\n\n结论不变。pgvector 0.8.0 起支持迭代扫描。[2]']
+    // 报告 3 的写法：引号里的句子以句号结尾，角标在右引号后面——只亮了一个「”」。
+    const quoted = '\n\n原文写道：“到 2025 年，智能算力占比达到 35%。”[1]'
+    const deltas = [...texts, quoted].map((text) => ({ type: 'delta', v: { node_id: 'writer', text } }))
+    api.handlers[mockKey('POST', ASK)] = sse(
+      encodeSse([...events.slice(0, doneAt), ...deltas, ...events.slice(doneAt)]),
+    )
+    api.handlers[mockKey('GET', '/api/v1/sources/11/chunks')] = json(CHUNKS)
+    api.handlers[mockKey('GET', '/api/v1/sources/12/chunks')] = json([])
+
+    await page.goto('/explore')
+    await askQuestion(page)
+    const report = page.getByRole('article', { name: '研究报告' })
+    const cite1 = report.getByRole('button', { name: '引用 1' })
+
+    await cite1.first().hover()
+    await expect(report.locator(ACTIVE_HIGHLIGHT)).toHaveText(['峰值带宽为 1,792 GB/s = 1.792 TB/s'])
+
+    await page.mouse.move(0, 0)
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
+    await report.getByRole('button', { name: '引用 2' }).hover()
+    await expect(report.locator(ACTIVE_HIGHLIGHT)).toHaveText(['pgvector 0.8.0 起支持迭代扫描。'])
+
+    await page.mouse.move(0, 0)
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
+    await cite1.last().hover()
+    await expect(report.locator(ACTIVE_HIGHLIGHT)).toHaveText(['智能算力占比达到 35%。”'])
+  })
 })
