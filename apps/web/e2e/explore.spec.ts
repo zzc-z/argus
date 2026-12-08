@@ -334,4 +334,32 @@ test.describe('悬停角标时被引句的荧光笔', () => {
     await report.getByRole('button', { name: '引用 2' }).hover()
     await expect(report.locator(ACTIVE_HIGHLIGHT)).toHaveText(['量级上亿后应迁移到 Qdrant。'])
   })
+
+  /**
+   * 技术报告里句中夹行内代码很常见（2026-12-08 报告 6：36 个角标里 18 个只亮半句或不亮）。
+   * 只看角标前那一段纯文字的实现：第一句只亮「排查慢查询。」，第二句一个字都不亮。
+   */
+  test('被引句中间夹着行内代码、或角标紧跟行内代码时，整句都亮', async ({ page, api }) => {
+    const events = successEvents().filter((e) => e.type !== 'delta')
+    const doneAt = events.findIndex((e) => e.type === 'done')
+    const texts = ['先看计划，再用 `EXPLAIN ANALYZE` 排查慢查询。[1]', '\n\n性能排查用 `EXPLAIN ANALYZE` [2]']
+    const deltas = texts.map((text) => ({ type: 'delta', v: { node_id: 'writer', text } }))
+    api.handlers[mockKey('POST', ASK)] = sse(
+      encodeSse([...events.slice(0, doneAt), ...deltas, ...events.slice(doneAt)]),
+    )
+    api.handlers[mockKey('GET', '/api/v1/sources/11/chunks')] = json(CHUNKS)
+    api.handlers[mockKey('GET', '/api/v1/sources/12/chunks')] = json([])
+
+    await page.goto('/explore')
+    await askQuestion(page)
+    const report = page.getByRole('article', { name: '研究报告' })
+
+    await report.getByRole('button', { name: '引用 1' }).hover()
+    await expect(report.locator(ACTIVE_HIGHLIGHT)).toHaveText(['再用 EXPLAIN ANALYZE 排查慢查询。'])
+
+    await page.mouse.move(0, 0)
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
+    await report.getByRole('button', { name: '引用 2' }).hover()
+    await expect(report.locator(ACTIVE_HIGHLIGHT)).toHaveText(['性能排查用 EXPLAIN ANALYZE'])
+  })
 })
