@@ -8,7 +8,7 @@ import { InlineTokens, MarkdownBlocks } from '@/components/argus/MarkdownBlocks'
 import { occurrenceKeys } from '@/components/argus/MarkdownBlocks/keys'
 import { SourcePreview } from '@/components/argus/SourcePreview'
 import type { ReferenceV } from '@/lib/api/sse'
-import { parseBlocks, parseInline } from '@/lib/markdown/parse'
+import { parseBlocks, parseInline, type InlineToken } from '@/lib/markdown/parse'
 
 import { previewTargetOf, type PreviewTarget } from '../../sources'
 import { SourcePopover } from '../SourcePopover'
@@ -181,11 +181,11 @@ function InlineWithCitations({
         // 行内格式（粗体 / 行内代码）由 `InlineTokens` 切；token 内的文字再在这里切角标。
         // 行内代码不经 `renderText`，里面的 `[1]`（数组下标）不会被当成角标。
         const body = (
-          <InlineTokens
+          <CitedInline
             text={attachRunsToBold(segment.text)}
-            renderText={(value) => (
-              <CitedText value={value} citations={citations} onSelect={onSelect} doubtful={doubtful} />
-            )}
+            citations={citations}
+            onSelect={onSelect}
+            doubtful={doubtful}
           />
         )
         if (!segment.doubtful) return <span key={segment.key}>{body}</span>
@@ -285,16 +285,16 @@ function splitDoubtful(text: string, sentences: readonly string[]): Segment[] {
   return parts
 }
 
-interface CitedTextProps {
-  value: string
+interface CitedInlineProps {
+  text: string
   citations: Map<number, ReportCitation>
   onSelect: (reference: ReferenceV) => void
   doubtful: ReadonlyMap<number, DoubtInfo> | undefined
 }
 
-/** 一个行内 token 里的文字：切出「被引句 + 角标」，粗体里的角标同样是引用。 */
-function CitedText({ value, citations, onSelect, doubtful }: CitedTextProps) {
-  const groups = splitCitedGroups(value)
+/** 一段行内文本：切出「被引句 + 角标」，粗体里的角标同样是引用。 */
+function CitedInline({ text, citations, onSelect, doubtful }: CitedInlineProps) {
+  const groups = splitCitedGroups(parseInline(text))
   const groupKeys = occurrenceKeys(groups.map((g) => `${g.plain}|${g.lead}|${g.ids.join(',')}`))
   return groups.map((group, pos) => (
     <CitedGroup
@@ -313,6 +313,10 @@ function CitedText({ value, citations, onSelect, doubtful }: CitedTextProps) {
  * - `plain`：这一段里与角标无关的前文（原样输出）；
  * - `lead`：紧贴角标的那句话——荧光笔铺在它下面；
  * - `ids`：紧跟 `lead` 的相邻角标（`[1][3]`）。
+ *
+ * `plain` / `lead` 是行内 Markdown（可含粗体、行内代码），交给 `InlineTokens` 渲染：
+ * 被引句常常跨好几个行内 token（「用 `EXPLAIN ANALYZE` 排查」），只在角标所在的
+ * 那个 token 里找句子会只亮半句、或一个字都不亮。
  */
 interface CitedGroupData {
   plain: string
@@ -339,26 +343,72 @@ const CITE_RUN_RE = /(\[\d+\](?:\s*\[\d+\])*)/
  */
 const CLAUSE_BOUNDARY_RE = /[，。：；！？,.:;!?\n]/
 
-/** 把一个 token 的文本切成若干「前文 + 被引句 + 角标串」。 */
-function splitCitedGroups(value: string): CitedGroupData[] {
-  const parts = value.split(CITE_RUN_RE)
+/**
+ * 把一串行内 token 切成若干「前文 + 被引句 + 角标串」。
+ *
+ * 角标只在文字与粗体里找（行内代码里的 `[1]` 是数组下标）；被引句的左边界在
+ * 上一个角标串之后的**所有** token 里找，行内代码整体算句内文字（里面的 `.` `;`
+ * 不是句子边界）。
+ */
+function splitCitedGroups(tokens: readonly InlineToken[]): CitedGroupData[] {
   const groups: CitedGroupData[] = []
+  let pending: InlineToken[] = []
 
-  for (let pos = 0; pos < parts.length; pos += 2) {
-    const text = parts[pos] ?? ''
-    const run = parts[pos + 1]
-    if (run === undefined) {
-      groups.push({ plain: text, lead: '', ids: [] })
+  for (const token of tokens) {
+    if (token.kind === 'code') {
+      pending.push(token)
       continue
     }
-    const cut = lastBoundaryEnd(text)
-    groups.push({
-      plain: text.slice(0, cut),
-      lead: text.slice(cut),
-      ids: [...run.matchAll(/\d+/g)].map((m) => Number(m[0])),
-    })
+    const parts = token.value.split(CITE_RUN_RE)
+    for (let pos = 0; pos < parts.length; pos += 2) {
+      const text = parts[pos] ?? ''
+      if (text !== '') pending.push({ kind: token.kind, value: text })
+      const run = parts[pos + 1]
+      if (run === undefined) continue
+      const [plain, lead] = cutLead(pending)
+      groups.push({
+        plain: toMarkdown(plain),
+        lead: toMarkdown(lead),
+        ids: [...run.matchAll(/\d+/g)].map((m) => Number(m[0])),
+      })
+      pending = []
+    }
   }
+  if (pending.length > 0) groups.push({ plain: toMarkdown(pending), lead: '', ids: [] })
   return groups
+}
+
+/** 在被引句的左边界处把 token 串切成「前文」与「被引句」两半，跨边界的 token 一分为二。 */
+function cutLead(tokens: readonly InlineToken[]): [InlineToken[], InlineToken[]] {
+  // 行内代码换成等长的非边界字符：位置照算，里面的标点不当边界。
+  const masked = tokens.map((t) => (t.kind === 'code' ? 'x'.repeat(t.value.length) : t.value)).join('')
+  const cut = lastBoundaryEnd(masked)
+  const plain: InlineToken[] = []
+  const lead: InlineToken[] = []
+  let start = 0
+  for (const token of tokens) {
+    const end = start + token.value.length
+    if (end <= cut) plain.push(token)
+    else if (start >= cut) lead.push(token)
+    else {
+      // 边界只可能落在文字或粗体里（行内代码已被换成非边界字符）。
+      plain.push({ kind: token.kind, value: token.value.slice(0, cut - start) })
+      lead.push({ kind: token.kind, value: token.value.slice(cut - start) })
+    }
+    start = end
+  }
+  return [plain, lead]
+}
+
+/** token 拼回行内 Markdown，交给 `InlineTokens` 渲染（与 `parseInline` 的切法互逆）。 */
+function toMarkdown(tokens: readonly InlineToken[]): string {
+  return tokens
+    .map((t) => {
+      if (t.kind === 'code') return `\`${t.value}\``
+      if (t.kind === 'bold') return `**${t.value}**`
+      return t.value
+    })
+    .join('')
 }
 
 /**
@@ -404,9 +454,11 @@ function CitedGroup({ group, citations, onSelect, doubtful }: CitedGroupProps) {
 
   return (
     <>
-      {group.plain}
+      <InlineTokens text={group.plain} />
       {group.lead === '' ? null : (
-        <CitationHighlight active={openIds.size > 0}>{group.lead}</CitationHighlight>
+        <CitationHighlight active={openIds.size > 0}>
+          <InlineTokens text={group.lead} />
+        </CitationHighlight>
       )}
       {group.ids.map((id, pos) => (
         <CiteBadge
