@@ -364,6 +364,38 @@ test.describe('悬停角标时被引句的荧光笔', () => {
   })
 
   /**
+   * 来源卡里是整段切片（500 字上下），用户要的是「支撑这句话的那一小段」标绿。
+   * 前端按被引句的数字 / 英文术语 / 中文词去原文里找重合最多的句子。
+   * 反例实现：卡里不标 → 红；整段都标 → 文本对不上，也红。
+   */
+  test('来源卡里，支撑被引句的那句原文标绿', async ({ page, api }) => {
+    const events = successEvents().filter((e) => e.type !== 'delta')
+    const doneAt = events.findIndex((e) => e.type === 'done')
+    const deltas = [{ type: 'delta', v: { node_id: 'writer', text: '峰值显存带宽为 1,792 GB/s = 1.792 TB/s [1]' } }]
+    api.handlers[mockKey('POST', ASK)] = sse(
+      encodeSse([...events.slice(0, doneAt), ...deltas, ...events.slice(doneAt)]),
+    )
+    const content =
+      'PAM3 is the foundational signaling technology for GDDR7 DRAM. ' +
+      // PDF 解析出的正文在句中断行：换行不是句子边界。
+      'The GeForce RTX 5090 ships with 28 Gbps GDDR7 memory and delivers 1.792 TB/sec peak\nmemory bandwidth. ' +
+      'The GeForce RTX 5080 delivers 960 GB/sec of peak memory bandwidth.'
+    api.handlers[mockKey('GET', '/api/v1/sources/11/chunks')] = json([{ ...CHUNKS[0], content }])
+    api.handlers[mockKey('GET', '/api/v1/sources/12/chunks')] = json([])
+
+    await page.goto('/explore')
+    await askQuestion(page)
+    const report = page.getByRole('article', { name: '研究报告' })
+
+    await report.getByRole('button', { name: '引用 1' }).hover()
+    const card = page.getByRole('tooltip')
+    await expect(card).toContainText('960 GB/sec')
+    await expect(card.locator(ACTIVE_HIGHLIGHT)).toHaveText([
+      'The GeForce RTX 5090 ships with 28 Gbps GDDR7 memory and delivers 1.792 TB/sec peak memory bandwidth.',
+    ])
+  })
+
+  /**
    * 数字里的千分位逗号、小数点、版本号不是分句边界（2026-12-08 报告 1：
    * 「1,792 GB/s = 1.792 TB/s [5]」只亮了「792 TB/s」）。
    */
