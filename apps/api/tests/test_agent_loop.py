@@ -1013,3 +1013,77 @@ async def test_max_tokens_still_marks_body_truncated(monkeypatch: pytest.MonkeyP
 
     assert done.truncated is True
     assert done.turn_limit_reached is False
+
+
+# ── 正文开头的过程叙述 ────────────────────────────────────────
+
+
+class TestPreambleStrip:
+    """剥除正文开头那一句过程叙述。
+
+    ## 为什么要有
+
+    2026-12-08 研究测试 v1：10 份报告里 **6 份**开头是英文过程叙述
+    （「I'll research this for you.」）。提示词已经明令禁止（system
+    prompt 里写着「**第一句必须是中文结论**」），模型**仍然会写**——
+    刚调完工具的那一轮，它把「最终回答」当成「我要去查一下」的延续。
+
+    所以再补一道代码。判据是**结构**（剥掉之后剩下的是正文吗），不是
+    **字面**（是不是那句话）——用户真要英文报告时，正文首句完全可能是
+    「Let me analyze…」，按字面剥会误伤。
+    """
+
+    def test_english_preamble_before_heading_is_stripped(self) -> None:
+        from app.services.preamble import strip_preamble
+
+        rest, stripped = strip_preamble("I'll research this for you.# 结论\n\n**不是。**")
+
+        assert stripped == "I'll research this for you."
+        assert rest.startswith("# 结论")
+
+    def test_english_body_is_not_stripped(self) -> None:
+        """英文正文不该被剥——用户真要英文报告时首句就是英文。"""
+        from app.services.preamble import strip_preamble
+
+        body = "Let me analyze the pricing structure in detail and compare it across regions."
+        rest, stripped = strip_preamble(body)
+
+        assert stripped == ""
+        assert rest == body
+
+    def test_clean_report_is_untouched(self) -> None:
+        from app.services.preamble import strip_preamble
+
+        body = "## 结论\n\nGeForce RTX 5090 配备 32GB GDDR7 显存。"
+
+        assert strip_preamble(body) == (body, "")
+
+
+async def test_final_turn_preamble_is_not_persisted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """最终轮的英文开场白**不落盘、也不展示**。
+
+    报告 2、3、5、7、8、10 的开头都是「I'll research …」——用户在历史
+    列表里看到的就是那一句。
+    """
+    persisted: list[str] = []
+
+    async def _fake_persist(**kwargs: Any) -> Any:
+        persisted.append(kwargs.get("content", ""))
+        return None
+
+    monkeypatch.setattr("app.services.agent.persist_report", _fake_persist)
+    script = [_turn(tool_calls=[_tool_call()]), _turn(text="I'll research this for you.# 结论\n\n**答案。**")]
+    _stub_turns(monkeypatch, script)
+
+    events = await _collect()
+
+    # 展示区不该有那句开场白
+    assert all(
+        not (isinstance(e, DeltaEvent) and "I'll research" in e.text) for e in events
+    ), "开场白被展示给用户了"
+    # 落盘正文也不该有
+    assert persisted, "报告没落盘"
+    assert "I'll research" not in persisted[0], persisted[0][:80]
+    assert "结论" in persisted[0]

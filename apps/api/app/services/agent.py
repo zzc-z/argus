@@ -82,6 +82,7 @@ from app.services.llm import get_anthropic_client
 from app.services.persistence import (
     persist_report,
 )
+from app.services.preamble import split_preamble, strip_preamble
 from app.services.stages import (
     Evidence,
     _AnalystOut,
@@ -354,6 +355,34 @@ async def run_agent(
             # writer，顺序反了。
             writer_active = False
             current_turn_text = []
+            # **最终轮的第一句话先攒着**，确认不是开场白再发。
+            #
+            # 英文开场白（「I'll research this for you.」）走的是最终轮的
+            # 正文通道——最后一轮没有 tool_calls，reset 机制清不掉它。
+            # 用户在历史列表里看到的就是那一句。
+            #
+            # 为什么要在**发之前**判断：发出去了再改就得发 reset 把它清掉，
+            # 而 reset 会把本轮已发的正文一起清掉（前端按 reset_keep_chars
+            # 保留前面几轮，本轮的内容全丢）。先攒第一句、判断完再发，
+            # 用户什么都看不到。
+            #
+            # 只有**最终轮**要这样：过程轮（中间轮）整轮都是过程叙述，
+            # 由轮末的 reset 机制统一清掉，不差这一下。
+            # 每轮开头那句话的缓冲——**判定完再发**。
+            #
+            # 英文开场白（「I'll research this for you.」）走的是最终轮的
+            # 正文通道：最后一轮没有 tool_calls，轮末的 reset 机制清不掉它。
+            # 用户在历史列表里看到的就是那一句。
+            #
+            # 为什么要在**发之前**判断：发出去了再改就得发 reset 把它清掉，
+            # 而 reset 会把本轮已发的正文一起清掉（前端按 reset_keep_chars
+            # 保留前面几轮，本轮的内容全丢）。先攒第一句、判定完再发，
+            # 用户什么都看不到。
+            #
+            # 每轮都攒（不只最终轮）：**这一轮是不是最终轮，轮末才知道**
+            # （模型可能中途就不再要工具了）。中间轮攒的那一句在轮末会
+            # 连同整轮一起被 reset 机制清掉，不影响。
+            pending_first = ""
             async for chunk in _run_turn(client, messages, tools, credentials):
                 if chunk.kind in _THINKING_KINDS:
                     # 思考摘要只展示，不进 current_turn_text / report_body。
@@ -363,6 +392,31 @@ async def run_agent(
                         writer_active = True
                         for event in tracker.switch(Stage.WRITER):
                             yield event
+                    if not current_turn_text and not pending_first:
+                        # 本轮第一片：先攒着，等这一句能判定为止。
+                        #
+                        # **先进 ``current_turn_text``**：取消路径读的是它
+                        # （``agent_failures._handle_cancel``），那一轮还没
+                        # 判定完就被取消时，已写出的正文照样要落盘。
+                        pending_first = chunk.text
+                        current_turn_text.append(chunk.text)
+                        body, _stripped, decided = split_preamble(pending_first)
+                        if not decided:
+                            continue
+                        pending_first = ""
+                        current_turn_text[-1] = body
+                        yield DeltaEvent(node_id=Stage.WRITER.value, text=body)
+                        continue
+                    if pending_first:
+                        # 攒够了：把它与后续文本一起发。
+                        #
+                        # ``final=True``：这句之后没有别的片了（第一片就
+                        # 是全部正文），没有句号也算判定完——否则一段没有
+                        # 句号的正文会永远卡在缓冲里，用户什么都看不到。
+                        body, _stripped, _decided = split_preamble(pending_first, final=True)
+                        current_turn_text[-1] = body
+                        pending_first = ""
+                        yield DeltaEvent(node_id=Stage.WRITER.value, text=body)
                     current_turn_text.append(chunk.text)
                     yield DeltaEvent(node_id=Stage.WRITER.value, text=chunk.text)
                 elif chunk.kind == "reset":
@@ -422,11 +476,49 @@ async def run_agent(
             # 代码不做过滤——协议层没有 progress-update 类型可用，
             # 详见 ``agent_turn._stream_turn_once`` 的说明。
             if current_turn_text:
-                report_body.append("".join(current_turn_text))
+                turn_text = "".join(current_turn_text)
             elif result.text:
                 # 没有流式片段（理论上不该发生——真流式下 text 一定先于
                 # result 到达）。留着这个回落：**宁可内容重复也不要丢**。
-                report_body.append(result.text)
+                turn_text = result.text
+            else:
+                turn_text = ""
+            # **最终轮的开场白不落盘**。
+            #
+            # 「I'll research this for you.」这类过程叙述走的是最终轮的
+            # 正文通道（最后一轮没有 tool_calls，reset 机制清不掉它），
+            # 用户在历史列表里看到的就是那一句。
+            #
+            # 提示词已经禁止过（system prompt 写着「第一句必须是中文结论」），
+            # 但模型仍会写——刚调完工具那轮，它把「最终回答」当成「我要去
+            # 查一下」的延续。所以再剥一道。
+            #
+            # **只有最终轮剥**：前面几轮是过程轮（走 reset 机制清掉）或
+            # 正文的一部分，不该被这个判据碰。
+            if pending_first:
+                # 第一片始终没判定完（正文里没有句号、或句子还没收完）——
+                # 轮末了，它就是全部正文，原样发出去。
+                #
+                # 这里发的是**轮末**才发，所以它没被剥过——但剥除判据在
+                # 上面那条 ``elif turn_text`` 分支里，作用于同一段文本。
+                turn_text = pending_first
+                yield DeltaEvent(node_id=Stage.WRITER.value, text=pending_first)
+                current_turn_text.append(pending_first)
+            elif turn_text:
+                # 最终轮：剥掉开头那句过程叙述。
+                #
+                # 「I'll research this for you.」这类句子走的是最终轮的
+                # 正文通道（最后一轮没有 tool_calls，reset 清不掉它）。
+                #
+                # 提示词已经禁止过（system prompt 写着「第一句必须是中文
+                # 结论」），但模型仍会写——刚调完工具那轮，它把「最终回答」
+                # 当成「我要去查一下」的延续。所以再剥一道。
+                #
+                # **只有最终轮剥**：中间轮是过程轮（走 reset 机制清掉）或
+                # 正文的一部分，不该被这个判据碰。
+                turn_text, _stripped = strip_preamble(turn_text)
+            if turn_text:
+                report_body.append(turn_text)
             # 本轮已收尾，清空「当前轮」——下一轮会重新填。
             current_turn_text = []
 
