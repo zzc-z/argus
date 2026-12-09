@@ -80,9 +80,12 @@ from app.services.faithfulness import (
 )
 from app.services.llm import get_anthropic_client
 from app.services.persistence import (
+    faithfulness_payload,
     persist_report,
+    persist_settled,
 )
 from app.services.preamble import is_process_only, split_preamble, strip_preamble
+from app.services.prune import prune_redundant_markers
 from app.services.stages import (
     Evidence,
     _AnalystOut,
@@ -708,6 +711,8 @@ async def run_agent(
         sources,
         credentials,
         analyst_ran=analyst_ran,
+        db=db,
+        report_id=report_id,
     ):
         yield settle_event
 
@@ -833,8 +838,10 @@ async def _settle(
     credentials: ResolvedCredentials,
     *,
     analyst_ran: bool,
+    db: AsyncSession | None = None,
+    report_id: int | None = None,
 ) -> AsyncIterator[AgentEvent]:
-    """正常收尾：analyst 兜底 → critic 真做校验。
+    """正常收尾：analyst 兜底 → critic 真做校验 → 剪多余角标 → 回写。
 
     ## analyst 兜底
 
@@ -907,11 +914,20 @@ async def _settle(
     for event in _close(tracker):
         yield event
 
-    yield FaithfulnessEvent(
+    # 同一句里另有角标被支撑时，去掉那个不被支撑的（BE-21）。
+    pruned_text, report = prune_redundant_markers(report_text, report)
+    revised = pruned_text if pruned_text != report_text else None
+    verdict = FaithfulnessEvent(
         checked=report.checked,
         supported=report.supported,
         unsupported=[asdict(u) for u in report.unsupported],
         missing=report.missing,
         skipped=report.skipped,
         reason=report.reason,
+        revised_content=revised,
     )
+    # 结论落库（BE-20）：run 注册表的缓冲 30 分钟后就没了，重开报告读的是库。
+    await persist_settled(
+        db=db, report_id=report_id, faithfulness=faithfulness_payload(verdict), content=revised
+    )
+    yield verdict

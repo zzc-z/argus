@@ -19,6 +19,7 @@ from app.gateway.deps import CurrentUser
 from app.models.report import Report, ReportSource
 from app.models.source import DocumentChunk, Source
 from app.schemas.report import (
+    FaithfulnessV,
     ReportCitationV,
     ReportDetailV,
     ReportListResponse,
@@ -131,6 +132,11 @@ async def read_report(report_id: int, user: CurrentUser, db: DbSession) -> Repor
         content=report.content,
         citations=citations,
         citation_count=len(citations),
+        faithfulness=(
+            FaithfulnessV.model_validate(report.faithfulness)
+            if report.faithfulness is not None
+            else None
+        ),
     )
 
 

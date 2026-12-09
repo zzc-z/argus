@@ -77,6 +77,10 @@ class Unsupported:
     variant: int
     sentence: str
     reason: str
+    # 哪条通道判的："llm" = 模型判定；"numeric" = 确定性数字通道。
+    # 数字通道判出的是**内容错**（数字对不上），不剪角标、也不给「修正」按钮
+    # ——让模型改数字可能改成另一个错数（TODO-backend BE-21 / BE-22）。
+    channel: str = "llm"
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,6 +94,9 @@ class FaithfulnessReport:
     missing: list[int]
     skipped: bool
     reason: str = ""
+    # 被判**有据**的条目 ``(脚注号, 变体序号)``。不发给前端，只给
+    # ``prune.prune_redundant_markers`` 判「同一句里另有角标被支撑」用。
+    supported_keys: frozenset[tuple[int, int]] = frozenset()
 
     @property
     def pass_rate(self) -> float:
@@ -188,6 +195,7 @@ def _numeric_unsupported(
             variant=variant_index,
             sentence=_sentence_of(sentences, footnote, variant_index),
             reason=reason,
+            channel="numeric",
         )
         for (footnote, variant_index), reason in numeric_hits.items()
     ]
@@ -511,6 +519,7 @@ async def verify_citations(
             )
 
     passed = 0
+    supported_keys: set[tuple[int, int]] = set()
     unsupported: list[Unsupported] = []
     unjudged: list[tuple[int, int]] = []
     for footnote, variant_index, sentence in llm_items:
@@ -524,6 +533,7 @@ async def verify_citations(
         ok, reason = verdict
         if ok:
             passed += 1
+            supported_keys.add((footnote, variant_index))
         else:
             # **报告的必须是实际被判定的那一句**。早先这里恒用
             # `sentences[n][0]`，同一脚注的第二句即便判定为无据，
@@ -556,6 +566,7 @@ async def verify_citations(
         unsupported=unsupported,
         missing=list(missing),
         skipped=False,
+        supported_keys=frozenset(supported_keys),
     )
 
 

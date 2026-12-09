@@ -470,6 +470,32 @@ def extract_cited_sentences(text: str) -> dict[int, list[str]]:
     return result
 
 
+def sentence_spans(text: str) -> list[tuple[int, int]]:
+    """每一句在正文里的位置 ``(start, end)``。与 :func:`extract_cited_sentences` 同一套切法。"""
+    return [m.span() for m in _SENTENCE_RE.finditer(text) if m.group().strip()]
+
+
+def remove_markers(sentence: str, drop: set[tuple[int, int]]) -> str:
+    """去掉一句话里指定的角标出现。
+
+    ``drop`` 里是 ``(编号, 这一句里第几次出现)``。``[1,2]`` 去掉 2 剩 ``[1]``；
+    整组都去掉就连方括号一起删。
+    """
+    seen: dict[int, int] = {}
+
+    def _rewrite(match: re.Match[str]) -> str:
+        kept: list[str] = []
+        for raw in match.group(1).split(","):
+            number = int(raw.strip())
+            k = seen.get(number, 0)
+            seen[number] = k + 1
+            if (number, k) not in drop:
+                kept.append(str(number))
+        return f"[{','.join(kept)}]" if kept else ""
+
+    return _FOOTNOTE_RE.sub(_rewrite, sentence)
+
+
 def extract_footnote_numbers(sentence: str) -> list[int]:
     """抽出**一句话**里带的角标编号。
 

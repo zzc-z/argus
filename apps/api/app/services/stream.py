@@ -230,6 +230,10 @@ class FaithfulnessEvent:
     missing: list[int] = field(default_factory=list)
     skipped: bool = False
     reason: str = ""
+    # 剪过多余角标后的**整篇正文**（``prune.prune_redundant_markers``）。
+    # None = 没改。正文已经流给前端了，改过的话前端要整篇替换，否则当次页面
+    # 与重开后（读落盘正文）看到的不一样。
+    revised_content: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

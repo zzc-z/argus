@@ -25,12 +25,13 @@ import time
 from collections.abc import Sequence
 from typing import Protocol
 
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.report import Report, ReportSource
 from app.models.source import DocumentChunk
 from app.services.citation import Reference, count_citation_markers
+from app.services.stream import FaithfulnessEvent
 
 logger = logging.getLogger(__name__)
 
@@ -139,6 +140,81 @@ async def persist_report(
             )
             return None
     return report.id
+
+
+def faithfulness_payload(event: FaithfulnessEvent) -> dict[str, object]:
+    """要落库的校验结论：前端读的那几个字段。
+
+    不含 ``revised_content``——剪过的正文写进 ``content`` 列，存两份会漂。
+    """
+    return {
+        "checked": event.checked,
+        "supported": event.supported,
+        "unsupported": event.unsupported,
+        "missing": event.missing,
+        "skipped": event.skipped,
+        "reason": event.reason,
+    }
+
+
+async def persist_settled(
+    *,
+    db: AsyncSession | None,
+    report_id: int | None,
+    faithfulness: dict[str, object],
+    content: str | None = None,
+) -> None:
+    """校验跑完后回写同一行：校验结论，以及（剥过多余角标时的）新正文。
+
+    校验在 done **之后**才跑（done 要先把报告交出去），所以不能在
+    :func:`persist_report` 里一起写。
+
+    ``content`` 不为 None 表示正文被改过（去掉了多挂的角标，见
+    ``faithfulness.prune_unsupported_markers``）：``report_sources.cite_count``
+    是从正文数出来的，必须一起重算，数到 0 的删掉——否则来源页「被引 N 次」
+    与正文对不上。
+
+    与 :func:`persist_report` 同一条硬规则：**任何失败都降级，绝不向上抛**——
+    报告本身已经落盘、已经交给用户了，丢的只是存疑标记。
+    """
+    if db is None or report_id is None:
+        return
+    values: dict[str, object] = {"faithfulness": faithfulness}
+    if content is not None:
+        values["content"] = content
+    try:
+        async with asyncio.timeout(PERSIST_TIMEOUT_SECONDS):
+            await db.execute(update(Report).where(Report.id == report_id).values(**values))
+            if content is not None:
+                await _recount_citations(db, report_id, content)
+            await db.commit()
+    except Exception:
+        logger.warning("引用校验结论回写失败", extra={"report_id": report_id}, exc_info=True)
+        try:
+            async with asyncio.timeout(PERSIST_TIMEOUT_CRASH_SECONDS):
+                await db.rollback()
+        except Exception:
+            logger.warning("引用校验结论回写失败后回滚也失败", exc_info=True)
+
+
+async def _recount_citations(db: AsyncSession, report_id: int, content: str) -> None:
+    """按新正文重算 ``report_sources.cite_count``，数到 0 的删掉。"""
+    markers = count_citation_markers(content)
+    rows = (
+        (await db.execute(select(ReportSource).where(ReportSource.report_id == report_id)))
+        .scalars()
+        .all()
+    )
+    for row in rows:
+        count = markers.get(row.n, 0)
+        if count == 0:
+            await db.execute(
+                delete(ReportSource).where(
+                    ReportSource.report_id == report_id, ReportSource.chunk_id == row.chunk_id
+                )
+            )
+        elif count != row.cite_count:
+            row.cite_count = count
 
 
 async def _resolve_parent_report_id(

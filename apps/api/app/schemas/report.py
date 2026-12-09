@@ -133,11 +133,36 @@ class ReportRenameRequest(BaseModel):
         return trimmed
 
 
+class UnsupportedItemV(BaseModel):
+    """一处被判无原文支撑的角标。字段与 SSE ``faithfulness`` 帧的 ``unsupported`` 一致。"""
+
+    footnote: int
+    variant: int
+    sentence: str
+    reason: str
+    channel: str = Field(default="llm", description="llm = 模型判定；numeric = 数字通道")
+
+
+class FaithfulnessV(BaseModel):
+    """引用校验结论。字段与 SSE ``faithfulness`` 帧一致（不含 ``revised_content``）。"""
+
+    checked: int
+    supported: int
+    unsupported: list[UnsupportedItemV]
+    missing: list[int]
+    skipped: bool
+    reason: str = ""
+
+
 class ReportDetailV(ReportSummaryV):
     """报告详情。多了正文与引用表。"""
 
     content: str
     citations: list[ReportCitationV]
+    faithfulness: FaithfulnessV | None = Field(
+        default=None,
+        description="引用校验结论。null = 当时没存（迁移前的报告、校验没跑完）——不等于全部有据",
+    )
 
 
 class ReportListResponse(BaseModel):
@@ -150,9 +175,11 @@ class ReportListResponse(BaseModel):
 
 
 __all__ = [
+    "FaithfulnessV",
     "ReportCitationV",
     "ReportDetailV",
     "ReportListResponse",
     "ReportRenameRequest",
     "ReportSummaryV",
+    "UnsupportedItemV",
 ]

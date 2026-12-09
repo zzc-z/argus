@@ -1261,3 +1261,97 @@ async def test_crash_persisted_report_is_marked_truncated(
     saved = await db_session.get(Report, done.report_id)
     assert saved is not None
     assert saved.truncated is True, "崩溃落盘的报告必须标 truncated——否则读者当成完整报告读"
+
+
+# ── 校验结论回写（BE-20 / BE-21） ─────────────────────────────
+
+_VERDICT = {
+    "checked": 1,
+    "supported": 1,
+    "unsupported": [],
+    "missing": [],
+    "skipped": False,
+    "reason": "",
+}
+
+
+async def _report_citing_two_chunks(db: AsyncSession) -> tuple[User, Report, int, int]:
+    user = await _user(db, "settle@report.test")
+    source = await _source(db, user.id)
+    first = await _chunk(db, source.id)
+    second = await _chunk(db, source.id, index=1)
+    report = Report(user_id=user.id, question="Q", content="甲说法[1][2]。", session_id="s-settle")
+    db.add(report)
+    await db.flush()
+    db.add(ReportSource(report_id=report.id, chunk_id=first.id, n=1, cite_count=1))
+    db.add(ReportSource(report_id=report.id, chunk_id=second.id, n=2, cite_count=1))
+    await db.commit()
+    return user, report, first.id, second.id
+
+
+async def test_persist_settled_writes_verdict_and_recounts_citations(
+    db_session: AsyncSession,
+) -> None:
+    """剪过角标的正文回写时，``cite_count`` 跟着重算，数到 0 的引用行删掉。
+
+    不重算的话来源页「被引 N 次」与正文对不上（CLAUDE.md §2：一次改动要覆盖
+    所有地方）。
+    """
+    _user_row, report, first_id, second_id = await _report_citing_two_chunks(db_session)
+
+    await persistence_mod.persist_settled(
+        db=db_session, report_id=report.id, faithfulness=_VERDICT, content="甲说法[1]。"
+    )
+
+    await db_session.refresh(report)
+    assert report.content == "甲说法[1]。"
+    assert report.faithfulness == _VERDICT
+    rows = (
+        (await db_session.execute(select(ReportSource).where(ReportSource.report_id == report.id)))
+        .scalars()
+        .all()
+    )
+    assert [(r.chunk_id, r.cite_count) for r in rows] == [(first_id, 1)]
+    assert second_id not in {r.chunk_id for r in rows}
+
+
+async def test_persist_settled_without_content_keeps_body_and_citations(
+    db_session: AsyncSession,
+) -> None:
+    """没剪角标：只写结论，正文与引用行都不动。"""
+    _user_row, report, _first, _second = await _report_citing_two_chunks(db_session)
+
+    await persistence_mod.persist_settled(db=db_session, report_id=report.id, faithfulness=_VERDICT)
+
+    await db_session.refresh(report)
+    assert report.content == "甲说法[1][2]。"
+    assert report.faithfulness == _VERDICT
+    count = len(
+        (await db_session.execute(select(ReportSource).where(ReportSource.report_id == report.id)))
+        .scalars()
+        .all()
+    )
+    assert count == 2
+
+
+async def test_read_report_returns_saved_verdict_or_null(
+    db_session: AsyncSession, client: TestClient
+) -> None:
+    """详情接口回存下来的校验结论；没存过的旧报告回 null（不是「全部有据」）。"""
+    user, report, _first, _second = await _report_citing_two_chunks(db_session)
+    verdict = {
+        **_VERDICT,
+        "unsupported": [
+            {"footnote": 2, "variant": 0, "sentence": "甲说法[1][2]", "reason": "R", "channel": "llm"}
+        ],
+    }
+    old = Report(user_id=user.id, question="旧", content="旧正文", session_id="s-old")
+    db_session.add(old)
+    report.faithfulness = verdict
+    await db_session.commit()
+
+    _auth(client, user)
+    body = client.get(f"/api/v1/reports/{report.id}").json()
+    assert body["faithfulness"]["unsupported"][0]["sentence"] == "甲说法[1][2]"
+    assert body["faithfulness"]["unsupported"][0]["channel"] == "llm"
+    assert client.get(f"/api/v1/reports/{old.id}").json()["faithfulness"] is None

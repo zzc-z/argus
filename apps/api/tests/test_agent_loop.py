@@ -1234,3 +1234,79 @@ async def test_forced_final_preamble_is_stripped_on_screen_and_on_disk(
 
     assert persisted and persisted[0].startswith("## 结论"), persisted[0][:80]
     assert _screen_text(events) == persisted[0]
+
+
+async def test_redundant_marker_is_pruned_streamed_and_persisted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """BE-20 / BE-21 接线：剪过的正文随 faithfulness 帧发给前端，并与结论一起回写。
+
+    只测 ``prune_redundant_markers`` 本身会放过「剪了但没接上」——前端拿不到
+    新正文、库里还是旧正文，当次页面与重开后看到的不一样。
+    """
+    from app.services.faithfulness import FaithfulnessReport, Unsupported
+    from app.services.stream import FaithfulnessEvent
+
+    async def _fake_verify(*_args: Any) -> FaithfulnessReport:
+        return FaithfulnessReport(
+            checked=2,
+            supported=1,
+            unsupported=[Unsupported(2, 0, "甲说法[1][2]", "只支撑了一部分")],
+            missing=[],
+            skipped=False,
+            supported_keys=frozenset({(1, 0)}),
+        )
+
+    settled: list[dict[str, Any]] = []
+
+    async def _fake_settled(**kwargs: Any) -> None:
+        settled.append(kwargs)
+
+    monkeypatch.setattr(agent_module, "verify_citations", _fake_verify)
+    monkeypatch.setattr(agent_module, "persist_settled", _fake_settled)
+    _stub_turns(monkeypatch, [_turn(text="甲说法[1][2]。")])
+
+    events = await _collect()
+
+    verdicts = [e for e in events if isinstance(e, FaithfulnessEvent)]
+    assert len(verdicts) == 1
+    assert verdicts[0].revised_content == "甲说法[1]。"
+    assert verdicts[0].unsupported == []
+    assert verdicts[0].checked == 1
+    assert len(settled) == 1
+    assert settled[0]["content"] == "甲说法[1]。"
+    assert settled[0]["faithfulness"]["checked"] == 1
+    assert "revised_content" not in settled[0]["faithfulness"]
+
+
+async def test_verdict_is_persisted_even_when_nothing_is_pruned(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """没剪角标也要回写结论（BE-20 本身），且不发 revised_content。"""
+    from app.services.faithfulness import FaithfulnessReport, Unsupported
+    from app.services.stream import FaithfulnessEvent
+
+    async def _fake_verify(*_args: Any) -> FaithfulnessReport:
+        return FaithfulnessReport(
+            checked=1,
+            supported=0,
+            unsupported=[Unsupported(1, 0, "甲说法[1]", "说多了")],
+            missing=[],
+            skipped=False,
+        )
+
+    settled: list[dict[str, Any]] = []
+
+    async def _fake_settled(**kwargs: Any) -> None:
+        settled.append(kwargs)
+
+    monkeypatch.setattr(agent_module, "verify_citations", _fake_verify)
+    monkeypatch.setattr(agent_module, "persist_settled", _fake_settled)
+    _stub_turns(monkeypatch, [_turn(text="甲说法[1]。")])
+
+    events = await _collect()
+
+    verdict = next(e for e in events if isinstance(e, FaithfulnessEvent))
+    assert verdict.revised_content is None
+    assert settled and settled[0]["content"] is None
+    assert settled[0]["faithfulness"]["unsupported"][0]["sentence"] == "甲说法[1]"

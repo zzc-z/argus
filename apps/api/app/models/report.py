@@ -28,7 +28,7 @@
 from datetime import datetime
 from typing import Self
 
-from sqlalchemy import Boolean, ForeignKey, Index, Integer, String, Text, func, select
+from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, String, Text, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -69,6 +69,17 @@ class Report(Base):
     # 默认 False：迁移前落盘的旧报告都当完整报告处理（它们确实是正常
     # 跑完的）。
     truncated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    # 引用校验结论（``FaithfulnessEvent`` 的字段：checked / supported /
+    # unsupported / missing / skipped / reason）。
+    #
+    # **为什么要落库**：结论原来只活在 SSE 帧和 run 注册表的内存缓冲里
+    # （30 分钟 TTL）。过期或服务重启后再打开这份报告，存疑标记全部消失——
+    # 正文里的问题句还在，只是没人告诉用户了（2026-12-09 用户反馈）。
+    #
+    # NULL = 当时没存（迁移前的报告、校验还没跑完就被取消）。前端要把它和
+    # 「全部有据」区分开。校验在 done 之后才跑，所以是落盘后**回写**这一列。
+    faithfulness: Mapped[dict[str, object] | None] = mapped_column(JSON)
 
     # 用户自定义的标题。NULL = 没改过，界面显示 question。
     #
