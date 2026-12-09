@@ -11,9 +11,17 @@ export type DoubtFixer = (footnote: number, variant: number) => Promise<DoubtFix
  * 分开保留**：正文里的角标按自己所在的句子取理由（`ReportBody` 的 `doubtFor`），条数给
  * 来源清单的「有 N 处引用存疑」用。研究页（流式结论）与报告页（落库结论）共用。
  *
- * `fix` 挂在每一处上，来源卡据此显示「修正这句」——数字通道判出的不挂
- * （数字对不上是内容错，让模型改可能改成另一个错数，BE-22）。
+ * `fix` 挂在每一处上，来源卡据此显示「修正这句」——见 `fixable`。
  */
+/**
+ * 能不能给「修正这句」（与后端 `doubt_fix` 的拒绝条件一致）：
+ * - 数字通道判出的不给：数字对不上是内容错，让模型改可能改成另一个错数；
+ * - 表格行不给：没有句号，整行被当成一句，改写会丢掉表格结构。
+ */
+function fixable(u: { sentence: string; channel?: string }): boolean {
+  return u.channel !== 'numeric' && !u.sentence.includes('|')
+}
+
 export function buildDoubtMap(
   unsupported: readonly {
     footnote: number
@@ -30,7 +38,7 @@ export function buildDoubtMap(
     const item = {
       sentence: u.sentence,
       reason: u.reason,
-      fix: fix && u.channel !== 'numeric' ? () => fix(u.footnote, u.variant) : undefined,
+      fix: fix && fixable(u) ? () => fix(u.footnote, u.variant) : undefined,
     }
     map.set(u.footnote, {
       count: (prev?.count ?? 0) + 1,

@@ -600,6 +600,19 @@ test.describe('存疑句修正（BE-22）', () => {
     await expect(page.getByRole('article')).toContainText('第二处说法存疑。')
   })
 
+  test('表格行里的存疑没有修正按钮', async ({ page, api }) => {
+    api.handlers[mockKey('GET', '/api/v1/reports/:report_id')] = json({
+      ...reportWith([{ ...doubt, variant: 0, sentence: '| 营收 | 翻倍且创新高[1] |' }]),
+      content: '| 指标 | 值 |\n|---|---|\n| 营收 | 翻倍且创新高[1] |',
+    })
+    api.handlers[mockKey('GET', '/api/v1/sources/11/chunks')] = json(CHUNKS)
+
+    await page.goto('/report/78')
+    await page.getByRole('button', { name: '引用 1' }).first().hover()
+    await expect(page.getByRole('tooltip').first()).toContainText('这处引用存疑')
+    await expect(page.getByRole('button', { name: '修正这句' })).toHaveCount(0)
+  })
+
   test('数字通道判出的存疑没有修正按钮', async ({ page, api }) => {
     api.handlers[mockKey('GET', '/api/v1/reports/:report_id')] = json(
       reportWith([{ ...doubt, channel: 'numeric' }]),
