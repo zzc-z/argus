@@ -81,6 +81,25 @@ interface DoneSummary {
   report_id: number | null
 }
 
+/**
+ * 收尾状态里「截断」那部分的文案。
+ *
+ * 两种状态分开说：
+ * - ``truncated``：**正文**被截断了（用户看到的报告少了一截）
+ * - ``turn_limit_reached``：轮数用尽被强制收尾——正文是**完整**的，
+ *   只是没有继续检索
+ *
+ * 两者同时出现时只说前者：正文确实少了一截，那是更要紧的事。
+ */
+function truncationNote(
+  summary: DoneSummary,
+  t: (key: 'truncated' | 'turnLimitReached') => string,
+): string {
+  if (summary.truncated) return t('truncated')
+  if (summary.turn_limit_reached) return t('turnLimitReached')
+  return ''
+}
+
 export function ResearchReport({
   faithfulness,
   faithfulnessSummary,
@@ -190,8 +209,7 @@ export function ResearchReport({
             input: summary.input_tokens,
             output: summary.output_tokens,
           })}
-          {summary.truncated ? t('truncated') : ''}
-          {summary.turn_limit_reached && !summary.truncated ? t('turnLimitReached') : ''}
+          {truncationNote(summary, t)}
           {reportId != null ? (
             <>
               {' · '}
