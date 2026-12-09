@@ -432,6 +432,9 @@ async def run_agent(
                     # 流被掐断后整轮重发：已发的正文作废，前端清零后重收。
                     # 本轮攒的也要作废 —— 否则重发的那份会跟它叠在一起。
                     current_turn_text.clear()
+                    # 第一句的缓冲同理：不清的话重发的第一片会接在旧缓冲后面，
+                    # 还会对已清空的 current_turn_text 做 [-1] 赋值。
+                    pending_first = ""
                     # 只清**本轮**，不是全篇。前端 streamedText 是全篇累积，
                     # 而 report_body 是每轮追加——第 0 轮的正文已经落盘了，
                     # 全清会让屏幕上的内容比落盘报告少一截。
