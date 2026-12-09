@@ -65,6 +65,28 @@ class TestExtractCitedSentences:
     def test_empty_text(self) -> None:
         assert extract_cited_sentences("") == {}
 
+    def test_footnote_after_full_stop_belongs_to_previous_sentence(self) -> None:
+        """「……很长。[1]」的 [1] 属于**前一句**，不是后一句。
+
+        2026-12-09 第二轮研究测试：302 个角标里 22 个是句号后接角标。按句号切会把
+        [1] 归给下一句（段末时句子只剩「[1]」），校验拿错句子判——误报存疑。
+        """
+        got = extract_cited_sentences("第一句话很长。[1]第二句也长[2]。")
+        assert got[1] == ["第一句话很长。[1]"]
+        assert got[2] == ["第二句也长[2]"]
+
+    def test_footnote_after_bold_full_stop(self) -> None:
+        """「**结论。**[3]」：句号在粗体里面，角标在粗体外面。"""
+        got = extract_cited_sentences("这是**粗体结论。**[3]下一句。")
+        assert got == {3: ["这是**粗体结论。**[3]"]}
+
+    def test_footnotes_after_full_stop_at_paragraph_end(self) -> None:
+        """段末「……迁移。[1][2]」：两个角标都归这一句，不能产出只有角标的「句子」。"""
+        got = extract_cited_sentences("量级上来再迁移。[1][2]\n\n下一段[3]。")
+        assert got[1] == ["量级上来再迁移。[1][2]"]
+        assert got[2] == ["量级上来再迁移。[1][2]"]
+        assert got[3] == ["下一段[3]"]
+
 
 # ── 报告结构 ──────────────────────────────────────────────────
 
