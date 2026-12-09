@@ -45,11 +45,12 @@ import {
   type SourceTextState,
 } from './inspector'
 import type { ReportCitation } from './components/ReportBody'
-import { buildDoubtMap } from './doubts'
+import { buildDoubtMap, type DoubtFixer } from './doubts'
 import { ResearchView } from './components/ResearchView'
 import type { ResearchTemplate } from './components/ResearchEmpty'
 import { LayersIcon, ListIcon, TableIcon } from './icons'
 import { API_BASE, ApiError, type SseEvent } from '@/lib/api/client'
+import { fixReportDoubt } from '@/lib/api/reports'
 import { clearChunkCache, fetchChunks } from '@/lib/api/sources'
 import { parseEvent } from '@/lib/api/sse'
 import { takeResearchDraft, type DraftOrigin } from '@/lib/research/draft'
@@ -1035,10 +1036,29 @@ export default function ExplorePage() {
   }, [citations, citationBodies, loadingChunks, prefetchCitationBody])
 
   /** 存疑的角标：编号 → 条数与每一处的句子、理由（见 `buildDoubtMap`）。 */
-  const doubtfulNumbers = useMemo(
-    () => buildDoubtMap(faithfulness.kind === 'done' ? faithfulness.report.unsupported : []),
-    [faithfulness],
-  )
+  const reportId = summary?.report_id
+  const doubtfulNumbers = useMemo(() => {
+    if (faithfulness.kind !== 'done') return buildDoubtMap([])
+    const verdict = faithfulness.report
+    // 修正存疑（BE-22）：只有落了库的报告才能修。结果回来时若已开了新一轮
+    // （正文 / 结论都换了），不写回——按引用比对，旧结果不会盖掉新一轮。
+    const fix: DoubtFixer | undefined =
+      reportId == null
+        ? undefined
+        : async (footnote, variant) => {
+            const result = await fixReportDoubt(reportId, footnote, variant)
+            if (result.fixed) {
+              setFaithfulness((prev) =>
+                prev.kind === 'done' && prev.report === verdict
+                  ? { kind: 'done', report: result.faithfulness }
+                  : prev,
+              )
+              setStreamedText((prev) => (prev === streamedText ? result.content : prev))
+            }
+            return result
+          }
+    return buildDoubtMap(verdict.unsupported, fix)
+  }, [faithfulness, reportId, streamedText])
 
   /**
    * 存疑的原句（供正文高亮定位）。

@@ -508,6 +508,111 @@ test.describe('存疑按每一处角标标注', () => {
   })
 })
 
+const fixVerdict = (unsupported: unknown[]) => ({
+  checked: 2,
+  supported: 2 - unsupported.length,
+  unsupported,
+  missing: [],
+  skipped: false,
+  reason: '',
+})
+
+test.describe('存疑句修正（BE-22）', () => {
+  const citation = {
+    n: 1,
+    chunk_id: 101,
+    source_id: 11,
+    chunk_index: 0,
+    page: 4,
+    title: REFERENCES[0]?.title ?? '资料',
+    excerpt: '摘录',
+    cite_count: 2,
+    url: '',
+    version_label: '',
+  }
+  const doubt = {
+    footnote: 1,
+    variant: 1,
+    sentence: '第二处说法存疑。[1]',
+    reason: '原文没有第二处的说法。',
+    channel: 'llm',
+  }
+  const reportWith = (unsupported: unknown[]) => ({
+    id: 78,
+    question: '修正存疑',
+    title: null,
+    parent_report_id: null,
+    pinned_at: null,
+    session_id: 'sess-e2e-0001',
+    input_tokens: 1,
+    output_tokens: 1,
+    elapsed_ms: 1,
+    created_at: '2026-12-09T00:00:00Z',
+    truncated: false,
+    citation_count: 1,
+    content: '第一处说法有依据。[1]\n\n第二处说法存疑。[1]',
+    citations: [citation],
+    faithfulness: fixVerdict(unsupported),
+  })
+
+  test('点「修正这句」：复核通过就换掉那一句、不再标存疑', async ({ page, api }) => {
+    let sent: unknown = null
+    api.handlers[mockKey('GET', '/api/v1/reports/:report_id')] = json(reportWith([doubt]))
+    api.handlers[mockKey('GET', '/api/v1/sources/11/chunks')] = json(CHUNKS)
+    api.handlers[mockKey('POST', '/api/v1/reports/78/doubts/fix')] = async (route) => {
+      sent = route.request().postDataJSON()
+      await json({
+        fixed: true,
+        reason: '',
+        content: '第一处说法有依据。[1]\n\n第二处说法收窄了。[1]',
+        faithfulness: fixVerdict([]),
+      })(route)
+    }
+
+    await page.goto('/report/78')
+    const badges = page.getByRole('button', { name: '引用 1' })
+    await badges.nth(1).hover()
+    await page.getByRole('button', { name: '修正这句' }).click()
+
+    await expect(page.getByRole('article')).toContainText('第二处说法收窄了。')
+    await expect(page.getByRole('article')).not.toContainText('第二处说法存疑。')
+    expect(sent).toEqual({ footnote: 1, variant: 1 })
+    await page.mouse.move(0, 0)
+    await badges.nth(1).hover()
+    await expect(page.getByRole('tooltip').first()).not.toContainText('这处引用存疑')
+  })
+
+  test('复核没过：正文不动，卡片里说明原因', async ({ page, api }) => {
+    api.handlers[mockKey('GET', '/api/v1/reports/:report_id')] = json(reportWith([doubt]))
+    api.handlers[mockKey('GET', '/api/v1/sources/11/chunks')] = json(CHUNKS)
+    api.handlers[mockKey('POST', '/api/v1/reports/78/doubts/fix')] = json({
+      fixed: false,
+      reason: '改写后仍无法在原文中找到支持，原文未改',
+      content: '第一处说法有依据。[1]\n\n第二处说法存疑。[1]',
+      faithfulness: fixVerdict([doubt]),
+    })
+
+    await page.goto('/report/78')
+    await page.getByRole('button', { name: '引用 1' }).nth(1).hover()
+    await page.getByRole('button', { name: '修正这句' }).click()
+
+    await expect(page.getByRole('tooltip').first()).toContainText('改写后仍无法在原文中找到支持')
+    await expect(page.getByRole('article')).toContainText('第二处说法存疑。')
+  })
+
+  test('数字通道判出的存疑没有修正按钮', async ({ page, api }) => {
+    api.handlers[mockKey('GET', '/api/v1/reports/:report_id')] = json(
+      reportWith([{ ...doubt, channel: 'numeric' }]),
+    )
+    api.handlers[mockKey('GET', '/api/v1/sources/11/chunks')] = json(CHUNKS)
+
+    await page.goto('/report/78')
+    await page.getByRole('button', { name: '引用 1' }).nth(1).hover()
+    await expect(page.getByRole('tooltip').first()).toContainText('这处引用存疑')
+    await expect(page.getByRole('button', { name: '修正这句' })).toHaveCount(0)
+  })
+})
+
 test.describe('存疑结论落库与剪角标（BE-20 / BE-21）', () => {
   test('faithfulness 帧带 revised_content 时，正文换成剪过角标的版本', async ({ page, api }) => {
     const base = successEvents().filter((e) => e.type !== 'delta' && e.type !== 'faithfulness')

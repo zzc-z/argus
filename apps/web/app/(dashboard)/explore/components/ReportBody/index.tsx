@@ -7,6 +7,7 @@ import type { FeedbackVote } from '@/components/argus/FeedbackButtons'
 import { InlineTokens, MarkdownBlocks } from '@/components/argus/MarkdownBlocks'
 import { occurrenceKeys } from '@/components/argus/MarkdownBlocks/keys'
 import { SourcePreview } from '@/components/argus/SourcePreview'
+import type { DoubtFixResultV } from '@/lib/api/reports'
 import type { ReferenceV } from '@/lib/api/sse'
 import { parseBlocks, parseInline, type InlineToken } from '@/lib/markdown/parse'
 
@@ -62,6 +63,8 @@ export interface DoubtItem {
   /** 后端 `UnsupportedV.sentence`：正文的逐字片段，含角标。 */
   sentence: string
   reason: string
+  /** 修正这一处（BE-22）。不给 = 来源卡不显示「修正这句」。 */
+  fix?: () => Promise<DoubtFixResultV>
 }
 
 /** 一个角标编号的存疑情况：被判存疑的条数 + 每一处的句子与理由。 */
@@ -78,18 +81,18 @@ function normalizeForDoubt(text: string): string {
 }
 
 /**
- * 这一处角标的存疑理由；没被判存疑返回 undefined。
+ * 这一处角标的存疑条目；没被判存疑返回 undefined。
  *
  * 后端按**每一处**判（同一个 [1] 出现在三句里就判三次），所以不能按编号查：
  * 按编号会把一处的存疑扣到全文所有 [1] 头上，理由也张冠李戴。这里用角标前的
  * 被引句（`citedText`，从上一个分句边界算起）去对存疑句——被引句是存疑句的
  * 一段才算同一处。被引句为空（`[1]。[2]` 这类紧挨着的角标）时对不上，不标。
  */
-function doubtReasonFor(info: DoubtInfo | undefined, citedText: string): string | undefined {
+function doubtFor(info: DoubtInfo | undefined, citedText: string): DoubtItem | undefined {
   if (!info) return undefined
   const lead = normalizeForDoubt(citedText)
   if (lead === '') return undefined
-  return info.items.find((item) => normalizeForDoubt(item.sentence).includes(lead))?.reason
+  return info.items.find((item) => normalizeForDoubt(item.sentence).includes(lead))
 }
 
 /** 默认值：模块级常量，避免每次渲染新建数组（默认 prop 用数组字面量是错的）。 */
@@ -544,7 +547,7 @@ function CiteBadge({ id, citations, onSelect, doubtful, citedText, onOpenChange 
   }
 
   const { reference } = entry
-  const doubtReason = doubtReasonFor(doubtful?.get(id), citedText)
+  const doubt = doubtFor(doubtful?.get(id), citedText)
 
   return (
     <span
@@ -554,7 +557,7 @@ function CiteBadge({ id, citations, onSelect, doubtful, citedText, onOpenChange 
       <CitationBadge
         n={id}
         resolvable
-        doubtful={doubtReason !== undefined}
+        doubtful={doubt !== undefined}
         onClick={() => onSelect(reference)}
         onOpenChange={onOpenChange}
         popover={
@@ -564,7 +567,8 @@ function CiteBadge({ id, citations, onSelect, doubtful, citedText, onOpenChange 
             body={entry.body}
             error={entry.error}
             href={reference.url}
-            doubtReason={doubtReason}
+            doubtReason={doubt?.reason}
+            onFixDoubt={doubt?.fix}
             citedText={citedText}
             vote={votes[id] ?? null}
             onVote={setVotes ? (next) => setVotes((prev) => ({ ...prev, [id]: next })) : undefined}

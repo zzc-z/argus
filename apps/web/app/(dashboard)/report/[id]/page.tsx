@@ -10,7 +10,7 @@
  * 后端 `GET /api/v1/reports/{id}` 只有 `question` / `content` / `citations` 与
  * 收尾统计，所以画板里这几样不画：
  * - 进度卡：历史报告没有五个步骤的现场，只留一行完成时间与用时；
- * - 「N 处引用里 N 处找到原文支持」与「N 处存疑」：引用核对结果没有落盘。
+ * - 「N 处引用里 N 处找到原文支持」与「N 处存疑」的摘要行：暂未做（结论已落库，BE-20；角标上的存疑照常标）。
  *
  * 底部追问框读报告时收成小胶囊，见 `explore/components/CollapsibleComposer`。
  */
@@ -21,7 +21,12 @@ import { useLocale, useTranslations } from 'use-intl'
 
 import { ReportFeedback } from '@/components/argus/FeedbackButtons'
 import { Toolbar } from '@/components/shell/Toolbar'
-import { fetchReport, type ReportCitationV, type ReportDetailV } from '@/lib/api/reports'
+import {
+  fetchReport,
+  fixReportDoubt,
+  type ReportCitationV,
+  type ReportDetailV,
+} from '@/lib/api/reports'
 import type { ReferenceV } from '@/lib/api/sse'
 import { fetchChunks } from '@/lib/api/sources'
 import { formatClockLoose, formatYearMonthDay } from '@/lib/format/date'
@@ -87,10 +92,21 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
   if (result.kind === 'error') {
     return <PageState title={t('title')} text={t('loadFailed', { message: result.message || t('loadFailedFallback') })} alert />
   }
-  return <ReportView report={result.report} />
+  // 修正存疑（BE-22）后换掉正文与结论。只改**同一篇**：请求在飞时用户可能已经换了报告。
+  const replaceReport = (next: ReportDetailV) =>
+    setResult((prev) =>
+      prev?.kind === 'ready' && prev.report.id === next.id ? { ...prev, report: next } : prev,
+    )
+  return <ReportView report={result.report} onReportChange={replaceReport} />
 }
 
-function ReportView({ report }: { report: ReportDetailV }) {
+function ReportView({
+  report,
+  onReportChange,
+}: {
+  report: ReportDetailV
+  onReportChange: (next: ReportDetailV) => void
+}) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -103,7 +119,13 @@ function ReportView({ report }: { report: ReportDetailV }) {
 
   const references = report.citations.map(toReference)
   // 落库的校验结论（BE-20）。没存过（旧报告）就是空表——不标存疑，也不说「全部有据」。
-  const doubtful = buildDoubtMap(report.faithfulness?.unsupported ?? [])
+  const doubtful = buildDoubtMap(report.faithfulness?.unsupported ?? [], async (footnote, variant) => {
+    const result = await fixReportDoubt(report.id, footnote, variant)
+    if (result.fixed) {
+      onReportChange({ ...report, content: result.content, faithfulness: result.faithfulness })
+    }
+    return result
+  })
   const citationMap = new Map<number, ReportCitation>(
     references.map((reference) => [
       reference.n,

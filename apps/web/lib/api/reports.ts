@@ -197,6 +197,30 @@ export function pinReport(reportId: number): Promise<ReportSummaryV> {
   return apiFetch<ReportSummaryV>(`/api/v1/reports/${reportId}/pin`, { method: 'PUT' })
 }
 
+/** 存疑句修正的结果。与后端 `DoubtFixResponse` 一一对应。 */
+export interface DoubtFixResultV {
+  /** false = 复核没过，正文与结论都没变，`reason` 说明为什么。 */
+  fixed: boolean
+  reason: string
+  content: string
+  faithfulness: FaithfulnessEventV
+}
+
+/**
+ * 把一处存疑所在的句子收窄到原文支撑的程度（BE-22）。后端改写后复核，
+ * 通过才替换并落库；没过返回 `fixed: false`，不是错误。
+ */
+export function fixReportDoubt(
+  reportId: number,
+  footnote: number,
+  variant: number,
+): Promise<DoubtFixResultV> {
+  return apiFetch<DoubtFixResultV>(`/api/v1/reports/${reportId}/doubts/fix`, {
+    method: 'POST',
+    body: JSON.stringify({ footnote, variant }),
+  })
+}
+
 /** 取消置顶。幂等。 */
 export function unpinReport(reportId: number): Promise<ReportSummaryV> {
   return apiFetch<ReportSummaryV>(`/api/v1/reports/${reportId}/pin`, { method: 'DELETE' })
