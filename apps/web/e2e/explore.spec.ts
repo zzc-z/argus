@@ -453,3 +453,57 @@ test.describe('悬停角标时被引句的荧光笔', () => {
     await expect(report.locator(ACTIVE_HIGHLIGHT)).toHaveText(['智能算力占比达到 35%。”'])
   })
 })
+
+test.describe('存疑按每一处角标标注', () => {
+  /**
+   * 同一个 [1] 在两句里各出现一次，只有第二句被判存疑。
+   *
+   * 后端按「每一处」判（footnote + 句子），前端曾按编号合并——第一处的 [1]
+   * 也标成存疑、理由显示第二处的（2026-12-09 用户截图：k8s 报告第五节的 [1]
+   * 显示「未给出三条限制」，实际存疑的是第二节那一处）。
+   */
+  const TEXTS = ['第一处说法有原文依据。[1]', '\n\n第二处说法没有依据。[1]']
+  const DOUBT_REASON = '原文没有提到第二处的说法。'
+
+  test('只有被判存疑的那一处显示存疑，同编号的其他角标不受牵连', async ({ page, api }) => {
+    const base = successEvents().filter((e) => e.type !== 'delta' && e.type !== 'faithfulness')
+    const doneAt = base.findIndex((e) => e.type === 'done')
+    const deltas = TEXTS.map((text) => ({ type: 'delta', v: { node_id: 'writer', text } }))
+    const faithfulness = {
+      type: 'faithfulness',
+      v: {
+        checked: 2,
+        supported: 1,
+        unsupported: [
+          { footnote: 1, variant: 1, sentence: '第二处说法没有依据。[1]', reason: DOUBT_REASON },
+        ],
+        missing: [],
+        skipped: false,
+        reason: '',
+      },
+    }
+    api.handlers[mockKey('POST', ASK)] = sse(
+      encodeSse([...base.slice(0, doneAt), ...deltas, ...base.slice(doneAt), faithfulness]),
+    )
+    api.handlers[mockKey('GET', '/api/v1/sources/11/chunks')] = json(CHUNKS)
+
+    await page.goto('/explore')
+    await askQuestion(page)
+    const report = page.getByRole('article', { name: '研究报告' })
+    await expect(page.getByRole('status', { name: '引用校验' })).toBeVisible()
+    const badges = report.getByRole('button', { name: '引用 1' })
+    await expect(badges).toHaveCount(2)
+
+    await badges.nth(0).hover()
+    const first = page.getByRole('tooltip').first()
+    await expect(first).toBeVisible()
+    await expect(first).not.toContainText('这处引用存疑')
+
+    await page.mouse.move(0, 0)
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
+    await badges.nth(1).hover()
+    const second = page.getByRole('tooltip').first()
+    await expect(second).toContainText('这处引用存疑')
+    await expect(second).toContainText(DOUBT_REASON)
+  })
+})
