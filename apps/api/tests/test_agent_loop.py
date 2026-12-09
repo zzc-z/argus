@@ -1074,15 +1074,18 @@ async def test_final_turn_preamble_is_not_persisted(
         return None
 
     monkeypatch.setattr("app.services.agent.persist_report", _fake_persist)
-    script = [_turn(tool_calls=[_tool_call()]), _turn(text="I'll research this for you.# 结论\n\n**答案。**")]
+    script = [
+        _turn(tool_calls=[_tool_call()]),
+        _turn(text="I'll research this for you.# 结论\n\n**答案。**"),
+    ]
     _stub_turns(monkeypatch, script)
 
     events = await _collect()
 
     # 展示区不该有那句开场白
-    assert all(
-        not (isinstance(e, DeltaEvent) and "I'll research" in e.text) for e in events
-    ), "开场白被展示给用户了"
+    assert all(not (isinstance(e, DeltaEvent) and "I'll research" in e.text) for e in events), (
+        "开场白被展示给用户了"
+    )
     # 落盘正文也不该有
     assert persisted, "报告没落盘"
     assert "I'll research" not in persisted[0], persisted[0][:80]
@@ -1310,3 +1313,36 @@ async def test_verdict_is_persisted_even_when_nothing_is_pruned(
     assert verdict.revised_content is None
     assert settled and settled[0]["content"] is None
     assert settled[0]["faithfulness"]["unsupported"][0]["sentence"] == "甲说法[1]"
+
+
+async def test_stream_reset_while_first_sentence_is_buffered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """断流重发正好发生在第一句还没判定完时：缓冲要一起作废，不能崩。
+
+    缓冲没清时，重发的第一片会走「接着攒」分支，对已清空的
+    ``current_turn_text`` 做 ``[-1]`` 赋值 → IndexError，整次研究失败。
+    """
+    persisted = _capture_persist(monkeypatch)
+    text = "结论是可以。\n\n答案。"
+    script = [
+        [TurnChunk(kind="result", result=_turn(tool_calls=[_tool_call()]))],
+        [
+            TurnChunk(kind="text", text="结论是可"),
+            TurnChunk(kind="reset"),
+            TurnChunk(kind="text", text="结论是可以。"),
+            TurnChunk(kind="text", text="\n\n答案。"),
+            TurnChunk(kind="result", result=_turn(text=text)),
+        ],
+    ]
+
+    async def _fake_run_turn(*_args: Any, **_kwargs: Any) -> AsyncIterator[TurnChunk]:
+        for chunk in script.pop(0):
+            yield chunk
+
+    monkeypatch.setattr(agent_module, "_run_turn", _fake_run_turn)
+
+    events = await _collect()
+
+    assert _screen_text(events) == text
+    assert persisted == [text]
