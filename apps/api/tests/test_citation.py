@@ -7,6 +7,7 @@
 from app.models import DocumentChunk, Source, SourceStatus, SourceType
 from app.services.citation import (
     MAX_REFERENCES,
+    Reference,
     ReferenceTable,
     citation_rules,
     render_evidence,
@@ -322,3 +323,74 @@ def test_rules_use_table_total_not_last_call_size() -> None:
     table.register([_make(idx=2)])
 
     assert "[1] 到 [3]" in citation_rules(table)
+
+
+# ── 公开来源的名额限制 ────────────────────────────────────────
+
+
+def _web_reference(idx: int, *, n: int | None = None) -> Reference:
+    """一条公开来源（联网结果）的引用。
+
+    ``n`` 默认取一个不会与本地资料撞号的值——``add`` 是按 ``reference.n``
+    存表的，号撞了会覆盖掉已有条目。
+    """
+    return Reference(
+        n=idx + 1 if n is None else n,
+        chunk_id=1000 + idx,
+        source_id=2000 + idx,
+        chunk_index=idx,
+        title="某个网页（公开来源）",
+        excerpt="网页摘要",
+        page=None,
+        recall="网页搜索",
+    )
+
+
+def test_web_sources_cannot_take_all_slots() -> None:
+    """公开来源最多占引用表的一半位置。
+
+    ## 为什么
+
+    2026-12-08 实测：Q6（跨文档 + 跨语言）那份报告引用的 14 个切片里
+    **9 个来自联网**，用户本地那份论文（151 片）**一片没引**。
+
+    agent 先联网检索（占了位置）、再检索本地资料时表满了，本地切片被
+    丢弃——而本地检索**确实召回了那 10 条论文切片**。召回到了，却因为
+    「位置先到先得」被挤掉。
+
+    用户自己的资料是这轮研究的主题，联网结果是为它补充的——优先级不该
+    一样。
+    """
+    table = ReferenceTable()
+    limit = MAX_REFERENCES // 2
+
+    registered = [table.register_web(_web_reference(i, n=100 + i)) for i in range(limit + 5)]
+
+    assert sum(1 for ok in registered if ok) == limit, "公开来源占用的位置超过了限额"
+    assert len(table.all) == limit
+    assert table.web_slots_left() == 0
+
+
+def test_local_material_can_still_use_the_other_half() -> None:
+    """联网占满自己那一份后，本地资料照样能用剩下的位置。"""
+    table = ReferenceTable()
+    for i in range(MAX_REFERENCES):
+        table.register_web(_web_reference(i, n=100 + i))
+
+    local = table.register([_make(idx=100), _make(idx=101)])
+
+    assert len(local) == 2, "联网占满后本地资料还是该有位置"
+    assert len(table.all) == MAX_REFERENCES // 2 + 2
+
+
+def test_local_material_first_does_not_block_web_early() -> None:
+    """用户资料先占了一部分位置时，联网来源照样能进表。
+
+    限的是「联网最多占一半」，不是「联网不能用」——用户没上传资料时，
+    报告就该由联网结果支撑；用户资料也没占满时，联网该能补上。
+    """
+    table = ReferenceTable()
+    table.register([_make(idx=i) for i in range(3)])
+
+    assert table.register_web(_web_reference(0, n=100)) is True, "表没满，联网来源该能进"
+    assert len(table.all) == 4

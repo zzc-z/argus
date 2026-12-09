@@ -155,6 +155,8 @@ class ReferenceTable:
         # 引用号 → 引用。all 靠它按编号升序输出。
         self._references: dict[int, Reference] = {}
         self._dropped = 0
+        # 已经登记的**公开来源**条数。见 :meth:`web_slots_left`。
+        self._web_count = 0
 
     def register(self, results: Sequence[Retrieved]) -> list[tuple[Reference, Retrieved]]:
         """给一批检索结果分配编号，返回「(引用, 检索结果)」对。
@@ -225,6 +227,50 @@ class ReferenceTable:
         self._numbers[reference.chunk_id] = reference.n
         self._references[reference.n] = reference
         return True
+
+    def web_slots_left(self) -> int:
+        """公开来源（联网结果）还能占几个位置。
+
+        ## 为什么要有这个限制
+
+        2026-12-08 实测：Q6（跨文档 + 跨语言）那份报告引用的 14 个切片
+        里 **9 个来自联网**，用户本地那份论文（151 片）**一片没引**。
+
+        查下来：agent 先联网检索（占了 9 个位置）、再检索本地资料时，
+        引用表已经满了（``MAX_REFERENCES = 20``），本地切片被**丢弃**。
+        而 agent 的本地检索**确实召回了那 10 条论文切片**——召回到了，
+        却因为「位置先到先得」被挤掉了。
+
+        公开来源与用户资料抢同一个编号空间（角标要唯一），但**优先级不该
+        一样**：用户自己的资料是这轮研究的主题，联网结果是为它补充的。
+        所以给公开来源留一半的位置，本地资料至少有一半的名额可用。
+
+        「至少」而不是「必须」：用户资料先占满时，公开来源照样能进来
+        （那张表是共享的，不能因为限了联网就让联网完全不能用）。
+        """
+        return max(0, MAX_REFERENCES // 2 - self._web_count)
+
+    def register_web(self, reference: Reference) -> bool:
+        """登记一条公开来源（联网结果）。
+
+        与 :meth:`add` 的区别：**受 :meth:`web_slots_left` 限制**。
+        公开来源占满了自己的那一份名额后就不再进表——给用户自己的资料
+        留位置。
+
+        返回 False 表示没登记（表满或联网名额用完）。调用方要处理：
+        联网来源不登记意味着那些行不该写库（见
+        ``app/services/web_sources.py`` 的同类检查）。
+        """
+        if reference.chunk_id in self._numbers:
+            return False
+        if self._is_full():
+            self._dropped += 1
+            return False
+        if self.web_slots_left() <= 0:
+            self._dropped += 1
+            return False
+        self._web_count += 1
+        return self.add(reference)
 
     def is_full(self) -> bool:
         """引用表是否已满。

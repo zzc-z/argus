@@ -181,9 +181,12 @@ async def register_web_sources(
         #
         # 这个检查必须在 ``seen.add()`` **之前**——否则没落库的 URL 也被
         # 记成「已登记」，下一轮遇到它会被跳过，而它根本没进引用表。
-        if table.is_full():
+        # **联网名额也用完了就不再登记**——不然那两行 source/chunk 写进
+        # 库却没有编号，成了孤儿（有行、没编号、用户点不到，还进了概览的
+        # 资料计数）。见 :meth:`ReferenceTable.web_slots_left`。
+        if table.is_full() or table.web_slots_left() <= 0:
             table.count_dropped()
-            logger.info("引用表已满，公开来源不再登记")
+            logger.info("引用表已满或联网名额用尽，公开来源不再登记")
             break
         if canonical:
             seen.add(canonical)
@@ -349,8 +352,12 @@ async def _create_web_source(
         # 前端角标 tooltip 才不会显示成「向量+BM25」。
         recall="网页搜索",
     )
-    if not table.add(reference):
-        # 表满了——这条不占号（``add`` 已记进 ``dropped``）。
+    # 用 ``register_web`` 而不是 ``add``：公开来源受「联网名额」限制
+    # （表的一半），给用户自己的资料留位置。2026-12-08 实测：Q6 那份
+    # 报告引用的 14 个切片里 9 个来自联网，本地那份论文一片没引——
+    # 本地检索召回到了，被「位置先到先得」挤掉了。
+    if not table.register_web(reference):
+        # 表满了或联网名额用完——这条不占号（已记进 ``dropped``）。
         return None
     return reference
 
