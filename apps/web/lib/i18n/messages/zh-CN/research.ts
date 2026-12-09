@@ -150,6 +150,7 @@ export const research = {
     scrollToBottom: '回到底部',
     summary: '会话 {session} · {turns} 轮 · {elapsed} · 输入 {input} / 输出 {output} tokens',
     truncated: ' · 已截断',
+    turnLimitReached: ' · 已达轮数上限（正文完整）',
     viewFull: '查看完整报告 ↗',
   },
   faithfulness: {

@@ -143,6 +143,32 @@ def _build_context(
     )
 
 
+# 输出形态的说明。排在用户问题**之后**。
+#
+# ## 为什么要有
+#
+# 2026-12-08 研究测试 v1 的 10 份报告里，**6 份**的开头是英文过程叙述：
+# 「I'll research this for you.」「I'll start by searching the user's
+# private materials for this action plan.」。中文报告夹一句英文，像调试输出。
+#
+# ## 为什么不能用代码过滤
+#
+# 那段话走的是**最终轮**的正文通道——最后一轮没有 tool_calls，主循环的
+# reset 机制不会清掉它。协议层分不出「过程叙述」与「正文」：Anthropic 的
+# progress-update 通道中转站不实现（见 ``agent_turn._stream_turn_once``），
+# 只能靠「轮末有没有 tool_calls」判，而最终轮正好没有。
+#
+# 按前缀删也会误伤：那句英文可能带内容（「I'll research the specifications
+# for both.」），而用户真要英文报告时，首句英文是正常正文。
+#
+# 所以治在提示词上——模型别写开场白。
+OUTPUT_FORMAT_INSTRUCTION = (
+    "\n\n（输出要求：直接开始写正文，不要写开场白或过程叙述"
+    "（如「我来查一下」「I'll research this for you」）。"
+    "用中文回答；引用检索到的内容时在句末标上角标编号。）"
+)
+
+
 def _build_user_prompt(
     question: str,
     tools: tuple[ToolSpec, ...],
@@ -170,6 +196,7 @@ def _build_user_prompt(
             f"{question}\n\n（注意：当前环境{'、'.join(notes)}，"
             "请基于已有知识回答，并说明信息可能不完整。）"
         )
+    body += OUTPUT_FORMAT_INSTRUCTION
     if plan is not None:
         body += plan.as_prompt_line()
     return body

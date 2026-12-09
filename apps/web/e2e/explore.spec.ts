@@ -8,6 +8,7 @@ import {
   errorEvents,
   resetEvents,
   successEvents,
+  turnLimitEvents,
 } from './data/research'
 import { gate, json, mockKey, sse } from './fixtures/mockApi'
 import { encodeSse } from './fixtures/sse'
@@ -293,6 +294,27 @@ test.describe('后台研究', () => {
 
     await expect(sidebar.getByRole('link', { name: '较新的一轮' })).toHaveAttribute('href', '/explore?run=run-newer')
     await expect(sidebar.getByRole('link', { name: '较早的一轮' })).toHaveAttribute('href', '/explore?run=run-older')
+  })
+})
+
+test.describe('轮数用尽与正文截断', () => {
+  /**
+   * 「正文被截断」与「已达轮数上限」是两件事（2026-12-08）。
+   *
+   * 轮数用尽时模型被强制收尾，写出的是**完整**的答案，只是没有继续
+   * 检索。混同会让用户在一份完整的报告上看到「已截断」。
+   */
+  test('轮数用尽：显示「已达轮数上限」，不显示「已截断」', async ({ page, api }) => {
+    api.handlers[mockKey('POST', ASK)] = sse(encodeSse(turnLimitEvents()))
+
+    await page.goto('/explore')
+    await waitForHydration(page)
+    await askQuestion(page)
+
+    const summary = page.getByText(/会话 sess-e2e|已��轮数上限|已截断/).first()
+    await expect(summary).toBeVisible()
+    await expect(page.getByText(/已截断/)).toHaveCount(0)
+    await expect(page.getByText(/已达轮数上限/)).toBeVisible()
   })
 })
 

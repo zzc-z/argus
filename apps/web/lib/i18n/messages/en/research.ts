@@ -152,6 +152,7 @@ export const research: typeof source = {
     scrollToBottom: 'Scroll to bottom',
     summary: 'Session {session} · {turns, plural, one {# turn} other {# turns}} · {elapsed} · {input} in / {output} out tokens',
     truncated: ' · Truncated',
+    turnLimitReached: ' · Turn limit reached (body complete)',
     viewFull: 'View full report ↗',
   },
   faithfulness: {

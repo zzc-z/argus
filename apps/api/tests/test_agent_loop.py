@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from app.services import agent as agent_module
+from app.services import agent_tools as agent_tools_module
 from app.services.agent import (
     MAX_TURNS,
     NodeTracker,
@@ -458,7 +459,11 @@ async def test_tool_error_feeds_back_and_continues(monkeypatch: pytest.MonkeyPat
 
 
 async def test_max_turns_forces_finalization(monkeypatch: pytest.MonkeyPatch) -> None:
-    """轮数用尽时强制收尾，标 truncated，流程仍正常收尾。"""
+    """轮数用尽时强制收尾，标「轮数用尽」，流程仍正常收尾。
+
+    **不标「正文被截断」**——强制收尾写出的是完整答案，只是没有继续
+    检索。理由见 :func:`test_turn_limit_does_not_mark_body_truncated`。
+    """
     script = [_turn(tool_calls=[_tool_call()]) for _ in range(MAX_TURNS)]
     script.append(_turn(text="基于现有信息的最终答案"))
     _stub_turns(monkeypatch, script)
@@ -466,7 +471,8 @@ async def test_max_turns_forces_finalization(monkeypatch: pytest.MonkeyPatch) ->
     events = await _collect()
     done = next(e for e in events if isinstance(e, DoneEvent))
 
-    assert done.truncated is True
+    assert done.turn_limit_reached is True
+    assert done.truncated is False
     assert any(isinstance(e, DeltaEvent) and "最终答案" in e.text for e in events)
 
 
@@ -764,13 +770,22 @@ def test_prompt_warns_when_local_unavailable() -> None:
 
 
 def test_prompt_untouched_when_both_available() -> None:
-    """两路都可用时提示词原样透传，不加任何警告。"""
+    """两路都可用时**不加环境警告**（原样透传问题本身）。
+
+    注意：不是「提示词原样透传」——2026-12-08 起后面会拼输出形态的说明
+    （禁止开场白、用中文回答），那是与工具可用性无关的输出要求，见
+    :data:`app.services.agent_tools.OUTPUT_FORMAT_INSTRUCTION`。
+    """
     from app.services.tools import LOCAL_SEARCH_SPEC, TAVILY_SEARCH_SPEC
 
     prompt = agent_module._build_user_prompt(
         "问题", (TAVILY_SEARCH_SPEC, LOCAL_SEARCH_SPEC), has_local=True
     )
-    assert prompt == "问题"
+    assert "未配置联网搜索工具" not in prompt
+    assert "无法检索你的私有资料" not in prompt
+    # 仍然是「问题」打头，后面只跟输出形态的说明
+    assert prompt.startswith("问题")
+    assert prompt == "问题" + agent_tools_module.OUTPUT_FORMAT_INSTRUCTION
 
 
 # ── 流式展示：正文必须边收边发 ────────────────────────────────
@@ -905,3 +920,96 @@ async def test_text_is_emitted_before_the_upstream_stream_ends() -> None:
 
     assert finished
     assert "".join(seen) == first + rest
+
+
+# ── 输出形态：不要开场白 ──────────────────────────────────────
+
+
+def test_prompt_forbids_an_english_preamble() -> None:
+    """提示词要明确禁止「I'll research this for you」这类开场白。
+
+    ## 为什么
+
+    2026-12-08 研究测试 v1 的 10 份报告里，**6 份**的开头是英文过程
+    叙述：「I'll research this for you.」「I'll start by searching the
+    user's private materials...」。中文报告夹一句英文，像调试输出。
+
+    ## 为什么不能用代码过滤
+
+    那段话走的是**最终轮**的正文通道（最后一轮没有 tool_calls，所以
+    主循环不会发 reset 清掉它）。协议层分不出「过程叙述」与「正文」——
+    Anthropic 的 progress-update 通道中转站不实现（见
+    ``agent_turn._stream_turn_once``），所以只能靠**轮末有没有
+    tool_calls** 判，而最终轮没有。
+
+    代码过滤的另一个问题：那句英文可能**有内容**（「I'll research the
+    specifications for both.」），按前缀删会误伤正常正文；按「首句是英文
+    就删」更糟——用户真要英文报告时，正文就被删了。
+
+    所以治在提示词上：模型别写开场白。
+    """
+    from app.services.tools import LOCAL_SEARCH_SPEC, TAVILY_SEARCH_SPEC
+
+    prompt = agent_module._build_user_prompt(
+        "问题", (TAVILY_SEARCH_SPEC, LOCAL_SEARCH_SPEC), has_local=True
+    )
+
+    assert "开场白" in prompt or "直接开始" in prompt, prompt
+    assert "用中文" in prompt or "中文" in prompt, prompt
+
+
+def test_prompt_keeps_the_question_first() -> None:
+    """问题原文必须是模型看到的第一样东西。
+
+    检索建议（Supervisor 的子任务）拼在**末尾**——拼在前面模型会把它
+    当成用户的要求来回答。而输出形态的说明也要排在问题之后。
+    """
+    from app.services.tools import LOCAL_SEARCH_SPEC, TAVILY_SEARCH_SPEC
+
+    prompt = agent_module._build_user_prompt(
+        "这个问题很具体", (TAVILY_SEARCH_SPEC, LOCAL_SEARCH_SPEC), has_local=True
+    )
+
+    assert prompt.startswith("这个问题很具体"), prompt
+
+
+async def test_turn_limit_does_not_mark_body_truncated(monkeypatch: pytest.MonkeyPatch) -> None:
+    """轮数用尽被强制收尾时，**正文没有被截断**。
+
+    ## 为什么
+
+    2026-12-08 研究测试 v1：10 份报告里 5 份标着 truncated=True，
+    其中 4 份（报告 3、7、9、10）正文是**完整的**——都有结论段、
+    都以完整句子结尾、都带着引用角标。
+
+    查下来是轮数用尽那条路径：模型被强制收尾，写出完整答案，但代码
+    顺手标了 truncated。而历史列表里的标签是「正文被截断」——用户在
+    一份完整的报告上看到「已截断」，是在骗他。
+
+    「轮数用尽」与「正文被截断」是两件事：
+    - 正文被截断：响应被 max_tokens 切断、研究被取消 → 报告真的少了一截
+    - 轮数用尽：模型写完了，只是没继续检索 → 报告完整
+
+    反例实现：轮数用尽也标 truncated → 这条会红。
+    """
+    script = [_turn(tool_calls=[_tool_call()]) for _ in range(MAX_TURNS)]
+    script.append(_turn(text="基于现有信息的最终答案"))
+    _stub_turns(monkeypatch, script)
+
+    events = await _collect()
+    done = next(e for e in events if isinstance(e, DoneEvent))
+
+    assert done.turn_limit_reached is True, "轮数用尽要单独标出来"
+    assert done.truncated is False, "正文是完整的，不能标「正文被截断」"
+
+
+async def test_max_tokens_still_marks_body_truncated(monkeypatch: pytest.MonkeyPatch) -> None:
+    """max_tokens 切断响应时，**正文确实被截断**——那个标记要留着。"""
+    script = [_turn(text="正文", stop_reason="max_tokens")]
+    _stub_turns(monkeypatch, script)
+
+    events = await _collect()
+    done = next(e for e in events if isinstance(e, DoneEvent))
+
+    assert done.truncated is True
+    assert done.turn_limit_reached is False

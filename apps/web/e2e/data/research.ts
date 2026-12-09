@@ -151,6 +151,20 @@ export function successEvents(): SseFrame<object>[] {
   ]
 }
 
+/**
+ * 轮数用尽被强制收尾的一轮。
+ *
+ * **正文是完整的**——模型写完了，只是没继续检索。所以 ``truncated``
+ * 是 False，只有 ``turn_limit_reached`` 是 True。
+ */
+export function turnLimitEvents(): SseFrame<object>[] {
+  return successEvents().map((f) =>
+    f.type === 'done'
+      ? frame('done', { ...(f.v as DoneEventV), truncated: false, turn_limit_reached: true })
+      : f,
+  )
+}
+
 /** 以 error 帧结尾的一轮（流内错误）。 */
 export function errorEvents(): SseFrame<object>[] {
   const run: RunEventV = { run_id: RUN_ID, question: QUESTION }

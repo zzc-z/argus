@@ -66,6 +66,23 @@ class TurnLedger:
     input_tokens: int = 0
     output_tokens: int = 0
     truncated: bool = False
+    """**正文被截断**——用户看到的报告少了一截。
+
+    两种情况：响应被 ``max_tokens`` 切断（正文真的少了），以及研究被
+    取消（只落了已生成的部分）。
+
+    **轮数用尽不算**——那种情况下模型被强制收尾，写出的是**完整**的
+    答案（只是没有新的检索），正文一个字节都没少。见
+    :attr:`turn_limit_reached`。
+    """
+    turn_limit_reached: bool = False
+    """轮数用尽，被强制收尾。
+
+    与 :attr:`truncated` 分开的原因：轮数用尽时模型写出的答案是完整的
+    （2026-12-08 研究测试 v1 的报告 3、7、10 都有完整的结论段），只是
+    没有继续检索。标成「正文被截断」会让用户以为报告缺了一截——而
+    历史列表里的「正文被截断」正是要表达「这份不完整」。
+    """
     produced_text: bool = False
     report_id: int | None = None
     # 这一轮追问指向的父报告 id。None = 这是首轮。
@@ -94,7 +111,12 @@ class TurnLedger:
         )
 
     def mark_truncated(self) -> Self:
+        """标「正文被截断」。"""
         return replace(self, truncated=True)
+
+    def mark_turn_limit(self) -> Self:
+        """标「轮数用尽」。**不动** ``truncated``——正文是完整的。"""
+        return replace(self, turn_limit_reached=True)
 
     def record_stage_usage(self, input_tokens: int, output_tokens: int) -> Self:
         """记一次**非主循环**调用的用量（Supervisor / Analyst）。
@@ -123,5 +145,6 @@ class TurnLedger:
             input_tokens=self.input_tokens,
             output_tokens=self.output_tokens,
             truncated=self.truncated,
+            turn_limit_reached=self.turn_limit_reached,
             report_id=self.report_id,
         )

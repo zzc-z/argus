@@ -178,8 +178,19 @@ export interface DoneEventV {
   turns: number
   input_tokens: number
   output_tokens: number
-  /** 三种触发：max_tokens、轮次耗尽强收、agent 循环崩溃。 */
+  /**
+   * **正文**被截断——用户看到的报告少了一截。
+   *
+   * 两种触发：max_tokens（响应被切断）、研究被取消（只落了已生成的部分）。
+   */
   truncated: boolean
+  /**
+   * 轮数用尽，被强制收尾。
+   *
+   * 与 `truncated` 分开：那种情况下模型写出的答案是**完整的**，只是没有
+   * 继续检索。混同会让用户在一份完整的报告上看到「已截断」。
+   */
+  turn_limit_reached?: boolean
   /**
    * 刚落盘的报告 id。没有 db 或落盘失败时为 null。
    *

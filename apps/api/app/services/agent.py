@@ -490,9 +490,14 @@ async def run_agent(
             tool_results = []
 
             if turn == MAX_TURNS - 1:
-                # 最后一轮还在要工具：强制收尾，让模型基于现有信息作答，
+                # 最后一轮还在要工具：强制收尾，让模型基于已有信息作答，
                 # 用户仍能拿到答案，只是没有新的检索。
-                ledger = ledger.mark_truncated()
+                #
+                # **不标 truncated**：强制收尾写出的答案是**完整的**
+                # （2026-12-08 研究测试 v1 的报告 3、7、10 都有完整的结论
+                # 段），只是没有继续检索。标成「正文被截断」会让用户以为
+                # 报告缺了一截——而那正是这个标记要表达的事。
+                ledger = ledger.mark_turn_limit()
                 # 收尾指令作为**同一条** user 消息的第二个 block，不能另起
                 # 一条 user 消息——那会构造出连续同角色消息，上游可能拒收。
                 messages[-1]["content"] = [

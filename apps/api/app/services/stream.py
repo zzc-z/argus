@@ -200,6 +200,13 @@ class DoneEvent:
     input_tokens: int
     output_tokens: int
     truncated: bool = False
+    """**正文被截断**——用户看到的报告少了一截。"""
+    turn_limit_reached: bool = False
+    """轮数用尽，被强制收尾。
+
+    与 :attr:`truncated` 分开：那种情况下模型写出的答案是**完整的**，
+    只是没有继续检索。两者混同会让用户以为报告缺了一截。
+    """
     report_id: int | None = None
     """刚落盘的报告 id。
 

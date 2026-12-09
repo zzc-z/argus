@@ -56,11 +56,15 @@ class Report(Base):
     output_tokens: Mapped[int] = mapped_column(Integer, default=0)
     elapsed_ms: Mapped[int] = mapped_column(Integer, default=0)
 
-    # 这份报告是不是被截断的。
+    # 这份报告的**正文**是不是被截断了。
     #
     # **为什么要有这一列**：``DoneEvent`` 带 ``truncated``，但它只活在
     # SSE 帧里。崩溃落盘的报告（正文已生成但流程中途失败）在历史列表里
     # 和完整报告长得一模一样——读者会以为这份报告是完整的。
+    #
+    # 只表示「正文少了」：响应被 max_tokens 切断、研究被取消。
+    # **轮数用尽不算**——那种情况下模型被强制收尾，写出的是完整答案，
+    # 只是没有继续检索（2026-12-08 实测：10 份报告里 4 份被误标）。
     #
     # 默认 False：迁移前落盘的旧报告都当完整报告处理（它们确实是正常
     # 跑完的）。

@@ -76,6 +76,8 @@ interface DoneSummary {
   input_tokens: number
   output_tokens: number
   truncated: boolean
+  /** 轮数用尽被强制收尾——正文完整，只是没继续检索。 */
+  turn_limit_reached?: boolean
   report_id: number | null
 }
 
@@ -189,6 +191,7 @@ export function ResearchReport({
             output: summary.output_tokens,
           })}
           {summary.truncated ? t('truncated') : ''}
+          {summary.turn_limit_reached && !summary.truncated ? t('turnLimitReached') : ''}
           {reportId != null ? (
             <>
               {' · '}
