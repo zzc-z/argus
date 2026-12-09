@@ -170,7 +170,7 @@ async def persist_settled(
     :func:`persist_report` 里一起写。
 
     ``content`` 不为 None 表示正文被改过（去掉了多挂的角标，见
-    ``faithfulness.prune_unsupported_markers``）：``report_sources.cite_count``
+    ``prune.prune_redundant_markers``）：``report_sources.cite_count``
     是从正文数出来的，必须一起重算，数到 0 的删掉——否则来源页「被引 N 次」
     与正文对不上。
 
