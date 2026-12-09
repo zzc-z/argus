@@ -83,6 +83,34 @@
 
 数据集里因此补了这些检索词——**注意这不是「检索做不到」，是「用错语言的检索词做不到」**。agent 能不能真的按提示再检索一次，要看它在真实研究里的行为，本次评测测不到（评测只跑检索，不跑 agent）。
 
+### 真跑 Q6 的结果（2026-12-08 第二次）
+
+用真实端点跑 Q6（跨语言 + 跨文档），记录 agent 实际调了哪些检索：
+
+```
+[检索] Lost in the Middle long context performance
+[检索] hnsw.ef_search
+[检索] pgvector hnsw.ef_search default 40 documentation
+[检索] Lost in the Middle How Language Models Use Long Contexts Liu 2023 findings
+[检索] RAG top-k larger not always better reranking context noise long context practice
+```
+
+**agent 确实照提示用英文检索了**（前两次跑的报告里没有英文检索词）。效果：
+
+| 关键事实 | 结果 |
+|---|---|
+| U 形曲线 | ✓ 命中（正文出现 3 次） |
+| `hnsw.ef_search` 默认 40 | ✓ |
+| 56.1% | ✗ |
+| 召回 50 篇比 20 篇提升 1.5% | ✗ |
+| 过滤在索引扫描之后、10% 命中只剩约 4 行 | ✗ |
+
+**但引用的来源不对**：这份报告引用的 14 个切片里，**9 个来自联网**（arXiv 页面、论文笔记、Scholar、若干博客），**本地那份论文（`sources.id=3`，151 片）一个都没被引**。
+
+查下来：agent 的第二条英文检索**确实召回了 10 条论文切片**（含含「1.5%」那条 chunk 351）——但引用表满了（`MAX_REFERENCES = 20`），前面几次检索的 pgvector 切片与联网结果先占满了位置，论文切片被丢弃。
+
+所以「跨语言召不回」这一层**已经解决了**（agent 会用英文检索、检索也能找到）；剩下的是**引用表容量**这一层：本地资料与联网结果抢同一个 20 个名额，联网结果排在前面时本地资料就被挤掉。
+
 ### 剩下那 1 条（chunk 351）
 
 r006 的「召回 50 篇比 20 篇只提升约 1.5%」这条，原文是 `50 documents instead of 20 retrieved documents only marginally improves performance`。试了 5 种英文措辞，余弦距离都在 0.54–0.62，**怎么写都过不了 0.45 的阈值**，两路的前 50 名里都没有它。
