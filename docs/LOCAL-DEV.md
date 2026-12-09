@@ -35,32 +35,35 @@ pnpm --filter web dev
 - **同一目录只能开一个 Next dev server**：Next 16 会拒绝第二个（报
   「Another next dev server is already running」并给出占用的 PID）。要换端口先停旧的。
 
-### 1.1 前端 dev 必须用 webpack（`--webpack`）
+### 1.1 前端 dev 与 build 都用 webpack（`--webpack`）
 
-**`pnpm --filter web dev` 已经固定带 `--webpack`**，不要改成裸 `next dev`。
+**`dev` 与 `build` 脚本都固定带 `--webpack`**，不要改成裸 `next dev` / `next build`。
 
-原因（实测 2026-11-01，Next 16.3.8）：**Turbopack 下 `next/font/google`
-的字体 loader 解析不了**，页面直接 500：
+起因（实测 2026-11-01，Next 16.3.8）：**Turbopack 下 `next/font/google`
+的字体 loader 解析不了**，dev 页面直接 500；2026-12 CI 的 `next build`
+（Next 16 默认 Turbopack）也因同一个错误失败：
 
 ```
 Error: Module not found: Can't resolve '@vercel/turbopack-next/internal/font/google/font'
 next/font/google queries have exactly one entry
 ```
 
-同一个代码用 `--webpack` 起来就是 200。这是 Next 16.3.8 + Turbopack 的
-既存问题，与项目代码无关（`git stash` 到 HEAD 同样 500）。
-
 `@vercel/turbopack-next` 是 Next 的**虚拟模块**（不在 npm registry 上），
-由 Next 自己的 loader 解析——16.3.8 的包里没有对应的解析代码。
+16.3.8 的包里没有对应的解析代码。
 
-想试 Turbopack 用 `pnpm --filter web dev:turbopack`，但预期是 500。
+### 1.2 字体是本地打包的，不用 `next/font/google`（2026-12-08 起）
 
-### 1.2 `next/font/google` 全项目只能有一个导入入口
+`app/layout.tsx` 用 `next/font/local` 加载 `@fontsource-variable/*` 包里的
+woff2（字体随 lockfile 走），构建与运行都不联网——`next/font/google` 在
+构建时要访问 Google，本机时通时不通，CI 上还撞了 §1.1 的 bug。
 
-Next 16 要求 `next/font/google` 只有**一处** import。字体的 CSS 变量统一
-在 `app/layout.tsx` 声明（`--font-geist` / `--font-jetbrains-mono` /
-`--font-inter`），页面里用 `var(--font-inter)` 引用，**不要在自己页面里
-再 import 一次**。
+- 字体只能经 CSS 变量引用（`var(--font-instrument)` /
+  `var(--font-jetbrains-mono)`）：next/font 会把 font-family 哈希成
+  不可猜的名字，CSS 里字面写 `'JetBrains Mono'` 引用不到它
+- 加新字体：`pnpm --filter web add @fontsource-variable/<name>`，在 `layout.tsx`
+  里照现有写法加一个 `localFont`，**不要再引入 `next/font/google`**
+- 去掉 `next/font/google` 后 Turbopack 是否已能用 `[未核实]`；
+  `dev:turbopack` 脚本留着可以试
 
 ## 2. 改了后端代码 → 必须重启
 
@@ -482,8 +485,7 @@ PW_USE_SYSTEM_CHROME=1 pnpm run test:e2e
   `apps/web/playwright.config.ts`。本地会复用已经开着的 3100 server；
   端口被占时换一个。
 - **本地用 `next dev --webpack`**（`package.json` 的 dev 脚本已带
-  `--webpack`），CI 用 `build` + `start` 对生产构建测。Turbopack 下
-  `next/font/google` 会让页面 500，见 §1.1。
+  `--webpack`），CI 用 `build` + `start` 对生产构建测（`build` 同样带 `--webpack`，见 §1.1）。
 - **文案变了定位器会失效**。断言用的是 `getByRole` + 可访问名称，
   而可访问名称来自 i18n 文案——改文案时测试要一起改。
 - **测试要跑在沙箱外**。绑定端口在沙箱里会被拒（`EPERM`）。
