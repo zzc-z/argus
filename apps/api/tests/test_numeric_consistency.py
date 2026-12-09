@@ -461,3 +461,81 @@ class TestNumericCheckIsAdditiveOnly:
         b = check_numeric_consistency("提升 100 倍[1]。", "提升 2.5 倍。")
 
         assert a.mismatch == b.mismatch
+
+
+class TestEnglishMagnitudeWords:
+    """英文数量词（billion / million / trillion）与中文「亿 / 万」是同一个量。
+
+    ## 为什么要有这条
+
+    2026-12-08 研究测试 v1 的报告 2 把「92.2 billion」写成「92.2 亿」
+    （少了一个数量级），critic 三次重跑判错两次——**这是漏判**，而数字错
+    正是 critic 最该抓的一类。
+
+    查下来不是模型的问题，是**解析器的问题**：句子侧的「92.2 亿」读出
+    尺度 1e8，原文侧的「92.2 billion」读成裸数 92.2，两边一比「一样」，
+    于是判定通道直接放行，压根没问模型。
+
+    数字是可以被程序精确比对的（见本文件开头的对照实验），所以这一类
+    应该由代码判，不该指望模型。
+    """
+
+    def test_billion_in_source_vs_yi_in_sentence_is_flagged(self) -> None:
+        """原文 92.2 billion → 句子 92.2 亿：差一个数量级。"""
+        verdict = check_numeric_consistency(
+            "GB202 完整芯片有 92.2 亿个晶体管[1]。",
+            "The full GB202 chip consists of 92.2 billion transistors.",
+        )
+
+        assert verdict.mismatch is True, "少了一个数量级，必须判为不一致"
+        assert verdict.detail, "要能说明是哪个数对不上"
+
+    def test_correct_conversion_passes_through(self) -> None:
+        """原文 92.2 billion → 句子 922 亿：换算正确，放行给 LLM 判语义。"""
+        verdict = check_numeric_consistency(
+            "GB202 完整芯片有 922 亿个晶体管[1]。",
+            "The full GB202 chip consists of 92.2 billion transistors.",
+        )
+
+        assert verdict.mismatch is False
+        assert verdict.detail == ""
+
+    def test_same_magnitude_word_is_not_flagged(self) -> None:
+        """原文与句子都用 billion：量级一致，不该判错。"""
+        verdict = check_numeric_consistency(
+            "The chip has 92.2 billion transistors[1].",
+            "The full GB202 chip consists of 92.2 billion transistors.",
+        )
+
+        assert verdict.mismatch is False
+
+    def test_million_vs_wan_is_flagged(self) -> None:
+        """原文 5 million → 句子 5 万：差三个数量级。"""
+        verdict = check_numeric_consistency(
+            "该芯片有 5 万个晶体管[1]。",
+            "The chip consists of 5 million transistors.",
+        )
+
+        assert verdict.mismatch is True
+
+    def test_billion_in_both_sentences_is_not_a_mismatch(self) -> None:
+        """句子里也是 billion：两边都是同一个量级，不该判错。"""
+        verdict = check_numeric_consistency(
+            "该芯片有 92.2 billion 个晶体管[1]。",
+            "The full GB202 chip consists of 92.2 billion transistors.",
+        )
+
+        assert verdict.mismatch is False
+
+    def test_english_scale_word_is_recognized_as_a_unit(self) -> None:
+        """英文数量词要被抽成**带单位的数**，不能是裸数。
+
+        这条守的是「解析器认得它」——判据层怎么用是另一回事。
+        """
+        from app.services.numeric_check import _extract
+
+        nums = _extract("The chip consists of 92.2 billion transistors.")
+
+        scaled = [n for n in nums if n.token]
+        assert scaled, "92.2 billion 应该被读成带单位的数"
+        assert any(n.normalized == 92.2e9 for n in scaled), [n.token for n in scaled]

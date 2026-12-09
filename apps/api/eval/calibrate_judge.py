@@ -49,7 +49,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from app.services.credentials import ResolvedCredentials, resolve_credentials, resolve_env_credentials
+from app.services.credentials import (
+    ResolvedCredentials,
+    resolve_credentials,
+    resolve_env_credentials,
+)
 from app.services.faithfulness import (
     _parse_verdicts,
 )
@@ -114,11 +118,26 @@ async def _judge_once(
     client: Any,
     case: GoldenCase,
     order: Sequence[tuple[int, int]] | None = None,
+    deterministic: bool = True,
 ) -> dict[tuple[int, int], bool]:
     """跑一次判定，返回 ``{(脚注号, 变体序号): 是否支撑}``。
 
     ``order`` 指定待判项的顺序——用于测 position bias（同一批内容，
     打乱顺序后判定是否改变）。
+
+    ``deterministic`` 为真时**先跑确定性通道**（数字比对），命中确定性的
+    条目不进 LLM——这与生产走的 ``verify_citations`` 一致。
+
+    ## 为什么默认要带确定性通道
+
+    2026-12-08：g021（原文 92.2 billion 写成 92.2 亿）三次重跑判错两次，
+    查下来是**解析器**把「92.2 billion」读成裸数，判定通道直接放行、压根
+    没问模型。修了解析器（``numeric_check`` 认得英文数量词）后，
+    这一类由代码判，模型不再 involvement。
+
+    但如果校准只测 LLM，量出来的仍是「模型判得准不准」，**测不到生产
+    实际的行为**——生产是「代码先判，判不出才问模型」。所以默认两条
+    都要走；``--llm-only`` 单独量模型那一半。
     """
     from app.services.citation import extract_cited_sentences
 
@@ -169,7 +188,24 @@ async def _judge_once(
 
     expected_ids = set(items)
     verdicts = _parse_verdicts(raw, expected_ids)
-    return {key: ok for key, (ok, _) in verdicts.items()}
+    judged = {key: ok for key, (ok, _) in verdicts.items()}
+
+    if not deterministic:
+        return judged
+
+    # ── 确定性通道：数字比对 ──
+    #
+    # 命中确定性的条目**不进 LLM**（生产也是这样，见
+    # ``faithfulness.verify_citations``）。这里为了测 position bias 才把
+    # 它们问了一遍模型——所以要把模型的结果**覆盖掉**。
+    from app.services.faithfulness import _numeric_detail
+
+    for footnote, variant_index in items:
+        sentence = ordered_sentences[footnote][variant_index]
+        detail = _numeric_detail(sentence, case.sources)
+        if detail:
+            judged[(footnote, variant_index)] = False
+    return judged
 
 
 def _critic_model() -> str:
@@ -179,10 +215,12 @@ def _critic_model() -> str:
     return settings.anthropic_critic_model or settings.anthropic_complex_model
 
 
-async def _run_case(client: Any, case: GoldenCase) -> CaseOutcome:
+async def _run_case(
+    client: Any, case: GoldenCase, *, deterministic: bool = True
+) -> CaseOutcome:
     expected = {(v.footnote, v.variant): v.verdict == "supported" for v in case.expected_verdicts}
     try:
-        actual = await _judge_once(client, case)
+        actual = await _judge_once(client, case, deterministic=deterministic)
     except Exception as exc:
         return CaseOutcome(
             case_id=case.id,
@@ -231,6 +269,7 @@ async def calibrate(
     check_order: bool = True,
     credentials: ResolvedCredentials | None = None,
     user_id: int = CALIBRATION_USER_ID,
+    deterministic: bool = True,
 ) -> dict[str, Any]:
     """跑完整轮校准，产出指标。
 
@@ -247,7 +286,7 @@ async def calibrate(
     outcomes: list[CaseOutcome] = []
     for case in golden.cases:
         for _ in range(repeat):
-            outcomes.append(await _run_case(client, case))
+            outcomes.append(await _run_case(client, case, deterministic=deterministic))
 
     # ── 逐条比对 ──
     #
@@ -327,8 +366,10 @@ async def calibrate(
             ]
             if len(items) < 2:
                 continue
-            baseline = await _judge_once(client, case)
-            reversed_order = await _judge_once(client, case, order=list(reversed(items)))
+            baseline = await _judge_once(client, case, deterministic=deterministic)
+            reversed_order = await _judge_once(
+                client, case, order=list(reversed(items)), deterministic=deterministic
+            )
             for key in set(baseline) & set(reversed_order):
                 if baseline[key] != reversed_order[key]:
                     changed.append(f"{case.id}:{key}")
@@ -419,8 +460,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repeat", type=int, default=1, help="每条跑几次（测非确定性）")
     parser.add_argument("--no-order-check", action="store_true", help="跳过 position bias 检查")
     parser.add_argument("--out", type=Path, default=None, help="结果写到这个 JSON 文件")
+    parser.add_argument("--user-id", type=int, default=CALIBRATION_USER_ID, help="用哪个用户的凭据")
     parser.add_argument(
-        "--user-id", type=int, default=CALIBRATION_USER_ID, help="用哪个用户的凭据"
+        "--llm-only",
+        action="store_true",
+        help="只测模型判定，不带确定性通道（默认带——生产走的是「代码先判、判不出才问模型」）",
     )
     args = parser.parse_args(argv)
 
@@ -431,6 +475,7 @@ def main(argv: list[str] | None = None) -> int:
             repeat=args.repeat,
             check_order=not args.no_order_check,
             user_id=args.user_id,
+            deterministic=not args.llm_only,
         )
     )
 
