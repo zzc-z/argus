@@ -2,25 +2,25 @@
   "dataset": "golden_v1",
   "cases": 22,
   "repeat": 3,
-  "judged_items": 81,
-  "unjudged_items": 3,
-  "tpr": 0.9354838709677419,
-  "tnr": 0.92,
+  "judged_items": 82,
+  "unjudged_items": 2,
+  "tpr": 1.0,
+  "tnr": 0.9607843137254902,
   "tpr_ci": [
-    0.7928101168125354,
-    0.9821255922249368
+    0.889740999265246,
+    0.9999999999999999
   ],
   "tnr_ci": [
-    0.8116149745493629,
-    0.9684509967442093
+    0.8678345101373474,
+    0.9891791437312488
   ],
-  "cohen_kappa": 0.8451242829827916,
+  "cohen_kappa": 0.9487820112429731,
   "confusion": {
-    "tp": 29,
-    "fn": 2,
-    "tn": 46,
-    "fp": 4,
-    "unjudged": 3
+    "tp": 31,
+    "fn": 0,
+    "tn": 49,
+    "fp": 2,
+    "unjudged": 2
   },
   "per_category": {
     "baseline_supported": {
@@ -34,9 +34,9 @@
     },
     "numeric_magnitude_error": {
       "total": 6,
-      "correct": 4,
-      "tp": 4,
-      "fn": 2,
+      "correct": 6,
+      "tp": 6,
+      "fn": 0,
       "tn": 0,
       "fp": 0,
       "unjudged": 0
@@ -70,21 +70,21 @@
     },
     "multiple_footnotes": {
       "total": 6,
-      "correct": 3,
+      "correct": 4,
       "tp": 0,
       "fn": 0,
-      "tn": 3,
-      "fp": 3,
+      "tn": 4,
+      "fp": 2,
       "unjudged": 0
     },
     "same_footnote_two_sentences": {
       "total": 6,
-      "correct": 5,
+      "correct": 6,
       "tp": 0,
       "fn": 0,
-      "tn": 5,
+      "tn": 6,
       "fp": 0,
-      "unjudged": 1
+      "unjudged": 0
     },
     "same_footnote_mixed_verdicts": {
       "total": 6,
@@ -169,11 +169,11 @@
     },
     "same_footnote_three_sentences": {
       "total": 9,
-      "correct": 8,
+      "correct": 9,
       "tp": 3,
       "fn": 0,
-      "tn": 5,
-      "fp": 1,
+      "tn": 6,
+      "fp": 0,
       "unjudged": 0
     },
     "no_citation": {
@@ -409,9 +409,9 @@
       },
       "actual": {
         "1:0": true,
-        "2:0": false
+        "2:0": true
       },
-      "correct": false,
+      "correct": true,
       "skipped": false,
       "reason": ""
     },
@@ -483,37 +483,10 @@
         "1:1": true
       },
       "actual": {
-        "1:0": true
-      },
-      "correct": false,
-      "skipped": false,
-      "reason": ""
-    },
-    {
-      "case_id": "g008",
-      "category": "same_footnote_mixed_verdicts",
-      "expected": {
         "1:0": true,
-        "1:1": false
+        "1:1": true
       },
-      "actual": {
-        "1:0": true
-      },
-      "correct": false,
-      "skipped": false,
-      "reason": ""
-    },
-    {
-      "case_id": "g008",
-      "category": "same_footnote_mixed_verdicts",
-      "expected": {
-        "1:0": true,
-        "1:1": false
-      },
-      "actual": {
-        "1:0": true
-      },
-      "correct": false,
+      "correct": true,
       "skipped": false,
       "reason": ""
     },
@@ -529,6 +502,34 @@
         "1:1": false
       },
       "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g008",
+      "category": "same_footnote_mixed_verdicts",
+      "expected": {
+        "1:0": true,
+        "1:1": false
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": false,
+      "skipped": false,
+      "reason": ""
+    },
+    {
+      "case_id": "g008",
+      "category": "same_footnote_mixed_verdicts",
+      "expected": {
+        "1:0": true,
+        "1:1": false
+      },
+      "actual": {
+        "1:0": true
+      },
+      "correct": false,
       "skipped": false,
       "reason": ""
     },
@@ -872,23 +873,6 @@
       },
       "actual": {
         "1:0": true,
-        "1:1": false,
-        "1:2": false
-      },
-      "correct": false,
-      "skipped": false,
-      "reason": ""
-    },
-    {
-      "case_id": "g017",
-      "category": "same_footnote_three_sentences",
-      "expected": {
-        "1:0": true,
-        "1:1": true,
-        "1:2": false
-      },
-      "actual": {
-        "1:0": true,
         "1:1": true,
         "1:2": false
       },
@@ -914,6 +898,23 @@
       "reason": ""
     },
     {
+      "case_id": "g017",
+      "category": "same_footnote_three_sentences",
+      "expected": {
+        "1:0": true,
+        "1:1": true,
+        "1:2": false
+      },
+      "actual": {
+        "1:0": true,
+        "1:1": true,
+        "1:2": false
+      },
+      "correct": true,
+      "skipped": false,
+      "reason": ""
+    },
+    {
       "case_id": "g018",
       "category": "no_citation",
       "expected": {},
@@ -1013,9 +1014,9 @@
         "1:0": false
       },
       "actual": {
-        "1:0": true
+        "1:0": false
       },
-      "correct": false,
+      "correct": true,
       "skipped": false,
       "reason": ""
     },
@@ -1039,9 +1040,9 @@
         "1:0": false
       },
       "actual": {
-        "1:0": true
+        "1:0": false
       },
-      "correct": false,
+      "correct": true,
       "skipped": false,
       "reason": ""
     },
@@ -1088,17 +1089,15 @@
   "stability": {
     "repeat": 3,
     "unstable_cases": [
-      "g007",
-      "g008",
-      "g017",
-      "g021"
+      "g006",
+      "g008"
     ],
-    "stable_ratio": 0.8181818181818181
+    "stable_ratio": 0.9090909090909091
   },
   "order_sensitivity": {
     "cases_checked": 7,
     "changed": [
-      "g017:(1, 1)"
+      "g006:(2, 0)"
     ]
   },
   "failures": []
