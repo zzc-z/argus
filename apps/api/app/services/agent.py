@@ -82,7 +82,7 @@ from app.services.llm import get_anthropic_client
 from app.services.persistence import (
     persist_report,
 )
-from app.services.preamble import split_preamble, strip_preamble
+from app.services.preamble import is_process_only, split_preamble, strip_preamble
 from app.services.stages import (
     Evidence,
     _AnalystOut,
@@ -408,15 +408,21 @@ async def run_agent(
                         yield DeltaEvent(node_id=Stage.WRITER.value, text=body)
                         continue
                     if pending_first:
-                        # 攒够了：把它与后续文本一起发。
+                        # 还没判定完：**接着攒**，带上这一片再判一次。
                         #
-                        # ``final=True``：这句之后没有别的片了（第一片就
-                        # 是全部正文），没有句号也算判定完——否则一段没有
-                        # 句号的正文会永远卡在缓冲里，用户什么都看不到。
-                        body, _stripped, _decided = split_preamble(pending_first, final=True)
+                        # 旧实现在这里拿「第一片」单独 final 判定——第一片
+                        # 往往只是「I'll resea」，判不出是开场白就原样发了，
+                        # 缓冲形同虚设。没有句号的正文不会永远卡住：轮末
+                        # 有 ``pending_first`` 的兜底分支把它整段发出去。
+                        pending_first += chunk.text
+                        current_turn_text[-1] = pending_first
+                        body, _stripped, decided = split_preamble(pending_first)
+                        if not decided:
+                            continue
                         current_turn_text[-1] = body
                         pending_first = ""
                         yield DeltaEvent(node_id=Stage.WRITER.value, text=body)
+                        continue
                     current_turn_text.append(chunk.text)
                     yield DeltaEvent(node_id=Stage.WRITER.value, text=chunk.text)
                 elif chunk.kind == "reset":
@@ -483,40 +489,14 @@ async def run_agent(
                 turn_text = result.text
             else:
                 turn_text = ""
-            # **最终轮的开场白不落盘**。
-            #
-            # 「I'll research this for you.」这类过程叙述走的是最终轮的
-            # 正文通道（最后一轮没有 tool_calls，reset 机制清不掉它），
-            # 用户在历史列表里看到的就是那一句。
-            #
-            # 提示词已经禁止过（system prompt 写着「第一句必须是中文结论」），
-            # 但模型仍会写——刚调完工具那轮，它把「最终回答」当成「我要去
-            # 查一下」的延续。所以再剥一道。
-            #
-            # **只有最终轮剥**：前面几轮是过程轮（走 reset 机制清掉）或
-            # 正文的一部分，不该被这个判据碰。
-            if pending_first:
-                # 第一片始终没判定完（正文里没有句号、或句子还没收完）——
-                # 轮末了，它就是全部正文，原样发出去。
-                #
-                # 这里发的是**轮末**才发，所以它没被剥过——但剥除判据在
-                # 上面那条 ``elif turn_text`` 分支里，作用于同一段文本。
-                turn_text = pending_first
-                yield DeltaEvent(node_id=Stage.WRITER.value, text=pending_first)
-                current_turn_text.append(pending_first)
-            elif turn_text:
-                # 最终轮：剥掉开头那句过程叙述。
-                #
-                # 「I'll research this for you.」这类句子走的是最终轮的
-                # 正文通道（最后一轮没有 tool_calls，reset 清不掉它）。
-                #
-                # 提示词已经禁止过（system prompt 写着「第一句必须是中文
-                # 结论」），但模型仍会写——刚调完工具那轮，它把「最终回答」
-                # 当成「我要去查一下」的延续。所以再剥一道。
-                #
-                # **只有最终轮剥**：中间轮是过程轮（走 reset 机制清掉）或
-                # 正文的一部分，不该被这个判据碰。
-                turn_text, _stripped = strip_preamble(turn_text)
+            # 开场白（「I'll research …」）不落盘、不留在屏幕上。见 _settle_turn_text。
+            turn_text, settle_events = _settle_turn_text(
+                turn_text,
+                pending_first,
+                first_tool_turn=bool(result.tool_calls) and not report_body,
+            )
+            for turn_event in settle_events:
+                yield turn_event
             if turn_text:
                 report_body.append(turn_text)
             # 本轮已收尾，清空「当前轮」——下一轮会重新填。
@@ -732,6 +712,39 @@ async def run_agent(
         yield settle_event
 
 
+def _settle_turn_text(
+    turn_text: str,
+    pending_first: str,
+    *,
+    first_tool_turn: bool,
+) -> tuple[str, list[DeltaEvent]]:
+    """一轮收尾：这一轮哪些文字进落盘正文，以及还要补发哪些展示事件。
+
+    处理两种开场白（提示词禁止过，模型仍会写）：
+
+    - **第一轮调工具前的那一两句**（``first_tool_turn``）：整轮只有过程叙述
+      （:func:`is_process_only`）就整轮丢掉。2026-12-09 第二轮研究测试里报告
+      4、5、8 的开场白都是这种——落盘正文是每轮文字的拼接，这一句没有
+      「后面紧跟的正文」，结构判据看不到它。已经显示过的发 reset 清掉
+      （此时还没有落盘正文，保留 0 字）。
+    - **正文开头那一句**（「I'll research this for you.\n## 结论」）：剥掉。
+      流式缓冲里已经按同一判据剥过；这里兜底「整轮都在缓冲里没判完」的情况。
+
+    第一轮写的若是**正文**（「## 结论 …」再调工具确认），照样落盘——崩溃
+    落盘测试守着这条。
+    """
+    shown = not pending_first  # 缓冲里的还没发出去过
+    text = pending_first or turn_text
+    if first_tool_turn and is_process_only(text):
+        if not shown:
+            return "", []
+        return "", [DeltaEvent(node_id=Stage.WRITER.value, text="", reset=True, reset_keep_chars=0)]
+    body, _stripped = strip_preamble(text)
+    if shown:
+        return body, []
+    return body, [DeltaEvent(node_id=Stage.WRITER.value, text=body)]
+
+
 async def _finalize(
     client: AsyncAnthropic,
     ledger: TurnLedger,
@@ -790,7 +803,15 @@ async def _finalize(
     if final is None:
         raise RuntimeError("强制收尾没有返回结果")
     out.ledger = ledger.record(final)
-    out.text = final.text
+    # 强制收尾的开场白：边收边发时已经显示了，剥掉后要让屏幕跟落盘一致——
+    # 清掉这一次收尾的正文，再整段发一次剥过的。
+    body, stripped = strip_preamble(final.text)
+    if stripped:
+        yield DeltaEvent(
+            node_id=Stage.WRITER.value, text="", reset=True, reset_keep_chars=keep_chars
+        )
+        yield DeltaEvent(node_id=Stage.WRITER.value, text=body)
+    out.text = body
 
 
 # ``_run_turn`` 产出的思考类片段。

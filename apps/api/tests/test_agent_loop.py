@@ -1215,3 +1215,22 @@ def test_split_preamble_waits_when_chunk_ends_inside_a_heading_marker() -> None:
     assert decided is True
     assert stripped == "I'll research this policy document."
     assert body == "# 标题"
+
+
+async def test_forced_final_preamble_is_stripped_on_screen_and_on_disk(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """轮数用尽后的强制收尾也剥开场白，且屏幕与落盘一致。
+
+    强制收尾边收边发，开场白已经显示了——剥掉后要 reset 再整段重发，
+    否则屏幕上留着那句、历史里却没有。
+    """
+    persisted = _capture_persist(monkeypatch)
+    script = [_turn(tool_calls=[_tool_call()]) for _ in range(MAX_TURNS)]
+    script.append(_turn(text="I'll research this for you.\n## 结论\n\n收尾答案。"))
+    _stub_turns(monkeypatch, script)
+
+    events = await _collect()
+
+    assert persisted and persisted[0].startswith("## 结论"), persisted[0][:80]
+    assert _screen_text(events) == persisted[0]

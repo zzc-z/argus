@@ -114,6 +114,10 @@ def split_preamble(buffer: str, *, final: bool = False) -> tuple[str, str, bool]
         if not _PROCESS_RE.search(head):
             # 开头这句**不是**过程叙述 → 整段都是正文。
             return buffer, "", True
+        if not final and _is_partial_marker(rest):
+            # 切片恰好停在标记中间（「\n#」，后面可能是「# 」或「## 」）：
+            # 现在判「不是正文结构」就把开场白放出去了，等下一片。
+            return buffer, "", False
         if not rest.startswith(_BODY_MARKERS):
             # 像过程叙述，但后面不是正文结构 → 整段都是正文（不误伤）。
             return buffer, "", True
@@ -125,6 +129,33 @@ def split_preamble(buffer: str, *, final: bool = False) -> tuple[str, str, bool]
     # 一次性场景（``final=True``）：第一句没有结束符 → 整段都是正文。
     # 否则一段没有句号的正文会被永远卡在「不够判定」上。
     return buffer, "", final
+
+
+def _is_partial_marker(rest: str) -> bool:
+    """``rest`` 是某个正文标记的**真前缀**、本身还不构成标记（「#」「##」「*」）。"""
+    return not rest.startswith(_BODY_MARKERS) and any(
+        marker.startswith(rest) for marker in _BODY_MARKERS
+    )
+
+
+# 一轮里「只有过程叙述」的长度上限。真实样本是一两句（≤ 120 字）；
+# 超过这个长度的大段文字不当成过程叙述，宁可留着也不误删正文。
+_PROCESS_ONLY_MAX_CHARS = 400
+
+
+def is_process_only(text: str) -> bool:
+    """整段文字**只是**过程叙述（「I'll research this policy document.」），没有正文。
+
+    用在**第一轮调工具前**写的那几句：2026-12-09 第二轮研究测试里，开场白
+    不在最终轮，而是模型先写一句就去调工具——那一轮没有「后面紧跟的正文」，
+    :func:`split_preamble` 的结构判据用不上。
+
+    判据：每一个非空行都以过程叙述句式开头，且总长不超过上限。
+    """
+    lines = [line.strip() for line in text.strip().splitlines() if line.strip()]
+    if not lines or len(text.strip()) > _PROCESS_ONLY_MAX_CHARS:
+        return False
+    return all(_PROCESS_RE.match(line) for line in lines)
 
 
 def strip_preamble(text: str) -> tuple[str, str]:
