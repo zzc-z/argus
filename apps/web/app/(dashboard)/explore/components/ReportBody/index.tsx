@@ -57,10 +57,39 @@ export interface ReportCitation {
   onHover?: () => void
 }
 
-/** 一条存疑引用：后端给的理由 + 同一角标下被判存疑的句子条数。 */
-export interface DoubtInfo {
+/** 同一角标下被判存疑的**一处**：哪句话、什么理由。 */
+export interface DoubtItem {
+  /** 后端 `UnsupportedV.sentence`：正文的逐字片段，含角标。 */
+  sentence: string
   reason: string
+}
+
+/** 一个角标编号的存疑情况：被判存疑的条数 + 每一处的句子与理由。 */
+export interface DoubtInfo {
   count: number
+  items: readonly DoubtItem[]
+}
+
+/** 比对用：去掉粗体、行内代码记号、角标与空白。 */
+const DOUBT_MARKUP_RE = /\*\*|`|\[\d+(?:\s*,\s*\d+)*\]|\s/g
+
+function normalizeForDoubt(text: string): string {
+  return text.replaceAll(DOUBT_MARKUP_RE, '')
+}
+
+/**
+ * 这一处角标的存疑理由；没被判存疑返回 undefined。
+ *
+ * 后端按**每一处**判（同一个 [1] 出现在三句里就判三次），所以不能按编号查：
+ * 按编号会把一处的存疑扣到全文所有 [1] 头上，理由也张冠李戴。这里用角标前的
+ * 被引句（`citedText`，从上一个分句边界算起）去对存疑句——被引句是存疑句的
+ * 一段才算同一处。被引句为空（`[1]。[2]` 这类紧挨着的角标）时对不上，不标。
+ */
+function doubtReasonFor(info: DoubtInfo | undefined, citedText: string): string | undefined {
+  if (!info) return undefined
+  const lead = normalizeForDoubt(citedText)
+  if (lead === '') return undefined
+  return info.items.find((item) => normalizeForDoubt(item.sentence).includes(lead))?.reason
 }
 
 /** 默认值：模块级常量，避免每次渲染新建数组（默认 prop 用数组字面量是错的）。 */
@@ -515,7 +544,7 @@ function CiteBadge({ id, citations, onSelect, doubtful, citedText, onOpenChange 
   }
 
   const { reference } = entry
-  const doubt = doubtful?.get(id)
+  const doubtReason = doubtReasonFor(doubtful?.get(id), citedText)
 
   return (
     <span
@@ -525,7 +554,7 @@ function CiteBadge({ id, citations, onSelect, doubtful, citedText, onOpenChange 
       <CitationBadge
         n={id}
         resolvable
-        doubtful={doubt !== undefined}
+        doubtful={doubtReason !== undefined}
         onClick={() => onSelect(reference)}
         onOpenChange={onOpenChange}
         popover={
@@ -535,7 +564,7 @@ function CiteBadge({ id, citations, onSelect, doubtful, citedText, onOpenChange 
             body={entry.body}
             error={entry.error}
             href={reference.url}
-            doubtReason={doubt?.reason}
+            doubtReason={doubtReason}
             citedText={citedText}
             vote={votes[id] ?? null}
             onVote={setVotes ? (next) => setVotes((prev) => ({ ...prev, [id]: next })) : undefined}

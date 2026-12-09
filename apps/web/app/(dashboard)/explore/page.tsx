@@ -1030,17 +1030,22 @@ export default function ExplorePage() {
   }, [citations, citationBodies, loadingChunks, prefetchCitationBody])
 
   /**
-   * 存疑的角标：编号 → 理由与条数。后端 faithfulness 判定的无原文支撑项。
+   * 存疑的角标：编号 → 条数与每一处的句子、理由。后端 faithfulness 判定的无原文支撑项。
    *
-   * 同一角标被多个句子引用时后端会产出多条（每句一条），这里合并成一项：
-   * 理由取第一条，条数累加（来源清单的「有 N 处引用存疑」要用）。
+   * 同一角标被多个句子引用时后端会产出多条（每句一条）。按编号归组，但**每一处
+   * 分开保留**：正文里的角标按自己所在的句子取理由（`ReportBody` 的
+   * `doubtReasonFor`），条数给来源清单的「有 N 处引用存疑」用。
    */
   const doubtfulNumbers = useMemo(() => {
     const map = new Map<number, DoubtInfo>()
     if (faithfulness.kind !== 'done') return map
     for (const u of faithfulness.report.unsupported) {
       const prev = map.get(u.footnote)
-      map.set(u.footnote, { reason: prev?.reason ?? u.reason, count: (prev?.count ?? 0) + 1 })
+      const item = { sentence: u.sentence, reason: u.reason }
+      map.set(u.footnote, {
+        count: (prev?.count ?? 0) + 1,
+        items: [...(prev?.items ?? []), item],
+      })
     }
     return map
   }, [faithfulness])
