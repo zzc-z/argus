@@ -28,7 +28,8 @@ import { formatClockLoose, formatYearMonthDay } from '@/lib/format/date'
 import type { Locale } from '@/lib/i18n/config'
 
 import { CollapsibleComposer } from '../../explore/components/CollapsibleComposer'
-import { ReportBody, type DoubtInfo, type ReportCitation } from '../../explore/components/ReportBody'
+import { ReportBody, type ReportCitation } from '../../explore/components/ReportBody'
+import { buildDoubtMap } from '../../explore/doubts'
 import { SourceList } from '../../explore/components/SourceList'
 import { slashCommands, type SlashCommand } from '../../explore/constants'
 import { formatDuration } from '../../explore/formatElapsed'
@@ -44,8 +45,6 @@ type LoadResult =
   | { kind: 'error'; message: string; loadedFor: number }
   | { kind: 'ready'; report: ReportDetailV; loadedFor: number }
 
-/** 历史报告没有落盘核对结果，没有存疑项。模块级常量，避免每次渲染新建。 */
-const NO_DOUBTS: ReadonlyMap<number, DoubtInfo> = new Map()
 
 export default function ReportPage({ params }: { params: Promise<{ id: string }> }) {
   // Next 16 的 params 是 Promise；Client Component 用 `use()` 同步解包。
@@ -103,6 +102,8 @@ function ReportView({ report }: { report: ReportDetailV }) {
   const { bodies, loading, prefetch } = useChunkBodies()
 
   const references = report.citations.map(toReference)
+  // 落库的校验结论（BE-20）。没存过（旧报告）就是空表——不标存疑，也不说「全部有据」。
+  const doubtful = buildDoubtMap(report.faithfulness?.unsupported ?? [])
   const citationMap = new Map<number, ReportCitation>(
     references.map((reference) => [
       reference.n,
@@ -174,12 +175,12 @@ function ReportView({ report }: { report: ReportDetailV }) {
               text={report.content}
               citations={citationMap}
               onSelectCitation={prefetch}
-              doubtful={NO_DOUBTS}
+              doubtful={doubtful}
             />
             {/* 换一篇报告时重置选中态；BE-5 未就绪，暂不保存。 */}
             {/* 与上面的 ReportBody 是兄弟节点，key 要加前缀区分，否则同为 report.id 会冲突。 */}
             <ReportFeedback key={`feedback-${report.id}`} />
-            <SourceList text={report.content} citations={references} doubtful={NO_DOUBTS} />
+            <SourceList text={report.content} citations={references} doubtful={doubtful} />
           </article>
           {/* 报告末尾的哨兵：追问框据它判断用户是否读到底。 */}
           <div ref={bottomRef} aria-hidden="true" className="h-px" />

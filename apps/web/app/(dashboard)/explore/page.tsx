@@ -44,7 +44,8 @@ import {
   emptyInspectorPayload,
   type SourceTextState,
 } from './inspector'
-import type { DoubtInfo, ReportCitation } from './components/ReportBody'
+import type { ReportCitation } from './components/ReportBody'
+import { buildDoubtMap } from './doubts'
 import { ResearchView } from './components/ResearchView'
 import type { ResearchTemplate } from './components/ResearchEmpty'
 import { LayersIcon, ListIcon, TableIcon } from './icons'
@@ -398,9 +399,13 @@ function applyEventInner(event: SseEvent, h: RunHandlers): void {
       }
       break
     }
-    case 'faithfulness':
-      h.setFaithfulness({ kind: 'done', report: parseEvent<FaithfulnessEventV>(event) })
+    case 'faithfulness': {
+      const report = parseEvent<FaithfulnessEventV>(event)
+      // 后端剪掉了多挂的角标（BE-21）：整篇换成剪过的正文，与落盘的一致。
+      if (report.revised_content) h.setStreamedText(report.revised_content)
+      h.setFaithfulness({ kind: 'done', report })
       break
+    }
     case 'tool_call':
       h.setToolCalls((prev) => mergeToolCall(prev, parseEvent<ToolCallEventV>(event)))
       break
@@ -1029,26 +1034,11 @@ export default function ExplorePage() {
     return map
   }, [citations, citationBodies, loadingChunks, prefetchCitationBody])
 
-  /**
-   * 存疑的角标：编号 → 条数与每一处的句子、理由。后端 faithfulness 判定的无原文支撑项。
-   *
-   * 同一角标被多个句子引用时后端会产出多条（每句一条）。按编号归组，但**每一处
-   * 分开保留**：正文里的角标按自己所在的句子取理由（`ReportBody` 的
-   * `doubtReasonFor`），条数给来源清单的「有 N 处引用存疑」用。
-   */
-  const doubtfulNumbers = useMemo(() => {
-    const map = new Map<number, DoubtInfo>()
-    if (faithfulness.kind !== 'done') return map
-    for (const u of faithfulness.report.unsupported) {
-      const prev = map.get(u.footnote)
-      const item = { sentence: u.sentence, reason: u.reason }
-      map.set(u.footnote, {
-        count: (prev?.count ?? 0) + 1,
-        items: [...(prev?.items ?? []), item],
-      })
-    }
-    return map
-  }, [faithfulness])
+  /** 存疑的角标：编号 → 条数与每一处的句子、理由（见 `buildDoubtMap`）。 */
+  const doubtfulNumbers = useMemo(
+    () => buildDoubtMap(faithfulness.kind === 'done' ? faithfulness.report.unsupported : []),
+    [faithfulness],
+  )
 
   /**
    * 存疑的原句（供正文高亮定位）。

@@ -507,3 +507,97 @@ test.describe('存疑按每一处角标标注', () => {
     await expect(second).toContainText(DOUBT_REASON)
   })
 })
+
+test.describe('存疑结论落库与剪角标（BE-20 / BE-21）', () => {
+  test('faithfulness 帧带 revised_content 时，正文换成剪过角标的版本', async ({ page, api }) => {
+    const base = successEvents().filter((e) => e.type !== 'delta' && e.type !== 'faithfulness')
+    const doneAt = base.findIndex((e) => e.type === 'done')
+    const delta = { type: 'delta', v: { node_id: 'writer', text: '迭代扫描会继续往下扫。[1][2]' } }
+    const faithfulness = {
+      type: 'faithfulness',
+      v: {
+        checked: 1,
+        supported: 1,
+        unsupported: [],
+        missing: [],
+        skipped: false,
+        reason: '',
+        revised_content: '迭代扫描会继续往下扫。[1]',
+      },
+    }
+    api.handlers[mockKey('POST', ASK)] = sse(
+      encodeSse([...base.slice(0, doneAt), delta, ...base.slice(doneAt), faithfulness]),
+    )
+
+    await page.goto('/explore')
+    await askQuestion(page)
+    const report = page.getByRole('article', { name: '研究报告' })
+
+    await expect(page.getByRole('status', { name: '引用校验' })).toBeVisible()
+    await expect(report.getByRole('button', { name: '引用 1' })).toBeVisible()
+    // 只看「正文里有没有 [2]」会放过「换了正文但旧角标没清」——这里要的是它彻底消失。
+    await expect(report.getByRole('button', { name: '引用 2' })).toHaveCount(0)
+  })
+
+  test('报告页按存下来的结论标出存疑的那一处', async ({ page, api }) => {
+    const citation = {
+      n: 1,
+      chunk_id: 101,
+      source_id: 11,
+      chunk_index: 0,
+      page: 4,
+      title: REFERENCES[0]?.title ?? '资料',
+      excerpt: '摘录',
+      cite_count: 2,
+      url: '',
+      version_label: '',
+    }
+    api.handlers[mockKey('GET', '/api/v1/reports/:report_id')] = json({
+      id: 77,
+      question: '报告页的存疑',
+      title: null,
+      parent_report_id: null,
+      pinned_at: null,
+      session_id: 'sess-e2e-0001',
+      input_tokens: 1,
+      output_tokens: 1,
+      elapsed_ms: 1,
+      created_at: '2026-12-09T00:00:00Z',
+      truncated: false,
+      citation_count: 1,
+      content: '第一处说法有依据。[1]\n\n第二处说法存疑。[1]',
+      citations: [citation],
+      faithfulness: {
+        checked: 2,
+        supported: 1,
+        unsupported: [
+          {
+            footnote: 1,
+            variant: 1,
+            sentence: '第二处说法存疑。[1]',
+            reason: '原文没有第二处的说法。',
+            channel: 'llm',
+          },
+        ],
+        missing: [],
+        skipped: false,
+        reason: '',
+      },
+    })
+    api.handlers[mockKey('GET', '/api/v1/sources/11/chunks')] = json(CHUNKS)
+
+    await page.goto('/report/77')
+    const badges = page.getByRole('button', { name: '引用 1' })
+    await expect(badges).toHaveCount(2)
+
+    await badges.nth(1).hover()
+    const card = page.getByRole('tooltip').first()
+    await expect(card).toContainText('这处引用存疑')
+    await expect(card).toContainText('原文没有第二处的说法。')
+
+    await page.mouse.move(0, 0)
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
+    await badges.nth(0).hover()
+    await expect(page.getByRole('tooltip').first()).not.toContainText('这处引用存疑')
+  })
+})

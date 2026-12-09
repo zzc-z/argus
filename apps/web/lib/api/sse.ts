@@ -247,6 +247,11 @@ export interface UnsupportedV {
   sentence: string
   /** 模型给的中文理由，一句话。 */
   reason: string
+  /**
+   * 哪条通道判的：`llm` = 模型判定；`numeric` = 确定性数字通道（数字对不上）。
+   * 旧数据没有这个字段，按 `llm` 处理。
+   */
+  channel?: 'llm' | 'numeric'
 }
 
 /**
@@ -266,6 +271,11 @@ export interface FaithfulnessEventV {
   missing: number[]
   skipped: boolean
   reason: string
+  /**
+   * 剪过多余角标后的**整篇正文**（后端 `prune.prune_redundant_markers`）。
+   * 有值时前端整篇替换已流式收到的正文——否则当次页面与重开后（读落盘正文）不一样。
+   */
+  revised_content?: string | null
 }
 
 /** `type: "error"` —— 开流之后的错误。SSE 的 HTTP 头早已发出，只能靠事件。 */

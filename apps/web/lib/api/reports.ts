@@ -13,6 +13,7 @@
  */
 
 import { apiFetch } from './client'
+import type { FaithfulnessEventV } from './sse'
 
 /** 报告引用的一个切片。与后端 `ReportCitationV` 一一对应。 */
 export interface ReportCitationV {
@@ -91,6 +92,8 @@ export interface ReportDetailV extends ReportSummaryV {
   /** 正文 markdown 原文。 */
   content: string
   citations: ReportCitationV[]
+  /** 引用校验结论（BE-20）。null / 缺省 = 当时没存——不等于「全部有据」。 */
+  faithfulness?: FaithfulnessEventV | null
 }
 
 /** 报告列表响应。`total` 是全量计数（不是本页条数）。 */
