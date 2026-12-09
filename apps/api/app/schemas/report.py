@@ -165,6 +165,22 @@ class ReportDetailV(ReportSummaryV):
     )
 
 
+class DoubtFixRequest(BaseModel):
+    """要修正的那一处存疑：``(脚注号, 变体序号)``，与 ``UnsupportedItemV`` 同一个 key。"""
+
+    footnote: int = Field(ge=1)
+    variant: int = Field(ge=0)
+
+
+class DoubtFixResponse(BaseModel):
+    """``fixed`` 为 False 时正文与结论都没变，``reason`` 说明为什么。"""
+
+    fixed: bool
+    reason: str = ""
+    content: str
+    faithfulness: FaithfulnessV
+
+
 class ReportListResponse(BaseModel):
     """报告列表。``total`` 是全量计数，供前端算页码。"""
 
@@ -175,6 +191,8 @@ class ReportListResponse(BaseModel):
 
 
 __all__ = [
+    "DoubtFixRequest",
+    "DoubtFixResponse",
     "FaithfulnessV",
     "ReportCitationV",
     "ReportDetailV",

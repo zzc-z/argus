@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 _Occurrences = dict[tuple[int, int], tuple[int, int]]
 
 
-def _occurrences(text: str, spans: list[tuple[int, int]]) -> _Occurrences:
+def marker_occurrences(text: str, spans: list[tuple[int, int]]) -> _Occurrences:
     """按 ``extract_cited_sentences`` 的编号方式，给每一处角标定位到句子。"""
     variants: dict[int, int] = {}
     result: _Occurrences = {}
@@ -69,7 +69,7 @@ def prune_redundant_markers(
     if report.skipped or not report.unsupported:
         return text, report
     spans = sentence_spans(text)
-    occ = _occurrences(text, spans)
+    occ = marker_occurrences(text, spans)
     dropped = _redundant(report, occ)
     if not dropped:
         return text, report
@@ -94,7 +94,7 @@ def prune_redundant_markers(
 
     new_variant = {
         (number, index, k): variant
-        for (number, variant), (index, k) in _occurrences(new_text, new_spans).items()
+        for (number, variant), (index, k) in marker_occurrences(new_text, new_spans).items()
     }
     remaining = [
         _realign(

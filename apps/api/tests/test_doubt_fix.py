@@ -1,0 +1,155 @@
+"""存疑句「修正」（TODO-backend BE-22）的服务层测试。
+
+改写与复核都换成替身：这里测的是**定位、格式校验、替换、结论重算**，
+不是模型改得好不好。
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from app.services import doubt_fix
+from app.services.credentials import resolve_env_credentials
+from app.services.doubt_fix import DoubtNotFixableError, DoubtNotFoundError, fix_doubt
+from app.services.faithfulness import FaithfulnessReport, Unsupported
+
+_CREDS = resolve_env_credentials()
+
+_CONTENT = "## 结论\n\n- 甲公司营收翻倍且利润创新高[1]。乙公司持平[2]。\n- 丙说法[1]。"
+_SOURCES = {1: "甲公司营收翻倍。丙说法成立。", 2: "乙公司营收持平。"}
+
+
+def _verdict(*unsupported: dict[str, object]) -> dict[str, object]:
+    return {
+        "checked": 3,
+        "supported": 3 - len(unsupported),
+        "unsupported": list(unsupported),
+        "missing": [],
+        "skipped": False,
+        "reason": "",
+    }
+
+
+_DOUBT_1 = {
+    "footnote": 1,
+    "variant": 0,
+    "sentence": "- 甲公司营收翻倍且利润创新高[1]。",
+    "reason": "原文没提利润",
+    "channel": "llm",
+}
+_DOUBT_3 = {
+    "footnote": 1,
+    "variant": 1,
+    "sentence": "- 丙说法[1]。",
+    "reason": "R",
+    "channel": "llm",
+}
+
+
+async def _passing(*_args: Any) -> FaithfulnessReport:
+    return FaithfulnessReport(checked=1, supported=1, unsupported=[], missing=[], skipped=False)
+
+
+async def _failing(_client: Any, text: str, *_args: Any) -> FaithfulnessReport:
+    return FaithfulnessReport(
+        checked=1,
+        supported=0,
+        unsupported=[Unsupported(footnote=1, variant=0, sentence=text, reason="仍不符")],
+        missing=[],
+        skipped=False,
+    )
+
+
+def _rewrite_to(text: str) -> Any:
+    calls: list[dict[str, object]] = []
+
+    async def rewrite(_client: Any, _creds: Any, **kwargs: object) -> str:
+        calls.append(kwargs)
+        return text
+
+    rewrite.calls = calls  # type: ignore[attr-defined]
+    return rewrite
+
+
+async def _fix(**overrides: Any) -> doubt_fix.FixOutcome:
+    params: dict[str, Any] = {
+        "content": _CONTENT,
+        "faithfulness": _verdict(_DOUBT_1, _DOUBT_3),
+        "sources": _SOURCES,
+        "footnote": 1,
+        "variant": 0,
+    }
+    return await fix_doubt(object(), _CREDS, **{**params, **overrides})  # type: ignore[arg-type]
+
+
+async def test_passing_rewrite_replaces_only_that_sentence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rewrite = _rewrite_to("甲公司营收翻倍[1]。")
+    monkeypatch.setattr(doubt_fix, "_rewrite", rewrite)
+    monkeypatch.setattr(doubt_fix, "verify_citations", _passing)
+
+    outcome = await _fix()
+
+    assert outcome.fixed is True
+    # 列表符号留着，其余句子一字不动。
+    assert outcome.content == "## 结论\n\n- 甲公司营收翻倍[1]。乙公司持平[2]。\n- 丙说法[1]。"
+    # 模型看到的是去掉列表符号的句子与这一句引用的原文。
+    # 句号后没跟角标时句号不在切出的句子里，模型补的句号要剥掉（不能变成「。。」）。
+    assert rewrite.calls[0]["sentence"] == "甲公司营收翻倍且利润创新高[1]"
+    assert rewrite.calls[0]["sources"] == {1: _SOURCES[1]}
+    # 这一句的存疑去掉、记为有据；别处的存疑保留。
+    assert outcome.faithfulness["supported"] == 2
+    assert outcome.faithfulness["checked"] == 3
+    assert outcome.faithfulness["unsupported"] == [_DOUBT_3]
+
+
+async def test_rewrite_still_unsupported_changes_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(doubt_fix, "_rewrite", _rewrite_to("甲公司营收翻倍且利润也高[1]。"))
+    monkeypatch.setattr(doubt_fix, "verify_citations", _failing)
+
+    outcome = await _fix()
+
+    assert outcome.fixed is False
+    assert outcome.content == _CONTENT
+    assert outcome.faithfulness == _verdict(_DOUBT_1, _DOUBT_3)
+    assert outcome.reason
+
+
+@pytest.mark.parametrize(
+    "rewritten",
+    [
+        "甲公司营收翻倍。",  # 丢了角标
+        "甲公司营收翻倍[1][2]。",  # 多了角标
+        "甲公司营收翻倍[1]。利润另说[1]。",  # 变成两句
+        "",  # 空
+    ],
+)
+async def test_malformed_rewrite_is_rejected_without_reverify(
+    monkeypatch: pytest.MonkeyPatch, rewritten: str
+) -> None:
+    async def must_not_verify(*_args: Any) -> Any:
+        raise AssertionError("格式不对就不该再花一次复核")
+
+    monkeypatch.setattr(doubt_fix, "_rewrite", _rewrite_to(rewritten))
+    monkeypatch.setattr(doubt_fix, "verify_citations", must_not_verify)
+
+    outcome = await _fix()
+
+    assert outcome.fixed is False
+    assert outcome.content == _CONTENT
+
+
+async def test_numeric_doubt_is_not_fixable() -> None:
+    numeric = {**_DOUBT_1, "channel": "numeric"}
+    with pytest.raises(DoubtNotFixableError):
+        await _fix(faithfulness=_verdict(numeric))
+
+
+async def test_unknown_doubt_is_not_found() -> None:
+    with pytest.raises(DoubtNotFoundError):
+        await _fix(footnote=2, variant=0)

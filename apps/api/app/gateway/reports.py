@@ -1,8 +1,9 @@
 """研究报告路由。
 
-**正文不能改**：报告由 ``run_agent`` 在跑完时落盘（那时正文、引用、
+**正文不能手动改**：报告由 ``run_agent`` 在跑完时落盘（那时正文、引用、
 token 用量都在手上）。这一层不提供「手动保存」或「编辑正文」，那属于
-W3 的协作场景。
+W3 的协作场景。唯一的例外是存疑句「修正」（``POST /{id}/doubts/fix``）：
+用户点名一句，模型改写、复核通过才替换那一句（``services/doubt_fix.py``）。
 
 **元数据可以改**：改名、置顶都是对**已落盘**的报告打标记，不碰正文。
 """
@@ -10,6 +11,7 @@ W3 的协作场景。
 from datetime import UTC, datetime
 from typing import Annotated
 
+from anthropic import APIError
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +21,8 @@ from app.gateway.deps import CurrentUser
 from app.models.report import Report, ReportSource
 from app.models.source import DocumentChunk, Source
 from app.schemas.report import (
+    DoubtFixRequest,
+    DoubtFixResponse,
     FaithfulnessV,
     ReportCitationV,
     ReportDetailV,
@@ -27,7 +31,11 @@ from app.schemas.report import (
     ReportSummaryV,
 )
 from app.services.citation import EXCERPT_CHARS
+from app.services.credentials import resolve_credentials
+from app.services.doubt_fix import DoubtNotFixableError, DoubtNotFoundError, fix_doubt
+from app.services.errors import classify_llm_error
 from app.services.grouping import version_label
+from app.services.llm import LLMNotConfiguredError, get_anthropic_client
 
 router = APIRouter(prefix="/api/v1/reports", tags=["reports"])
 
@@ -195,16 +203,74 @@ async def delete_report(report_id: int, user: CurrentUser, db: DbSession) -> Non
     await db.commit()
 
 
+@router.post("/{report_id}/doubts/fix", response_model=DoubtFixResponse, summary="修正一句存疑")
+async def fix_report_doubt(
+    report_id: int, payload: DoubtFixRequest, user: CurrentUser, db: DbSession
+) -> DoubtFixResponse:
+    """把一处存疑所在的句子收窄到原文支撑的程度，复核通过才替换并落库。
+
+    - 没存校验结论（旧报告）→ 409：无从知道哪句存疑
+    - 结论里没有这一处 / 已对不上正文 → 404
+    - 数字通道判出的 → 422：不提供修正
+    - 复核没过 → 200 + ``fixed=false``，正文不变
+    - 模型调用失败 → 502，``detail`` 是分类后的文案（``classify_llm_error``）
+    """
+    report = await _owned(db, report_id, user.id)
+    if report.faithfulness is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "这份报告没有保存引用校验结论")
+    sources = await _load_source_texts(db, report.id)
+    try:
+        credentials = await resolve_credentials(db, user.id)
+        outcome = await fix_doubt(
+            get_anthropic_client(credentials),
+            credentials,
+            content=report.content,
+            faithfulness=report.faithfulness,
+            sources=sources,
+            footnote=payload.footnote,
+            variant=payload.variant,
+        )
+    except DoubtNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "这一处存疑已不存在") from exc
+    except DoubtNotFixableError as exc:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "数字不一致的存疑不提供自动修正"
+        ) from exc
+    except (APIError, LLMNotConfiguredError) as exc:
+        classified = classify_llm_error(exc)
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, classified.message) from exc
+
+    if outcome.fixed:
+        # 角标编号不变（doubt_fix 校验过），report_sources.cite_count 不用重算。
+        report.content = outcome.content
+        report.faithfulness = outcome.faithfulness
+        await db.commit()
+    return DoubtFixResponse(
+        fixed=outcome.fixed,
+        reason=outcome.reason,
+        content=outcome.content,
+        faithfulness=FaithfulnessV.model_validate(outcome.faithfulness),
+    )
+
+
 # ── 内部 ───────────────────────────────────────────────────
+async def _load_source_texts(db: AsyncSession, report_id: int) -> dict[int, str]:
+    """``角标号 -> 切片全文``。切片已被删的编号不在结果里。"""
+    rows = await db.execute(
+        select(ReportSource.n, DocumentChunk.content)
+        .join(DocumentChunk, DocumentChunk.id == ReportSource.chunk_id)
+        .where(ReportSource.report_id == report_id)
+    )
+    return dict(rows.all())
+
+
 async def _summary(db: AsyncSession, report: Report) -> ReportSummaryV:
     """把一份报告转成摘要响应（含引用数）。
 
     引用数用**标量子查询**带出来——与列表端点同一套口径。
     """
     count = await db.scalar(
-        select(func.count())
-        .select_from(ReportSource)
-        .where(ReportSource.report_id == report.id)
+        select(func.count()).select_from(ReportSource).where(ReportSource.report_id == report.id)
     )
     return ReportSummaryV(
         **ReportSummaryV.model_validate(report).model_dump(exclude={"citation_count"}),

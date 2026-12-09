@@ -1342,7 +1342,13 @@ async def test_read_report_returns_saved_verdict_or_null(
     verdict = {
         **_VERDICT,
         "unsupported": [
-            {"footnote": 2, "variant": 0, "sentence": "甲说法[1][2]", "reason": "R", "channel": "llm"}
+            {
+                "footnote": 2,
+                "variant": 0,
+                "sentence": "甲说法[1][2]",
+                "reason": "R",
+                "channel": "llm",
+            }
         ],
     }
     old = Report(user_id=user.id, question="旧", content="旧正文", session_id="s-old")
@@ -1355,3 +1361,126 @@ async def test_read_report_returns_saved_verdict_or_null(
     assert body["faithfulness"]["unsupported"][0]["sentence"] == "甲说法[1][2]"
     assert body["faithfulness"]["unsupported"][0]["channel"] == "llm"
     assert client.get(f"/api/v1/reports/{old.id}").json()["faithfulness"] is None
+
+
+# ── 存疑句修正（BE-22）────────────────────────────────────
+
+_FIX_DOUBT = {
+    "footnote": 2,
+    "variant": 0,
+    "sentence": "甲说法[1][2]。",
+    "reason": "R",
+    "channel": "llm",
+}
+
+
+async def _fake_rewrite_ok(*_args: Any, **_kwargs: Any) -> str:
+    return "甲说法收窄[1][2]。"
+
+
+async def _fake_verify_ok(*_args: Any) -> Any:
+    from app.services.faithfulness import FaithfulnessReport
+
+    return FaithfulnessReport(checked=2, supported=2, unsupported=[], missing=[], skipped=False)
+
+
+async def test_fix_doubt_rewrites_and_persists(
+    db_session: AsyncSession, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import doubt_fix
+
+    user, report, _first, _second = await _report_citing_two_chunks(db_session)
+    report.faithfulness = {**_VERDICT, "checked": 2, "unsupported": [_FIX_DOUBT]}
+    await db_session.commit()
+    monkeypatch.setattr(doubt_fix, "_rewrite", _fake_rewrite_ok)
+    monkeypatch.setattr(doubt_fix, "verify_citations", _fake_verify_ok)
+
+    _auth(client, user)
+    resp = client.post(
+        f"/api/v1/reports/{report.id}/doubts/fix", json={"footnote": 2, "variant": 0}
+    )
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["fixed"] is True
+    assert body["content"] == "甲说法收窄[1][2]。"
+    assert body["faithfulness"]["unsupported"] == []
+    assert body["faithfulness"]["supported"] == 2
+    await db_session.refresh(report)
+    assert report.content == "甲说法收窄[1][2]。"
+    assert report.faithfulness is not None
+    assert report.faithfulness["unsupported"] == []
+
+
+async def test_fix_doubt_that_still_fails_leaves_report_alone(
+    db_session: AsyncSession, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import doubt_fix
+    from app.services.faithfulness import FaithfulnessReport, Unsupported
+
+    async def still_bad(_client: Any, text: str, *_args: Any) -> FaithfulnessReport:
+        return FaithfulnessReport(
+            checked=2,
+            supported=1,
+            unsupported=[Unsupported(footnote=2, variant=0, sentence=text, reason="X")],
+            missing=[],
+            skipped=False,
+        )
+
+    user, report, _first, _second = await _report_citing_two_chunks(db_session)
+    verdict = {**_VERDICT, "checked": 2, "unsupported": [_FIX_DOUBT]}
+    report.faithfulness = verdict
+    await db_session.commit()
+    monkeypatch.setattr(doubt_fix, "_rewrite", _fake_rewrite_ok)
+    monkeypatch.setattr(doubt_fix, "verify_citations", still_bad)
+
+    _auth(client, user)
+    body = client.post(
+        f"/api/v1/reports/{report.id}/doubts/fix", json={"footnote": 2, "variant": 0}
+    ).json()
+
+    assert body["fixed"] is False
+    assert body["reason"]
+    assert body["content"] == "甲说法[1][2]。"
+    await db_session.refresh(report)
+    assert report.content == "甲说法[1][2]。"
+    assert report.faithfulness == verdict
+
+
+async def test_fix_doubt_needs_saved_verdict(db_session: AsyncSession, client: TestClient) -> None:
+    user, report, _first, _second = await _report_citing_two_chunks(db_session)
+    _auth(client, user)
+    resp = client.post(
+        f"/api/v1/reports/{report.id}/doubts/fix", json={"footnote": 2, "variant": 0}
+    )
+    assert resp.status_code == 409
+
+
+async def test_fix_doubt_rejects_numeric_and_unknown(
+    db_session: AsyncSession, client: TestClient
+) -> None:
+    user, report, _first, _second = await _report_citing_two_chunks(db_session)
+    report.faithfulness = {
+        **_VERDICT,
+        "checked": 2,
+        "unsupported": [{**_FIX_DOUBT, "channel": "numeric"}],
+    }
+    await db_session.commit()
+    _auth(client, user)
+    url = f"/api/v1/reports/{report.id}/doubts/fix"
+    assert client.post(url, json={"footnote": 2, "variant": 0}).status_code == 422
+    assert client.post(url, json={"footnote": 1, "variant": 0}).status_code == 404
+
+
+async def test_fix_doubt_on_other_users_report_is_404(
+    db_session: AsyncSession, client: TestClient
+) -> None:
+    _user_a, report, _first, _second = await _report_citing_two_chunks(db_session)
+    report.faithfulness = {**_VERDICT, "checked": 2, "unsupported": [_FIX_DOUBT]}
+    await db_session.commit()
+    other = await _user(db_session, "other@fix.test")
+    _auth(client, other)
+    resp = client.post(
+        f"/api/v1/reports/{report.id}/doubts/fix", json={"footnote": 2, "variant": 0}
+    )
+    assert resp.status_code == 404
