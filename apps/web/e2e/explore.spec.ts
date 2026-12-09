@@ -600,6 +600,44 @@ test.describe('存疑句修正（BE-22）', () => {
     await expect(page.getByRole('article')).toContainText('第二处说法存疑。')
   })
 
+  test('复核没过后卡片收起再打开，原因还在', async ({ page, api }) => {
+    api.handlers[mockKey('GET', '/api/v1/reports/:report_id')] = json(reportWith([doubt]))
+    api.handlers[mockKey('GET', '/api/v1/sources/11/chunks')] = json(CHUNKS)
+    api.handlers[mockKey('POST', '/api/v1/reports/78/doubts/fix')] = json({
+      fixed: false,
+      reason: '改写后仍无法在原文中找到支持，原文未改',
+      content: '第一处说法有依据。[1]\n\n第二处说法存疑。[1]',
+      faithfulness: fixVerdict([doubt]),
+    })
+
+    await page.goto('/report/78')
+    const badge = page.getByRole('button', { name: '引用 1' }).nth(1)
+    await badge.hover()
+    await page.getByRole('button', { name: '修正这句' }).click()
+    await expect(page.getByRole('tooltip').first()).toContainText('改写后仍无法在原文中找到支持')
+
+    await page.mouse.move(0, 0)
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
+    await badge.hover()
+    await expect(page.getByRole('tooltip').first()).toContainText('改写后仍无法在原文中找到支持')
+  })
+
+  test('键盘：聚焦角标后按 Tab 进入卡片里的「修正这句」，Esc 收起回到角标', async ({ page, api }) => {
+    api.handlers[mockKey('GET', '/api/v1/reports/:report_id')] = json(reportWith([doubt]))
+    api.handlers[mockKey('GET', '/api/v1/sources/11/chunks')] = json(CHUNKS)
+
+    await page.goto('/report/78')
+    const badge = page.getByRole('button', { name: '引用 1' }).nth(1)
+    await badge.focus()
+    await expect(page.getByRole('tooltip').first()).toContainText('这处引用存疑')
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('button', { name: '修正这句' })).toBeFocused()
+
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
+    await expect(badge).toBeFocused()
+  })
+
   test('表格行里的存疑没有修正按钮', async ({ page, api }) => {
     api.handlers[mockKey('GET', '/api/v1/reports/:report_id')] = json({
       ...reportWith([{ ...doubt, variant: 0, sentence: '| 营收 | 翻倍且创新高[1] |' }]),
