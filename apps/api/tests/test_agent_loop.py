@@ -1087,3 +1087,131 @@ async def test_final_turn_preamble_is_not_persisted(
     assert persisted, "报告没落盘"
     assert "I'll research" not in persisted[0], persisted[0][:80]
     assert "结论" in persisted[0]
+
+
+def _stub_chunked_turns(
+    monkeypatch: pytest.MonkeyPatch,
+    script: list[tuple[list[str], TurnResult]],
+) -> None:
+    """同 :func:`_stub_turns`，但正文按给定切片**分多片**吐出——模拟真实的打字机流。
+
+    ``_stub_turns`` 一次吐完整段，测不到「开场白分好几片才到齐」的缓冲逻辑。
+    """
+    remaining = list(script)
+
+    async def _fake_run_turn(
+        client: Any,
+        messages: list[dict[str, Any]],
+        tools: Any,
+        *args,
+    ) -> AsyncIterator[TurnChunk]:
+        if not remaining:
+            raise AssertionError("agent 调用轮数超出脚本预期")
+        pieces, result = remaining.pop(0)
+        for piece in pieces:
+            yield TurnChunk(kind="text", text=piece)
+        yield TurnChunk(kind="result", result=result)
+
+    monkeypatch.setattr(agent_module, "_run_turn", _fake_run_turn)
+
+
+def _screen_text(events: list[AgentEvent]) -> str:
+    """按前端的规则回放 DeltaEvent，得到用户屏幕上最后看到的正文。
+
+    reset 保留前 ``reset_keep_chars`` 个字再继续收——与前端 streamedText 一致。
+    """
+    text = ""
+    for e in events:
+        if not isinstance(e, DeltaEvent):
+            continue
+        if e.reset:
+            text = text[: e.reset_keep_chars]
+        text += e.text
+    return text
+
+
+def _capture_persist(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    persisted: list[str] = []
+
+    async def _fake_persist(**kwargs: Any) -> Any:
+        persisted.append(kwargs.get("content", ""))
+        return None
+
+    monkeypatch.setattr("app.services.agent.persist_report", _fake_persist)
+    return persisted
+
+
+async def test_first_turn_preamble_before_tool_call_is_dropped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """**第一轮**调工具前那句「I'll research …」不落盘、不留在屏幕上。
+
+    2026-12-09 第二轮研究测试：报告 4、5、8 开头仍有开场白。它不在最终轮——
+    模型先写一句就去调工具，而落盘正文是每轮文字的拼接，剥除只看得见
+    「开场白 + 正文」同在一轮的情况。
+    """
+    persisted = _capture_persist(monkeypatch)
+    script = [
+        _turn(text="I'll research this policy document.", tool_calls=[_tool_call()]),
+        _turn(text="# 标题\n\n## 结论\n\n正文。"),
+    ]
+    _stub_turns(monkeypatch, script)
+
+    events = await _collect()
+
+    assert persisted, "报告没落盘"
+    assert "I'll research" not in persisted[0], persisted[0][:80]
+    assert persisted[0].startswith("# 标题"), persisted[0][:80]
+    assert "I'll research" not in _screen_text(events)
+
+
+async def test_first_turn_with_real_content_before_tool_call_is_kept(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """第一轮先写了**正文**再调工具时，正文照样落盘（崩溃落盘测试守的那条不能破）。"""
+    persisted = _capture_persist(monkeypatch)
+    script = [
+        _turn(text="## 结论\n\n先给结论：不是。", tool_calls=[_tool_call()]),
+        _turn(text="补充依据。"),
+    ]
+    _stub_turns(monkeypatch, script)
+
+    await _collect()
+
+    assert persisted and "先给结论：不是。" in persisted[0]
+
+
+async def test_final_turn_preamble_split_across_chunks_is_never_shown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """开场白分多片到达时，屏幕上**任何时刻**都不出现它。
+
+    旧实现第二片一到就拿第一片单独判定（``final=True``），根本没累积——
+    「I'll resea」判不出是开场白，原样发了出去。
+    """
+    persisted = _capture_persist(monkeypatch)
+    text = "I'll research this for you.\n## 结论\n\n答案。"
+    script = [
+        ([], _turn(tool_calls=[_tool_call()])),
+        (["I'll resea", "rch this for you.", "\n## 结论", "\n\n答案。"], _turn(text=text)),
+    ]
+    _stub_chunked_turns(monkeypatch, script)
+
+    events = await _collect()
+
+    shown = "".join(e.text for e in events if isinstance(e, DeltaEvent))
+    assert "I'll" not in shown, shown[:80]
+    assert "答案。" in shown
+    assert persisted and persisted[0].startswith("## 结论"), persisted[0][:80]
+
+
+def test_split_preamble_waits_when_chunk_ends_inside_a_heading_marker() -> None:
+    """切片恰好停在 ``\\n#`` 时不能提前判「不是开场白」——``#`` 后面可能是 ``# `` 或 ``## ``。"""
+    from app.services.preamble import split_preamble
+
+    _body, _stripped, decided = split_preamble("I'll research this policy document.\n#")
+    assert decided is False
+    body, stripped, decided = split_preamble("I'll research this policy document.\n# 标题")
+    assert decided is True
+    assert stripped == "I'll research this policy document."
+    assert body == "# 标题"
