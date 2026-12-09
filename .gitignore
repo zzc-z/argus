@@ -102,3 +102,8 @@ now-*.png
 # 注入 dev cookie 的取证脚本（文件头自己写着「用完删除」）。
 .oil-ui/
 .oil-*.py
+
+# 研究测试的原始资料与抓取原文：第三方版权内容、近 10 MB 二进制。
+# 出处列在同目录的 questions.md，需要时按出处重新下载。
+docs/test-runs/*/sources/
+docs/test-runs/*/raw/
