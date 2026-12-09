@@ -436,7 +436,23 @@ def _recall_label(hit: Retrieved) -> str:
 # 2024——那是个没人引用的编号，会让校验报告里凭空多一条「引用缺失」。
 
 _FOOTNOTE_RE = re.compile(r"\[(\d{1,3}(?:\s*,\s*\d{1,3})*)\]")
-_SENTENCE_SPLIT_RE = re.compile(r"[。！？\n]+")
+
+# 一句话：句子主体 +（可选）「句末标点 + 收尾的粗体/引号/括号 + 紧跟的角标」。
+#
+# 模型的中文习惯是**句号后接角标**（「……很长。[1]」「**结论。**[3]」）。
+# 按句号直接切会把 [1] 归给**下一句**，段末时句子只剩「[1]」——校验拿错
+# 句子判，误报存疑（2026-12-09 第二轮：302 个角标里 22 个是这种写法）。
+#
+# 句末后面**没有**角标时不吞标点，句子与旧切法一致（「A 成立[1]。」→「A 成立[1]」）。
+_SENTENCE_RE = re.compile(
+    r"[^。！？\n]+"
+    r"(?:[。！？]+(?:\*\*|[”’」』）)])*(?:\s*\[\d{1,3}(?:\s*,\s*\d{1,3})*\])+)?"
+)
+
+
+def _sentences(text: str) -> list[str]:
+    """按句切分，句号后紧跟的角标归前一句。"""
+    return [m.group().strip() for m in _SENTENCE_RE.finditer(text) if m.group().strip()]
 
 
 def extract_cited_sentences(text: str) -> dict[int, list[str]]:
@@ -446,10 +462,7 @@ def extract_cited_sentences(text: str) -> dict[int, list[str]]:
     出现在每个编号下——**这句话确实同时引用了多条资料**，两两都要校验。
     """
     result: dict[int, list[str]] = {}
-    for sentence in _SENTENCE_SPLIT_RE.split(text):
-        sentence = sentence.strip()
-        if not sentence:
-            continue
+    for sentence in _sentences(text):
         for group in _FOOTNOTE_RE.findall(sentence):
             for raw in group.split(","):
                 number = int(raw.strip())
@@ -485,7 +498,7 @@ def count_citation_markers(text: str) -> dict[int, int]:
     复用 :func:`extract_cited_sentences` 的同一套正则，避免两处规则漂移。
     """
     counts: dict[int, int] = {}
-    for sentence in _SENTENCE_SPLIT_RE.split(text):
+    for sentence in _sentences(text):
         for group in _FOOTNOTE_RE.findall(sentence):
             for raw in group.split(","):
                 counts[int(raw.strip())] = counts.get(int(raw.strip()), 0) + 1
