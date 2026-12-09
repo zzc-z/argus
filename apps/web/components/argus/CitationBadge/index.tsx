@@ -1,7 +1,15 @@
 'use client'
 
 import { AnimatePresence, m } from 'motion/react'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslations } from 'use-intl'
 
@@ -26,7 +34,9 @@ import { EASE } from '@/lib/motion'
  * - 鼠标离开 160ms 后才收起：从角标移进卡片要经过 10px 空隙，立即收会闪掉，
  *   卡片里的「打开原文」就点不到了
  *
- * 键盘可达：聚焦时同样弹出（设计规范「键盘聚焦角标时同样弹出」）。
+ * 键盘可达：聚焦时同样弹出（设计规范「键盘聚焦角标时同样弹出」）。卡片挂在 body 末尾，
+ * Tab 顺序里它在整页最后——所以 Tab 由这里接管：角标上按 Tab 进卡片，卡片最后一个
+ * 可聚焦元素上按 Tab 回到角标之后，Shift+Tab 从卡片第一个元素回到角标，Esc 收起回到角标。
  */
 
 export interface CitationBadgeProps {
@@ -43,6 +53,9 @@ export interface CitationBadgeProps {
   /** 展开 / 收起时通知调用方——正文用它给被引句子铺荧光笔底色。 */
   onOpenChange?: (open: boolean) => void
 }
+
+/** 卡片里可以 Tab 到的元素。 */
+const FOCUSABLE = 'a[href], button:not([disabled])'
 
 /** 收起延迟（画板 closeCite 的 160ms）。 */
 const CLOSE_DELAY_MS = 160
@@ -104,6 +117,35 @@ export function CitationBadge({
     }, CLOSE_DELAY_MS)
   }
 
+  const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    const button = buttonRef.current
+    const card = cardRef.current
+    if (!open || !button || !card) return
+    if (event.key === 'Escape') {
+      // 先把焦点还给角标（会触发 show），再收起——同一事件里批量更新，后者生效。
+      button.focus()
+      if (timer.current !== null) clearTimeout(timer.current)
+      timer.current = null
+      setOpen(false)
+      onOpenChangeRef.current?.(false)
+      return
+    }
+    if (event.key !== 'Tab') return
+    const items = [...card.querySelectorAll<HTMLElement>(FOCUSABLE)]
+    const first = items.at(0)
+    if (!first) return
+    if (event.target === button && !event.shiftKey) {
+      event.preventDefault()
+      first.focus()
+    } else if (event.target === first && event.shiftKey) {
+      event.preventDefault()
+      button.focus()
+    } else if (event.target === items.at(-1) && !event.shiftKey) {
+      // 不拦默认行为：焦点先回到角标，浏览器再从角标往后走一格。
+      button.focus()
+    }
+  }
+
   const tone = toneOf(doubtful, open)
 
   // 挂到 body：React 合成事件仍沿组件树冒泡，鼠标从角标移进卡片时外层的
@@ -119,6 +161,7 @@ export function CitationBadge({
             exit={{ opacity: 0, y: 8 }}
             transition={{ duration: 0.18, ease: EASE }}
             ref={cardRef}
+            onKeyDown={handleKeyDown}
             className="fixed top-0 left-0 z-50 block"
           >
             <span
@@ -147,6 +190,7 @@ export function CitationBadge({
         ref={buttonRef}
         type="button"
         onClick={onClick}
+        onKeyDown={handleKeyDown}
         aria-label={tBadge('label', { n })}
         // oxlint-disable-next-line react-doctor/no-tiny-text -- 画板值：17px 角标里的数字就是 10.5px
         className={`inline-flex h-[17px] w-[17px] items-center justify-center rounded-cite p-0 text-[10.5px] leading-none font-semibold transition-[background-color,box-shadow] duration-(--dur-hover) ${tone}`}

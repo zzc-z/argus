@@ -12,7 +12,7 @@ import type { ReferenceV } from '@/lib/api/sse'
 import { parseBlocks, parseInline, type InlineToken } from '@/lib/markdown/parse'
 
 import { previewTargetOf, type PreviewTarget } from '../../sources'
-import { SourcePopover } from '../SourcePopover'
+import { SourcePopover, type FixState } from '../SourcePopover'
 
 /**
  * 研究报告正文。
@@ -539,6 +539,9 @@ function CiteBadge({ id, citations, onSelect, doubtful, citedText, onOpenChange 
   const votes = useContext(CiteVotesContext)
   const setVotes = useContext(CiteSetVotesContext)
   const setPreview = useContext(CiteSetPreviewContext)
+  // 修正存疑的进度放在角标这层：来源卡收起就卸载，失败原因放卡里会跟着丢。
+  // 每一处角标各自一份——存疑本来就按每一处判。
+  const [fixState, setFixState] = useState<FixState>({ kind: 'idle' })
 
   // 编号对不上引用表时退回裸字符。后端 citation.py 明确说 [n] 只是 prompt
   // 里的软约束，模型可能编造或漏标编号——不能崩，也不能吞掉这个号。
@@ -548,6 +551,18 @@ function CiteBadge({ id, citations, onSelect, doubtful, citedText, onOpenChange 
 
   const { reference } = entry
   const doubt = doubtFor(doubtful?.get(id), citedText)
+  const fix = doubt?.fix
+  const runFix = fix
+    ? async () => {
+        setFixState({ kind: 'pending' })
+        try {
+          const result = await fix()
+          setFixState(result.fixed ? { kind: 'idle' } : { kind: 'failed', message: result.reason })
+        } catch (err) {
+          setFixState({ kind: 'failed', message: err instanceof Error ? err.message : '' })
+        }
+      }
+    : undefined
 
   return (
     <span
@@ -568,7 +583,8 @@ function CiteBadge({ id, citations, onSelect, doubtful, citedText, onOpenChange 
             error={entry.error}
             href={reference.url}
             doubtReason={doubt?.reason}
-            onFixDoubt={doubt?.fix}
+            onFixDoubt={runFix}
+            fixState={fixState}
             citedText={citedText}
             vote={votes[id] ?? null}
             onVote={setVotes ? (next) => setVotes((prev) => ({ ...prev, [id]: next })) : undefined}

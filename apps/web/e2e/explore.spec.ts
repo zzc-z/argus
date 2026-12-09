@@ -622,7 +622,7 @@ test.describe('存疑句修正（BE-22）', () => {
     await expect(page.getByRole('tooltip').first()).toContainText('改写后仍无法在原文中找到支持')
   })
 
-  test('键盘：聚焦角标后按 Tab 进入卡片里的「修正这句」，Esc 收起回到角标', async ({ page, api }) => {
+  test('键盘：聚焦角标后按 Tab 进入卡片、能到「修正这句」，Esc 收起回到角标', async ({ page, api }) => {
     api.handlers[mockKey('GET', '/api/v1/reports/:report_id')] = json(reportWith([doubt]))
     api.handlers[mockKey('GET', '/api/v1/sources/11/chunks')] = json(CHUNKS)
 
@@ -630,8 +630,18 @@ test.describe('存疑句修正（BE-22）', () => {
     const badge = page.getByRole('button', { name: '引用 1' }).nth(1)
     await badge.focus()
     await expect(page.getByRole('tooltip').first()).toContainText('这处引用存疑')
+    // 卡片里第一个可聚焦的是标题（去资料库的链接），其次才是「修正这句」。
+    const title = page.getByRole('tooltip').getByRole('link', { name: /在资料库中查看/ })
+    const fixButton = page.getByRole('button', { name: '修正这句' })
     await page.keyboard.press('Tab')
-    await expect(page.getByRole('button', { name: '修正这句' })).toBeFocused()
+    await expect(title).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(fixButton).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Shift+Tab')
+    await expect(badge).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(title).toBeFocused()
 
     await page.keyboard.press('Escape')
     await expect(page.getByRole('tooltip')).toHaveCount(0)

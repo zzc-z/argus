@@ -10,7 +10,6 @@ import { FeedbackButtons, type FeedbackVote } from '@/components/argus/FeedbackB
 import { InlineTokens, MarkdownBlocks } from '@/components/argus/MarkdownBlocks'
 import { occurrenceKeys } from '@/components/argus/MarkdownBlocks/keys'
 import { SourceIcon } from '@/components/argus/SourceIcon'
-import type { DoubtFixResultV } from '@/lib/api/reports'
 import type { ReferenceV } from '@/lib/api/sse'
 import { formatCalendarDate } from '@/lib/format/date'
 import type { Locale } from '@/lib/i18n/config'
@@ -60,7 +59,9 @@ export interface SourcePopoverProps {
   /** 存疑理由。有值（含空串）= 画存疑卡。 */
   doubtReason?: string
   /** 修正这一处存疑（BE-22）。不传 = 存疑卡不显示「修正这句」。 */
-  onFixDoubt?: () => Promise<DoubtFixResultV>
+  onFixDoubt?: () => void
+  /** 修正的进度与失败原因。由角标持有：卡片一收起就卸载，原因不能跟着丢。 */
+  fixState?: FixState
   /** 当前的点赞点踩。不传 `onVote` 就不显示这组按钮。 */
   vote?: FeedbackVote | null
   onVote?: (next: FeedbackVote | null) => void
@@ -225,6 +226,7 @@ export function SourcePopover({
   href,
   doubtReason,
   onFixDoubt,
+  fixState = FIX_IDLE,
   vote = null,
   onVote,
   onPreview,
@@ -241,6 +243,7 @@ export function SourcePopover({
         href={safeHref}
         onPreview={onPreview}
         onFix={onFixDoubt}
+        fixState={fixState}
       />
     )
   }
@@ -299,12 +302,14 @@ function DoubtCard({
   href,
   onPreview,
   onFix,
+  fixState,
 }: {
   citation: ReferenceV
   reason: string
   href: string | null
   onPreview: (() => void) | undefined
-  onFix: (() => Promise<DoubtFixResultV>) | undefined
+  onFix: (() => void) | undefined
+  fixState: FixState
 }) {
   const t = useTranslations(NAMESPACE)
   const publicSource = isPublicSource(citation)
@@ -331,7 +336,7 @@ function DoubtCard({
       </div>
       <div className="mt-1 text-control">{reason || t('doubtFallback')}</div>
 
-      {onFix ? <FixDoubt onFix={onFix} /> : null}
+      {onFix ? <FixDoubt onFix={onFix} state={fixState} /> : null}
 
       {onPreview || href ? (
         <div className="mt-2.5 flex items-center justify-end gap-3 text-[12px]">
@@ -344,32 +349,22 @@ function DoubtCard({
 }
 
 /** `message` 是后端给的原因（已是用户可读的文案）；没有就在渲染处取兜底文案。 */
-type FixState = { kind: 'idle' } | { kind: 'pending' } | { kind: 'failed'; message: string }
+export type FixState = { kind: 'idle' } | { kind: 'pending' } | { kind: 'failed'; message: string }
+
+const FIX_IDLE: FixState = { kind: 'idle' }
 
 /**
  * 存疑卡里的「修正这句」（BE-22）：后端改写那一句并复核，通过才替换。
  * 成功时页面换掉正文与结论，这一处不再存疑，卡片随之换成普通来源卡；
- * 没过或请求失败时在这里说明，正文不动。
+ * 没过或请求失败时在这里说明，正文不动。请求与状态在角标那层（`ReportBody`）。
  */
-function FixDoubt({ onFix }: { onFix: () => Promise<DoubtFixResultV> }) {
+function FixDoubt({ onFix, state }: { onFix: () => void; state: FixState }) {
   const t = useTranslations(NAMESPACE)
-  const [state, setState] = useState<FixState>({ kind: 'idle' })
-
-  const run = async () => {
-    setState({ kind: 'pending' })
-    try {
-      const result = await onFix()
-      if (!result.fixed) setState({ kind: 'failed', message: result.reason })
-    } catch (err) {
-      setState({ kind: 'failed', message: err instanceof Error ? err.message : '' })
-    }
-  }
-
   return (
     <div className="mt-2.5">
       <button
         type="button"
-        onClick={run}
+        onClick={onFix}
         disabled={state.kind === 'pending'}
         className="h-6 cursor-pointer rounded-pill bg-toolbar-pill px-2.5 text-[12px] text-control shadow-toolbar-pill transition-opacity hover:opacity-85 disabled:cursor-default disabled:opacity-60"
       >
