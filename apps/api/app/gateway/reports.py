@@ -9,11 +9,11 @@ W3 的协作场景。唯一的例外是存疑句「修正」（``POST /{id}/doub
 """
 
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any, cast
 
 from anthropic import APIError
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import CursorResult, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
@@ -211,7 +211,8 @@ async def fix_report_doubt(
 
     - 没存校验结论（旧报告）→ 409：无从知道哪句存疑
     - 结论里没有这一处 / 已对不上正文 → 404
-    - 数字通道判出的 → 422：不提供修正
+    - 数字通道 / 表格行的 → 422：不提供修正
+    - 改写期间报告被别的修正改过 → 409：不拿旧快照覆盖，用户再点一次即可（页面已是新正文）
     - 复核没过 → 200 + ``fixed=false``，正文不变
     - 模型调用失败 → 502，``detail`` 是分类后的文案（``classify_llm_error``）
     """
@@ -219,6 +220,7 @@ async def fix_report_doubt(
     if report.faithfulness is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "这份报告没有保存引用校验结论")
     sources = await _load_source_texts(db, report.id)
+    original_content = report.content
     try:
         credentials = await resolve_credentials(db, user.id)
         outcome = await fix_doubt(
@@ -234,16 +236,24 @@ async def fix_report_doubt(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "这一处存疑已不存在") from exc
     except DoubtNotFixableError as exc:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "数字不一致的存疑不提供自动修正"
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "数字不一致或表格里的存疑不提供自动修正"
         ) from exc
     except (APIError, LLMNotConfiguredError) as exc:
         classified = classify_llm_error(exc)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, classified.message) from exc
 
     if outcome.fixed:
+        # 改写要等几秒，这期间另一处修正可能已经提交：只在正文还是读到的那份时才写，
+        # 否则会拿旧快照把别人的修正盖掉（每次修正都会改正文，比对正文就够）。
         # 角标编号不变（doubt_fix 校验过），report_sources.cite_count 不用重算。
-        report.content = outcome.content
-        report.faithfulness = outcome.faithfulness
+        written = await db.execute(
+            update(Report)
+            .where(Report.id == report.id, Report.content == original_content)
+            .values(content=outcome.content, faithfulness=outcome.faithfulness)
+        )
+        if cast("CursorResult[Any]", written).rowcount == 0:
+            await db.rollback()
+            raise HTTPException(status.HTTP_409_CONFLICT, "报告刚被另一处修正改过，请再点一次")
         await db.commit()
     return DoubtFixResponse(
         fixed=outcome.fixed,

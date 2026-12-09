@@ -10,6 +10,7 @@
 
 - 数字通道（``channel == "numeric"``）判出的：数字对不上是内容错，让模型改
   可能改成另一个错数，那一类留给用户自己判断。
+- 表格行（句子里有 ``|``）：模型改写会丢掉表格结构。
 
 ## 改写的约束（代码校验，不靠提示词）
 
@@ -61,7 +62,7 @@ class DoubtNotFoundError(LookupError):
 
 
 class DoubtNotFixableError(ValueError):
-    """这条存疑不提供修正（数字通道）。"""
+    """这条存疑不提供修正（数字通道、表格行）。"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,14 +90,7 @@ async def fix_doubt(
     模型调用失败（``_rewrite`` 抛出）原样向上抛，由路由层分类成错误码。
     """
     unsupported = cast("list[dict[str, Any]]", faithfulness.get("unsupported") or [])
-    doubt = next(
-        (u for u in unsupported if u.get("footnote") == footnote and u.get("variant") == variant),
-        None,
-    )
-    if doubt is None:
-        raise DoubtNotFoundError
-    if doubt.get("channel") == "numeric":
-        raise DoubtNotFixableError
+    doubt = _fixable_doubt(unsupported, footnote, variant)
 
     spans = sentence_spans(content)
     occ = marker_occurrences(content, spans)
@@ -122,9 +116,11 @@ async def fix_doubt(
         client, credentials, sentence=sentence, reason=str(doubt.get("reason", "")), sources=cited
     )
     rewritten = _LEAD_MARKUP_RE.sub("", rewritten.strip(), count=1)
-    if not sentence.endswith(_TERMINATORS):
-        # 句号后没跟角标时，句号不在切出的这一段里（``citation._SENTENCE_RE``），
-        # 模型却习惯补一个——不剥就成了「……[1]。。」。
+    if content[end : end + 1] in _TERMINATORS:
+        # 句号后没跟角标时，句号不在切出的这一段里、还留在正文上
+        # （``citation._SENTENCE_RE``），模型却习惯补一个——不剥就成了「……[1]。。」。
+        # 只看正文上**真有**句号跟着的情况：「甲成立。[1]」这种句号在段内的，
+        # 剥了就会丢句号（段末）或与下一句粘成一句（段中）。
         rewritten = rewritten.rstrip("".join(_TERMINATORS))
     if (
         "\n" in rewritten
@@ -156,6 +152,24 @@ async def fix_doubt(
         content=new_content,
         faithfulness={**faithfulness, "unsupported": kept, "supported": supported},
     )
+
+
+def _fixable_doubt(
+    unsupported: list[dict[str, Any]], footnote: int, variant: int
+) -> dict[str, Any]:
+    """在校验结论里找这一处存疑；找不到或不提供修正时抛对应的异常。"""
+    doubt = next(
+        (u for u in unsupported if u.get("footnote") == footnote and u.get("variant") == variant),
+        None,
+    )
+    if doubt is None:
+        raise DoubtNotFoundError
+    if doubt.get("channel") == "numeric":
+        raise DoubtNotFixableError
+    if "|" in str(doubt.get("sentence", "")):
+        # 表格行没有句号，整行被切成一「句」——改写会把它变成普通句子、表格就坏了。
+        raise DoubtNotFixableError
+    return doubt
 
 
 async def _rewrite(
