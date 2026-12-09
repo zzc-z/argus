@@ -153,3 +153,33 @@ async def test_numeric_doubt_is_not_fixable() -> None:
 async def test_unknown_doubt_is_not_found() -> None:
     with pytest.raises(DoubtNotFoundError):
         await _fix(footnote=2, variant=0)
+
+
+async def test_table_row_doubt_is_not_fixable() -> None:
+    """表格行没有句号，整行被切成一「句」——改写会把它变成普通句子、表格就坏了。"""
+    content = "| 指标 | 值 |\n|---|---|\n| 营收 | 翻倍且创新高[1] |\n"
+    row = {**_DOUBT_1, "sentence": "| 营收 | 翻倍且创新高[1] |"}
+    with pytest.raises(DoubtNotFixableError):
+        await _fix(content=content, faithfulness=_verdict(row))
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        # 段末：原文的句号在角标前、已在切出的句子里，模型写在角标后也要保住句号。
+        ("甲成立。[1]\n乙。", "甲收窄[1]。\n乙。"),
+        # 段中：同上，且不能与下一句粘成一句（那会被误判成切分变了）。
+        ("甲成立。[1]乙继续。", "甲收窄[1]。乙继续。"),
+    ],
+)
+async def test_period_before_marker_style_keeps_one_period(
+    monkeypatch: pytest.MonkeyPatch, content: str, expected: str
+) -> None:
+    monkeypatch.setattr(doubt_fix, "_rewrite", _rewrite_to("甲收窄[1]。"))
+    monkeypatch.setattr(doubt_fix, "verify_citations", _passing)
+    doubt = {**_DOUBT_1, "sentence": "甲成立。[1]"}
+
+    outcome = await _fix(content=content, faithfulness=_verdict(doubt))
+
+    assert outcome.fixed is True, outcome.reason
+    assert outcome.content == expected

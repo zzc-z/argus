@@ -1484,3 +1484,38 @@ async def test_fix_doubt_on_other_users_report_is_404(
         f"/api/v1/reports/{report.id}/doubts/fix", json={"footnote": 2, "variant": 0}
     )
     assert resp.status_code == 404
+
+
+async def test_fix_doubt_does_not_overwrite_a_concurrent_change(
+    db_session: AsyncSession, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """改写要等几秒；这期间另一处修正先提交了，本次不能拿旧快照把它盖掉。"""
+    from sqlalchemy import update
+
+    from app.services import doubt_fix
+
+    user, report, _first, _second = await _report_citing_two_chunks(db_session)
+    report.faithfulness = {**_VERDICT, "checked": 2, "unsupported": [_FIX_DOUBT]}
+    await db_session.commit()
+    report_id = report.id
+
+    async def rewrite_while_someone_else_commits(*_args: Any, **_kwargs: Any) -> str:
+        await db_session.execute(
+            update(Report).where(Report.id == report_id).values(content="别处先修过[1][2]。")
+        )
+        await db_session.commit()
+        return "甲说法收窄[1][2]。"
+
+    monkeypatch.setattr(doubt_fix, "_rewrite", rewrite_while_someone_else_commits)
+    monkeypatch.setattr(doubt_fix, "verify_citations", _fake_verify_ok)
+
+    _auth(client, user)
+    resp = client.post(
+        f"/api/v1/reports/{report_id}/doubts/fix", json={"footnote": 2, "variant": 0}
+    )
+
+    assert resp.status_code == 409, resp.text
+    db_session.expire_all()
+    stored = await db_session.get(Report, report_id)
+    assert stored is not None
+    assert stored.content == "别处先修过[1][2]。"
