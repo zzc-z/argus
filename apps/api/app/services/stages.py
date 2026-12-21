@@ -58,6 +58,7 @@ from app.services.errors import (
     classify_llm_error,
 )
 from app.services.llm import fallback_models
+from app.services.model_params import short_call_params
 from app.services.stream import NodeEvent
 
 if TYPE_CHECKING:
@@ -444,19 +445,19 @@ async def _call_structured(
     的顺序换模型重试。这是业界模型路由的标准做法：主模型不可用时
     自动切备胎，而不是让用户看错误。
 
-    **只换模型，不换 prompt**——重试的是同一个请求，
-    所以备胎模型拿到的上下文与主模型完全一致。
+    **只换模型，不换 prompt**——备胎模型拿到的上下文与主模型完全一致。
+    输出上限与 effort 随模型而定（见 ``model_params.short_call_params``），
+    所以每个候选各自拼请求。
     """
-    request: dict[str, Any] = {
-        "model": model,
-        "max_tokens": MAX_STAGE_TOKENS,
-        "system": system,
-        "messages": [{"role": "user", "content": user_prompt}],
-    }
     candidates = [model, *fallback_models(credentials)]
     last_exc: Exception | None = None
     for candidate in candidates:
-        request["model"] = candidate
+        request: dict[str, Any] = {
+            "model": candidate,
+            "system": system,
+            "messages": [{"role": "user", "content": user_prompt}],
+            **short_call_params(candidate, MAX_STAGE_TOKENS),
+        }
         try:
             final = await client.messages.create(**cast("Any", request))
         except Exception as exc:

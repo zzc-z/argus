@@ -53,6 +53,7 @@ from app.services.citation import (
 )
 from app.services.credentials import ResolvedCredentials
 from app.services.llm import model_for
+from app.services.model_params import short_call_params
 from app.services.numeric_check import check_numeric_consistency
 
 if TYPE_CHECKING:
@@ -441,16 +442,16 @@ async def verify_citations(
             skipped=False,
         )
     max_tokens = max(2048, expected_count * 300)
+    # 走**统一路由**（``llm.model_for``），不自己读配置。
+    #
+    # 早先这里直接读 ``anthropic_critic_model or anthropic_complex_model``，
+    # 绕过了 stages 的路由——那意味着有人设了
+    # ``ANTHROPIC_WRITER_MODEL=claude-sonnet-5`` 时，judge 与 writer
+    # 会静默变成同模型，自偏好偏差让通过率系统性偏高，而代码层面
+    # 没有任何提示。现在统一路由 + 启动即断言（见 llm.assert_distinct_...）。
+    model = model_for(credentials, "critic")
     request: dict[str, Any] = {
-        # 走**统一路由**（``llm.model_for``），不自己读配置。
-        #
-        # 早先这里直接读 ``anthropic_critic_model or anthropic_complex_model``，
-        # 绕过了 stages 的路由——那意味着有人设了
-        # ``ANTHROPIC_WRITER_MODEL=claude-sonnet-5`` 时，judge 与 writer
-        # 会静默变成同模型，自偏好偏差让通过率系统性偏高，而代码层面
-        # 没有任何提示。现在统一路由 + 启动即断言（见 llm.assert_distinct_...）。
-        "model": model_for(credentials, "critic"),
-        "max_tokens": max_tokens,
+        "model": model,
         "system": JUDGE_PROMPT,
         "messages": [
             {
@@ -458,6 +459,8 @@ async def verify_citations(
                 "content": _build_user_prompt_items(llm_items, sources),
             }
         ],
+        # 非 Claude 模型的上限会被抬到 8000，发出去多少就报多少（见下面的截断提示）。
+        **short_call_params(model, max_tokens),
     }
     try:
         async with client.messages.stream(**cast("Any", request)) as stream:
@@ -481,7 +484,7 @@ async def verify_citations(
     # 前者要调配置，后者要换模型或改判定方式。
     if final.stop_reason == "max_tokens":
         raise JudgeTruncated(
-            f"判定输出被截断（max_tokens={max_tokens} 不足以容纳 {expected_count} 条判定）"
+            f"判定输出被截断（max_tokens={request['max_tokens']} 不足以容纳 {expected_count} 条判定）"
         )
 
     content = cast("list[dict[str, Any]]", final.model_dump(exclude_none=True)["content"])

@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from app.services.citation import extract_footnote_numbers, sentence_spans
 from app.services.faithfulness import verify_citations
+from app.services.model_params import short_call_params
 from app.services.prune import marker_occurrences
 
 if TYPE_CHECKING:
@@ -183,12 +184,15 @@ async def _rewrite(
     """让模型把一句话收窄到原文支撑的程度，返回改写后的句子（未校验）。"""
     blocks = "\n".join(f'<source n="{n}">\n{text}\n</source>' for n, text in sources.items())
     user_prompt = f"待改写的句子：\n{sentence}\n\n校验意见：{reason}\n\n资料原文：\n{blocks}"
-    final = await client.messages.create(
-        model=credentials.anthropic_default_model,
-        max_tokens=_REWRITE_MAX_TOKENS,
-        system=_SYSTEM,
-        messages=[{"role": "user", "content": user_prompt}],
-    )
+    model = credentials.anthropic_default_model
+    # 整个请求拼成 dict：非 Claude 模型会多带 output_config，重载签名不收 **dict。
+    request: dict[str, Any] = {
+        "model": model,
+        "system": _SYSTEM,
+        "messages": [{"role": "user", "content": user_prompt}],
+        **short_call_params(model, _REWRITE_MAX_TOKENS),
+    }
+    final = await client.messages.create(**cast("Any", request))
     return "".join(block.text for block in final.content if block.type == "text")
 
 

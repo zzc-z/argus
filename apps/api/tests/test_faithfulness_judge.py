@@ -28,11 +28,12 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from typing import Any
 
 import pytest
 
-from app.services.credentials import resolve_env_credentials
+from app.services.credentials import ResolvedCredentials, resolve_env_credentials
 from app.services.faithfulness import (
     JudgeTruncated,
     verify_citations,
@@ -408,6 +409,66 @@ class TestVerifyCitationsMaxTokens:
         await verify_citations(client, "一句话[1]。", {1: "原文"}, _CREDS)  # type: ignore[arg-type]
 
         assert client.messages.calls[0]["max_tokens"] >= 2048
+
+
+# ── 请求参数随 critic 模型而定 ────────────────────────────────
+
+
+def _critic_creds(model: str) -> ResolvedCredentials:
+    """critic 走 ``role_models["critic"]``；显式写明，不依赖环境里配了什么模型名。"""
+    return replace(_CREDS, role_models={"critic": model})
+
+
+def _params(call: dict[str, Any]) -> dict[str, Any]:
+    """去掉 model / system / messages / tools 后剩下的参数部分。"""
+    return {k: v for k, v in call.items() if k not in ("model", "system", "messages", "tools")}
+
+
+class TestVerifyCitationsModelParams:
+    _OK = '{"verdicts": [{"id": "1", "verdict": "supported", "reason": "ok"}]}'
+
+    async def test_non_claude_critic_gets_low_effort_and_8000_tokens(self) -> None:
+        client = _client(self._OK)
+
+        await verify_citations(
+            client,  # type: ignore[arg-type]
+            "一句话[1]。",
+            {1: "原文"},
+            _critic_creds("glm-5.3"),
+        )
+
+        call = client.messages.calls[0]
+        assert call["model"] == "glm-5.3"
+        assert "thinking" not in call
+        assert _params(call) == {"max_tokens": 8000, "output_config": {"effort": "low"}}
+
+    async def test_claude_critic_params_unchanged(self) -> None:
+        """Claude 的参数与改动前整体相等：只有 max_tokens，多发任何字段都会红。"""
+        client = _client(self._OK)
+
+        await verify_citations(
+            client,  # type: ignore[arg-type]
+            "一句话[1]。",
+            {1: "原文"},
+            _critic_creds("claude-sonnet-5"),
+        )
+
+        assert _params(client.messages.calls[0]) == {"max_tokens": 2048}
+
+    async def test_truncation_message_reports_the_sent_limit(self) -> None:
+        """非 Claude 被抬到 8000：提示里写的得是实际发出去的值，不是 2048。"""
+        client = _client('{"verdicts": [{"id": "1"', stop_reason="max_tokens")
+
+        with pytest.raises(JudgeTruncated) as excinfo:
+            await verify_citations(
+                client,  # type: ignore[arg-type]
+                "一句话[1]。",
+                {1: "原文"},
+                _critic_creds("glm-5.3"),
+            )
+
+        assert "max_tokens=8000" in str(excinfo.value)
+        assert "2048" not in str(excinfo.value)
 
 
 # ── 确定性数字通道的接线 ──────────────────────────────────────

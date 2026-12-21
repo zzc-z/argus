@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -183,3 +185,57 @@ async def test_period_before_marker_style_keeps_one_period(
 
     assert outcome.fixed is True, outcome.reason
     assert outcome.content == expected
+
+
+# ── 改写请求的参数随模型而定 ──────────────────────────────────
+
+
+class _FakeMessages:
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
+
+    async def create(self, **kwargs: Any) -> Any:
+        self.calls.append(kwargs)
+        return SimpleNamespace(content=[SimpleNamespace(type="text", text="改写后[1]。")])
+
+
+class _FakeClient:
+    def __init__(self) -> None:
+        self.messages = _FakeMessages()
+
+
+async def _rewrite_request(model: str) -> dict[str, Any]:
+    """真跑一次 ``_rewrite``，取它发出去的请求；模型名在用例里显式给。"""
+    client = _FakeClient()
+    creds = replace(_CREDS, anthropic_default_model=model)
+
+    result = await doubt_fix._rewrite(
+        client,  # type: ignore[arg-type]
+        creds,
+        sentence="甲[1]",
+        reason="R",
+        sources={1: "原文"},
+    )
+
+    assert result == "改写后[1]。"
+    return client.messages.calls[0]
+
+
+def _params(call: dict[str, Any]) -> dict[str, Any]:
+    """去掉 model / system / messages / tools 后剩下的参数部分。"""
+    return {k: v for k, v in call.items() if k not in ("model", "system", "messages", "tools")}
+
+
+async def test_rewrite_non_claude_gets_low_effort_and_8000_tokens() -> None:
+    call = await _rewrite_request("glm-5.3")
+
+    assert call["model"] == "glm-5.3"
+    assert "thinking" not in call
+    assert _params(call) == {"max_tokens": 8000, "output_config": {"effort": "low"}}
+
+
+async def test_rewrite_claude_params_unchanged() -> None:
+    """Claude 的参数与改动前整体相等：只有 max_tokens，多发任何字段都会红。"""
+    call = await _rewrite_request("claude-sonnet-5")
+
+    assert _params(call) == {"max_tokens": 1024}

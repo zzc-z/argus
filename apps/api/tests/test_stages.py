@@ -11,12 +11,13 @@
 3. **token 要记账**：这两个节点真的调了模型，不记的话用量统计系统性偏低。
 """
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
 
 from app.services import stages
-from app.services.credentials import resolve_env_credentials
+from app.services.credentials import ResolvedCredentials, resolve_env_credentials
 
 # 测试用的凭据。按部署默认解析——本文件测的是调用链的行为，
 # 不是「用户配了什么 key」。
@@ -389,3 +390,78 @@ async def test_plan_raises_on_unrecoverable_error(error: Exception) -> None:
         await stages.plan_subtasks(client, "q", has_local=True, credentials=_CREDS)
 
     assert len(client.messages.calls) == 1, "不可恢复的错误不该再试备胎模型"
+
+
+# ── 请求参数随模型而定（非 Claude 不发 thinking，effort 只用 low / high）──────────
+
+
+def _model_creds(model: str, *fallbacks: str) -> ResolvedCredentials:
+    """supervisor 走 default_model；清掉角色覆盖，不依赖环境里配了什么模型名。"""
+    return replace(
+        _CREDS,
+        role_models={},
+        anthropic_default_model=model,
+        fallback_models=tuple(fallbacks),
+    )
+
+
+def _params(call: dict[str, Any]) -> dict[str, Any]:
+    """去掉 model / system / messages / tools 后剩下的参数部分。"""
+    return {k: v for k, v in call.items() if k not in ("model", "system", "messages", "tools")}
+
+
+async def test_non_claude_model_gets_low_effort_and_8000_tokens() -> None:
+    client = _FakeClient(['{"subtasks": []}'])
+
+    await stages.plan_subtasks(
+        client, "q", has_local=True, credentials=_model_creds("glm-5.3")
+    )
+
+    call = client.messages.calls[0]
+    assert call["model"] == "glm-5.3"
+    assert "thinking" not in call
+    assert _params(call) == {"max_tokens": 8000, "output_config": {"effort": "low"}}
+
+
+async def test_claude_model_params_unchanged() -> None:
+    """Claude 的参数与改动前整体相等：只有 max_tokens，多发任何字段都会红。"""
+    client = _FakeClient(['{"subtasks": []}'])
+
+    await stages.plan_subtasks(
+        client, "q", has_local=True, credentials=_model_creds("claude-sonnet-5")
+    )
+
+    assert _params(client.messages.calls[0]) == {"max_tokens": 2048}
+
+
+async def test_fallback_claude_to_non_claude_rebuilds_params() -> None:
+    client = _FakeClient([RuntimeError("上游炸了"), '{"subtasks": []}'])
+
+    await stages.plan_subtasks(
+        client,
+        "q",
+        has_local=True,
+        credentials=_model_creds("claude-sonnet-5", "glm-5.3"),
+    )
+
+    first, second = client.messages.calls
+    assert first["model"] == "claude-sonnet-5"
+    assert _params(first) == {"max_tokens": 2048}
+    assert second["model"] == "glm-5.3"
+    assert _params(second) == {"max_tokens": 8000, "output_config": {"effort": "low"}}
+
+
+async def test_fallback_non_claude_to_claude_drops_effort() -> None:
+    client = _FakeClient([RuntimeError("上游炸了"), '{"subtasks": []}'])
+
+    await stages.plan_subtasks(
+        client,
+        "q",
+        has_local=True,
+        credentials=_model_creds("glm-5.3", "claude-sonnet-5"),
+    )
+
+    first, second = client.messages.calls
+    assert _params(first) == {"max_tokens": 8000, "output_config": {"effort": "low"}}
+    assert second["model"] == "claude-sonnet-5"
+    assert _params(second) == {"max_tokens": 2048}

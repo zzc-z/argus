@@ -34,6 +34,10 @@ from app.services.llm import (
     fallback_models,
     is_stream_interrupt,
 )
+
+# agent.py 从这里转出该名字；mypy strict 要求写成同名 `as` 才算显式再导出。
+from app.services.model_params import THINKING_EFFORT as THINKING_EFFORT
+from app.services.model_params import main_turn_params
 from app.services.stream import TextSlicer, Typewriter
 from app.services.tools import ToolSpec, tool_schemas
 
@@ -54,10 +58,6 @@ THINKING_CHUNK_SIZE = 40
 # 总上限留 4096 会重演「思考吃光、正文 0 字」（见 ``_build_turn_request``）。
 # 主循环走流式，调大不会撞 HTTP 超时；这只是上限，不是每轮都用满。
 MAX_OUTPUT_TOKENS = 16000
-
-# 思考深度：adaptive thinking 下由 effort 控制（low / medium / high / xhigh / max）。
-# 取 medium：对应原先 2048 预算「思考够用、正文够写」的折中；Sonnet 5 不传时默认 high。
-THINKING_EFFORT = "medium"
 
 # 只写**跨工具的编排规则**，不写「有工具 X 可用」——那些已经在各自的
 # description 里了（见 app/services/tools.py 的 *_SPEC.description）。
@@ -178,7 +178,6 @@ async def _run_turn(
     发一个 ``reset`` 标记，让前端把这一轮已收到的正文清零——少了它，
     用户会看到同一段正文出现两遍。
     """
-    request = _build_turn_request(messages, tools, credentials)
     last_exc: BaseException | None = None
     # 这一轮是否已经往用户那里发过正文。断流重发时要靠它决定
     # 要不要发 reset 标记。
@@ -192,11 +191,15 @@ async def _run_turn(
     # **同一个模型重发大概率还是断**。换模型才有机会成。
     # 业界模型路由的标准做法（Oracle / AWS / MLflow）：
     # pre-configured fallback，主模型失败自动切备胎。
-    candidates = [request["model"], *fallback_models(credentials)]
+    candidates = [credentials.anthropic_complex_model, *fallback_models(credentials)]
 
     for attempt in range(STREAM_INTERRUPT_RETRIES + 1):
         # 第 n 次尝试用链上的第 n 个模型（超出链长就还用最后一个）。
-        request["model"] = candidates[min(attempt, len(candidates) - 1)]
+        # 按这个模型重新拼整份请求，而不是只改 model 字段：思考参数随模型而异
+        # （Claude 带 adaptive thinking，其它模型不发），旧参数留着会被新模型拒收。
+        request = _build_turn_request(
+            messages, tools, credentials, model=candidates[min(attempt, len(candidates) - 1)]
+        )
         try:
             async for chunk in _stream_turn_once(client, request):
                 if chunk.kind == "text":
@@ -335,8 +338,13 @@ def _build_turn_request(
     messages: list[dict[str, Any]],
     tools: tuple[ToolSpec, ...],
     credentials: ResolvedCredentials,
+    model: str | None = None,
 ) -> dict[str, Any]:
     """拼出一轮请求的载荷。空 tools 时不带 tools 参数。
+
+    ``model`` 缺省用复杂任务模型；换备用模型重发时传入候选。思考参数随模型而定，
+    非 Claude 模型的规则（不发 thinking、effort 只用 low / high）在
+    ``app.services.model_params``，下面说的 adaptive + medium 是 Claude 的写法。
 
     ## 为什么是 adaptive + effort，而不是 ``budget_tokens``（2026-11-30 改）
 
@@ -372,13 +380,13 @@ def _build_turn_request(
     中转站一个 thinking 事件都没返回，见 ``stream.py``）：不实现时 thinking 是空串，
     前端只是不显示，不报错。
     """
+    model = model or credentials.anthropic_complex_model
     request: dict[str, Any] = {
-        "model": credentials.anthropic_complex_model,
+        "model": model,
         "max_tokens": MAX_OUTPUT_TOKENS,
         "system": SYSTEM_PROMPT,
         "messages": messages,
-        "thinking": {"type": "adaptive", "display": "summarized"},
-        "output_config": {"effort": THINKING_EFFORT},
+        **main_turn_params(model),
     }
     if tools:
         request["tools"] = tool_schemas(tools)
