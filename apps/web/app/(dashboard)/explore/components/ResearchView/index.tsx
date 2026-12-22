@@ -296,6 +296,7 @@ export function ResearchView(props: ResearchViewProps) {
                           ? {
                               supported: faithfulness.report.supported,
                               doubtful: faithfulnessSummary.doubtfulCount,
+                              complete: !faithfulness.report.reason,
                             }
                           : null
                       }

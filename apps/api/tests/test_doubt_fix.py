@@ -15,7 +15,7 @@ import pytest
 from app.services import doubt_fix
 from app.services.credentials import resolve_env_credentials
 from app.services.doubt_fix import DoubtNotFixableError, DoubtNotFoundError, fix_doubt
-from app.services.faithfulness import FaithfulnessReport, Unsupported
+from app.services.faithfulness import FaithfulnessReport, JudgeTruncated, Unsupported
 
 _CREDS = resolve_env_credentials()
 
@@ -120,6 +120,24 @@ async def test_rewrite_still_unsupported_changes_nothing(
     assert outcome.content == _CONTENT
     assert outcome.faithfulness == _verdict(_DOUBT_1, _DOUBT_3)
     assert outcome.reason
+
+
+async def test_truncated_recheck_changes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """复核的输出被截断 = 没法确认改得对不对：不改正文、说明原因，不能变成 500。"""
+
+    async def truncated(*_args: Any) -> FaithfulnessReport:
+        raise JudgeTruncated("判定输出被截断（max_tokens=8000 不足以容纳 1 条判定）")
+
+    monkeypatch.setattr(doubt_fix, "_rewrite", _rewrite_to("甲公司营收翻倍[1]。"))
+    monkeypatch.setattr(doubt_fix, "verify_citations", truncated)
+
+    outcome = await _fix()
+
+    assert outcome.fixed is False
+    assert outcome.content == _CONTENT
+    assert outcome.faithfulness == _verdict(_DOUBT_1, _DOUBT_3)
+    assert "截断" in outcome.reason
+    assert "max_tokens" not in outcome.reason
 
 
 @pytest.mark.parametrize(

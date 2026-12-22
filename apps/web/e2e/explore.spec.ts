@@ -526,6 +526,26 @@ test.describe('存疑按每一处角标标注', () => {
   })
 })
 
+test('只核对了一部分引用时，说明还有几条没核对、为什么', async ({ page, api }) => {
+  const reason = '另有 5 条没有核对成功（模型输出过长被截断）'
+  const events = successEvents().map((e) =>
+    e.type === 'faithfulness'
+      ? { ...e, v: { checked: 15, supported: 15, unsupported: [], missing: [], skipped: false, reason } }
+      : e,
+  )
+  api.handlers[mockKey('POST', ASK)] = sse(encodeSse(events))
+
+  await page.goto('/explore')
+  await askQuestion(page)
+
+  const panel = page.getByRole('status', { name: '引用校验' })
+  await expect(panel).toContainText('已判定 15 条引用')
+  await expect(panel).toContainText(reason)
+
+  await expect(page.getByText('报告已写完', { exact: true })).toBeVisible()
+  await expect(page.getByText('每处引用都核对过')).toHaveCount(0)
+})
+
 const fixVerdict = (unsupported: unknown[]) => ({
   checked: 2,
   supported: 2 - unsupported.length,

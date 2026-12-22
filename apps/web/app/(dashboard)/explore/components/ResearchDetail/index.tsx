@@ -18,6 +18,8 @@ import { toProgressSources } from '../../sources'
  */
 export type RunState = 'idle' | 'running' | 'completed'
 
+type Verification = { supported: number; doubtful: number; complete: boolean }
+
 type DetailTranslator = ReturnType<typeof useTranslations<'research.detail'>>
 
 /**
@@ -48,8 +50,8 @@ export function ResearchDetail({
   errorInfo: ErrorEventV | null
   /** 模型的思考摘要（按轮分组）。画板 CardV3 的「正在想」那一行。 */
   thinking: Map<number, string>
-  /** 引用核对结论。null = 没核对完（被跳过 / 中断），完成态不能说「都核对过」。 */
-  verification: { supported: number; doubtful: number } | null
+  /** 引用核对结论。null = 没核对（被跳过 / 中断）；`complete` = 每一条都有结论，才能说「都核对过」。 */
+  verification: Verification | null
   /** 「定位存疑句子」：打开存疑高亮并滚到第一处。 */
   onLocateDoubts: () => void
 }) {
@@ -152,7 +154,7 @@ function DoneResult({
   onLocateDoubts,
 }: {
   citations: Citation[]
-  verification: { supported: number; doubtful: number } | null
+  verification: Verification | null
   onLocateDoubts: () => void
 }) {
   const t = useTranslations('research.detail')
@@ -167,7 +169,7 @@ function DoneResult({
         <span className="text-[12px] text-body-secondary">{t('result')}</span>
       </div>
       <p className="mt-1.5 mb-0 text-[15px] leading-[22px] font-semibold text-title">
-        {verification ? t('doneVerified') : t('done')}
+        {verification?.complete ? t('doneVerified') : t('done')}
       </p>
 
       <ul className="mt-2 mb-0 list-none p-0 text-[13px]">
@@ -250,7 +252,7 @@ function headline(
   if (errorInfo) return errorInfo.title || errorInfo.message
   if (failed) return failed.detail || failed.note || t('stepFailed')
   if (active) return active.detail || t(`stageRole.${active.role}`)
-  return t('doneVerified')
+  return t('done')
 }
 
 /**

@@ -170,6 +170,13 @@ def _reset_env(monkeypatch: pytest.MonkeyPatch) -> None:
         _server_search_unavailable,
     )
 
+    # 失效链接检查会真的访问搜索结果里的网址，默认换成「都没失效」。
+    # 它自己的行为在 test_link_check.py 里测（直接调 link_check 模块，不受这里影响）。
+    async def _no_dead_links(_urls: object) -> frozenset[str]:
+        return frozenset()
+
+    monkeypatch.setattr("app.services.tools.find_dead_links", _no_dead_links)
+
 
 def _server_search_unavailable(_credentials: object = None) -> bool:
     """``_server_search_available`` 的测试替身：永远说「不可用」。

@@ -72,6 +72,9 @@ USER_AGENT: Final = "Mozilla/5.0 (compatible; argus-research/0.1; +https://githu
 # 只放行 http/https。file:// / gopher:// / ftp:// 都能读本地或协议层资源。
 ALLOWED_SCHEMES: Final = frozenset({"http", "https"})
 
+# RFC 2544 基准测试段。代理软件（Clash 等）的 fake-ip 模式把所有域名都解析到这里。
+_FAKE_IP_NETWORK: Final = ipaddress.ip_network("198.18.0.0/15")
+
 
 class FetchError(Exception):
     """抓取失败。message 是给用户看的，不能含内部细节。
@@ -125,10 +128,10 @@ async def _stream_with_redirects(url: str) -> bytes:
         headers={"User-Agent": USER_AGENT},
     ) as client:
         for _hop in range(MAX_REDIRECTS + 1):
-            await _ensure_public(url)
+            await ensure_public(url)
             async with client.stream("GET", url) as resp:
                 if resp.is_redirect:
-                    url = _redirect_target(resp)
+                    url = redirect_target(resp)
                     continue
                 if not resp.is_success:
                     raise FetchError(f"目标站点返回 {resp.status_code}")
@@ -136,7 +139,7 @@ async def _stream_with_redirects(url: str) -> bytes:
     raise FetchError("重定向次数过多")
 
 
-def _redirect_target(resp: httpx.Response) -> str:
+def redirect_target(resp: httpx.Response) -> str:
     """取下一跳的绝对地址。
 
     用 ``next_request.url`` 而不是自己拼 ``urljoin``：相对路径
@@ -166,15 +169,19 @@ async def _read_capped(resp: httpx.Response) -> bytes:
 
 
 # ── SSRF ──────────────────────────────────────────────────
-async def _ensure_public(url: str) -> None:
-    """URL 指向公网才放行。解析 DNS 是阻塞调用，丢线程池。"""
+async def ensure_public(url: str, *, allow_fake_ip: bool = False) -> None:
+    """URL 指向公网才放行。解析 DNS 是阻塞调用，丢线程池。
+
+    ``allow_fake_ip`` 额外放行 198.18.0.0/15，只给失效链接检查用（它只看状态码，
+    不读内容）；抓取内容的路径不许传。
+    """
     host = _public_host(url)
     addresses = await asyncio.to_thread(_resolve, host)
     if not addresses:
         # 解析失败与解析到内网要分开报。混成一句「不允许抓取内网地址」的话，
         # 用户贴了个拼错的域名也会被告知是安全问题——他既看不懂也改不动。
         raise FetchError("域名解析失败，请检查链接是否正确")
-    if not all(_is_public_ip(a) for a in addresses):
+    if not all(_is_public_ip(a) or (allow_fake_ip and _is_fake_ip(a)) for a in addresses):
         raise FetchError("不允许抓取内网地址")
 
 
@@ -225,6 +232,10 @@ def _is_public_ip(raw: str) -> bool:
     """
     ip = ipaddress.ip_address(raw)
     return ip.is_global and not ip.is_multicast
+
+
+def _is_fake_ip(raw: str) -> bool:
+    return ipaddress.ip_address(raw) in _FAKE_IP_NETWORK
 
 
 # ── 正文提取 ──────────────────────────────────────────────

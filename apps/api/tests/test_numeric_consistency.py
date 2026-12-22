@@ -500,6 +500,16 @@ class TestEnglishMagnitudeWords:
         assert verdict.mismatch is False
         assert verdict.detail == ""
 
+    @pytest.mark.parametrize("word", ["million", "Million", "MILLION"])
+    def test_magnitude_word_matches_in_any_case(self, word: str) -> None:
+        """报告 15 的真实误判：原文「72 Million」没认出来，正确的 7200 万被判错。"""
+        verdict = check_numeric_consistency(
+            "[1] 覆盖 200 万儿童；[2] 按 7200 万测算",
+            f"About 2 million children. There are roughly 72 {word} kids.",
+        )
+
+        assert verdict.detail == ""
+
     def test_same_magnitude_word_is_not_flagged(self) -> None:
         """原文与句子都用 billion：量级一致，不该判错。"""
         verdict = check_numeric_consistency(

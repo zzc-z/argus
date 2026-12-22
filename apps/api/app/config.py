@@ -104,7 +104,8 @@ class Settings(BaseSettings):
     firecrawl_api_key: SecretStr | None = Field(default=None)
 
     # Firecrawl 的 API 根地址。留空走官方（https://api.firecrawl.dev）。
-    # 留这个口子是为了自建部署与测试打桩，不是给用户填的。
+    # 这是部署层的地址（自建部署、测试打桩用）；用户自己的地址在设置页填，
+    # 两者不混用，见 ``services/credentials.py`` 的 ``_search_pair``。
     firecrawl_base_url: str | None = Field(default=None)
 
     # 「模型自带搜索」用的模型（Anthropic 服务端 web_search 工具）。
@@ -118,6 +119,12 @@ class Settings(BaseSettings):
     # 失败的样子是**静默的**——不抛异常、响应里没有结果块。所以这个
     # 模型必须固定成一个实测可用的，不能跟着用户配的 complex_model 走。
     search_model: str = Field(default="claude-sonnet-5")
+
+    # 失效链接检查是否放行 198.18.0.0/15。默认关：那不是公网地址。
+    # 本机开着 fake-ip 模式的代理时，所有域名都会解析到这一段，不打开的话
+    # 每条链接都会被当成内网跳过，检查等于没做。只影响这一项检查，
+    # 按网址抓取资料仍然拒绝这一段。
+    link_check_allow_fake_ip: bool = Field(default=False)
 
     # 中转站 base_url：留空走 Anthropic 官方（https://api.anthropic.com）。
     # 用第三方中转站时填对应地址，例如 https://llmapi.pro。

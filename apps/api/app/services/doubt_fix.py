@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from app.services.citation import extract_footnote_numbers, sentence_spans
-from app.services.faithfulness import verify_citations
+from app.services.faithfulness import JudgeTruncated, verify_citations
 from app.services.model_params import short_call_params
 from app.services.prune import marker_occurrences
 
@@ -131,7 +131,11 @@ async def fix_doubt(
         logger.info("存疑句改写格式不合格，放弃", extra={"footnote": footnote})
         return unchanged("改写结果不合要求（句数或角标变了），原文未改")
 
-    check = await verify_citations(client, rewritten, cited, credentials)
+    try:
+        check = await verify_citations(client, rewritten, cited, credentials)
+    except JudgeTruncated as exc:
+        logger.warning("存疑句复核输出被截断，放弃改写：%s", exc)
+        return unchanged("复核时模型输出过长被截断，原文未改，可以再试一次")
     if check.skipped or check.unsupported or check.missing or check.checked != len(numbers):
         return unchanged(check.reason or "改写后仍无法在原文中找到支持，原文未改")
 

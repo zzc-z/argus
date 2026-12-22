@@ -224,6 +224,10 @@ export function FaithfulnessPanel({ report }: FaithfulnessPanelProps) {
           : t('resultAll', { checked: report.checked, supported: report.supported })}
       </p>
 
+      {/* 只核对了一部分时后端在 reason 里说明剩下几条、为什么没成；不显示的话，
+          「已判定 15 条」会被读成报告一共就 15 条。 */}
+      {report.reason && <p className="mt-1 mb-0 text-[13px] leading-5 text-body-secondary">{report.reason}</p>}
+
       <MissingHint numbers={report.missing} />
 
       {hasIssues && (
