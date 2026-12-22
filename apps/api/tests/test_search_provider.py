@@ -355,7 +355,7 @@ async def test_user_key_failure_wins_over_deploy_key_failure(
     assert outcome.error_code == "tool_auth_failed"
     assert "TAVILY_API_KEY" in outcome.content
     # 部署 key 那条不该出现：它是另一个 code、另一句文案。
-    assert "ANTHROPIC_API_KEY" not in outcome.content
+    assert "模型服务的 API key" not in outcome.content
 
 
 async def test_all_providers_failing_gives_actionable_error(
@@ -968,8 +968,8 @@ async def test_deploy_key_failure_survives_the_whole_provider_chain(
 
     assert outcome.ok is False
     assert outcome.error_code == "tool_deploy_auth_failed"
-    # 文案要点名要改的是部署的 key——不能只说「鉴权失败」让人猜。
-    assert "ANTHROPIC_API_KEY" in outcome.content
+    # 文案要点名要改的是模型服务的 key——不能只说「鉴权失败」让人猜。
+    assert "模型服务的 API key" in outcome.content
 
 
 def test_firecrawl_base_url_survives_default_row_key() -> None:
@@ -1123,8 +1123,8 @@ def test_deploy_auth_failure_classifies_to_its_own_code() -> None:
 
     assert classified.code == "tool_deploy_auth_failed"
     assert classified.retryable is False
-    # 文案要点名要改的是**部署的** key，不能说成让用户去配搜索 key。
-    assert "ANTHROPIC_API_KEY" in classified.message
+    # 文案要点名要改的是**模型服务的** key，不能说成让用户去配搜索 key。
+    assert "模型服务的 API key" in classified.message
 
 
 async def test_server_search_empty_result_block_is_not_unavailable(

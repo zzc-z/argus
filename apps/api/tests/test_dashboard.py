@@ -318,7 +318,7 @@ async def test_settings_status_lists_all_providers(
     ("complex_model", "configured", "detail"),
     [
         ("claude-sonnet-5", True, "已配置（模型自带搜索）"),
-        ("glm-5.3", False, "未配置 TAVILY_API_KEY / FIRECRAWL_API_KEY"),
+        ("glm-5.3", False, "未配置 Tavily 或 Firecrawl 的 API key"),
     ],
 )
 def test_search_status_follows_complex_model(

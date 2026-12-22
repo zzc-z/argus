@@ -177,7 +177,7 @@ def _provider_statuses(credentials: ResolvedCredentials) -> list[ProviderStatusV
 
     anthropic_detail = "已配置"
     if not anthropic_ok:
-        anthropic_detail = "未配置 ANTHROPIC_API_KEY"
+        anthropic_detail = "未配置模型服务的 API key"
     elif credentials.anthropic_base_url:
         anthropic_detail = f"已配置（经中转站 {credentials.anthropic_base_url}）"
 
@@ -207,7 +207,7 @@ def _provider_statuses(credentials: ResolvedCredentials) -> list[ProviderStatusV
         # 没配搜索 key、模型是 Claude 时走「模型自带搜索」（服务端 web_search 工具）。
         search_detail = "已配置（模型自带搜索）"
     else:
-        search_detail = "未配置 TAVILY_API_KEY / FIRECRAWL_API_KEY"
+        search_detail = "未配置 Tavily 或 Firecrawl 的 API key"
 
     return [
         ProviderStatusV(
@@ -226,6 +226,6 @@ def _provider_statuses(credentials: ResolvedCredentials) -> list[ProviderStatusV
             id="embedding",
             name="向量嵌入 (Embedding)",
             configured=embedding_ok,
-            detail="已配置" if embedding_ok else "未配置 EMBEDDING_API_KEY",
+            detail="已配置" if embedding_ok else "未配置嵌入服务的 API key",
         ),
     ]
