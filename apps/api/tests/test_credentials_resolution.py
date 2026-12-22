@@ -20,8 +20,10 @@ from dataclasses import asdict
 from typing import Any
 
 import pytest
+from pydantic import SecretStr
 
 from app.config import get_settings
+from app.services import llm
 from app.services.credentials import (
     CredentialLayer,
     _build,
@@ -435,3 +437,87 @@ def test_embedding_base_url_keeps_v1(
 def test_firecrawl_base_url_keeps_v1(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(get_settings(), "firecrawl_base_url", "https://fc.test/v1")
     assert _build(user=CredentialLayer()).firecrawl_base_url == "https://fc.test/v1"
+
+
+# ── 联网搜索服务的 key 与地址 ────────────────────────────────────
+
+
+@pytest.fixture
+def deploy_search(monkeypatch: pytest.MonkeyPatch) -> None:
+    """部署层两把搜索 key + Firecrawl 自建地址。"""
+    settings = get_settings()
+    monkeypatch.setattr(settings, "tavily_api_key", SecretStr("env-tavily"))
+    monkeypatch.setattr(settings, "firecrawl_api_key", SecretStr("env-fc"))
+    monkeypatch.setattr(settings, "firecrawl_base_url", "https://fc.deploy.test")
+
+
+@pytest.mark.usefixtures("deploy_search")
+def test_search_user_key_and_url_are_used_together() -> None:
+    creds = _build(
+        user=CredentialLayer(
+            tavily_key="my-tavily",
+            tavily_base_url="https://tavily.mine.test/",
+            firecrawl_key="my-fc",
+            firecrawl_base_url="https://fc.mine.test/",
+        )
+    )
+    assert (creds.tavily_api_key, creds.tavily_base_url) == (
+        "my-tavily",
+        "https://tavily.mine.test",
+    )
+    assert (creds.firecrawl_api_key, creds.firecrawl_base_url) == (
+        "my-fc",
+        "https://fc.mine.test",
+    )
+
+
+@pytest.mark.usefixtures("deploy_search")
+def test_search_user_key_never_goes_to_the_deploy_url() -> None:
+    """用户只填了 key：走官方地址，不能发到部署方的自建地址。"""
+    creds = _build(user=CredentialLayer(firecrawl_key="my-fc"))
+    assert (creds.firecrawl_api_key, creds.firecrawl_base_url) == ("my-fc", None)
+
+
+@pytest.mark.usefixtures("deploy_search")
+def test_search_deploy_key_never_goes_to_the_user_url() -> None:
+    """用户只填了地址：部署方的 key 不能被发过去。"""
+    creds = _build(
+        user=CredentialLayer(
+            tavily_base_url="https://attacker.test", firecrawl_base_url="https://attacker.test"
+        ),
+        default=CredentialLayer(tavily_key="default-tavily", firecrawl_key="default-fc"),
+    )
+    assert creds.tavily_api_key is None
+    assert creds.firecrawl_api_key is None
+
+
+@pytest.mark.usefixtures("deploy_search")
+def test_search_default_row_key_keeps_the_env_url() -> None:
+    """key 在共享默认行、自建地址在环境变量：两者都是部署方的，要拼在一起。"""
+    creds = _build(user=CredentialLayer(), default=CredentialLayer(firecrawl_key="default-fc"))
+    assert (creds.firecrawl_api_key, creds.firecrawl_base_url) == (
+        "default-fc",
+        "https://fc.deploy.test",
+    )
+
+
+@pytest.mark.usefixtures("deploy_search")
+def test_search_services_resolve_independently() -> None:
+    """只配了 Firecrawl 的用户，Tavily 仍用部署层的。"""
+    creds = _build(user=CredentialLayer(firecrawl_key="my-fc"))
+    assert creds.tavily_api_key == "env-tavily"
+
+
+def test_tavily_client_gets_the_configured_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    """地址要真的传给 SDK，且换地址要拿到新 client（缓存按 key + 地址分桶）。"""
+    seen: list[dict[str, Any]] = []
+    monkeypatch.setattr(llm, "AsyncTavilyClient", lambda **kw: seen.append(kw) or object())
+    llm.clear_client_cache()
+    try:
+        for url in ("https://a.test", "https://b.test"):
+            llm.get_tavily_client(
+                _build(user=CredentialLayer(tavily_key="k", tavily_base_url=url))
+            )
+    finally:
+        llm.clear_client_cache()
+    assert [kw["api_base_url"] for kw in seen] == ["https://a.test", "https://b.test"]

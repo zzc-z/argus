@@ -764,8 +764,17 @@ async def test_server_search_drops_result_when_fetch_fails(
     assert results == (), "抓不到正文的结果必须丢掉，不能拿标题冒充正文"
 
 
+@pytest.mark.parametrize(
+    ("base_url", "endpoint"),
+    [
+        (None, "https://api.firecrawl.dev/v2/search"),
+        ("https://fc.test/v2", "https://fc.test/v2/search"),
+        ("https://fc.test/v2/", "https://fc.test/v2/search"),
+        ("https://fc.test/proxy", "https://fc.test/proxy/v2/search"),
+    ],
+)
 async def test_firecrawl_uses_v2_endpoint_and_request_shape(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, base_url: str | None, endpoint: str
 ) -> None:
     """端点必须是 **v2**，请求体形状也必须按 v2 写。
 
@@ -798,9 +807,12 @@ async def test_firecrawl_uses_v2_endpoint_and_request_shape(
         return real(transport=httpx.MockTransport(_handler), **client_kwargs)
 
     monkeypatch.setattr(search_module.httpx, "AsyncClient", _factory)
-    await firecrawl_search("查询", 3, _creds_with_firecrawl())
+    from dataclasses import replace
 
-    assert seen["url"].endswith("/v2/search"), f"端点必须是 v2，实际 {seen['url']}"
+    creds = replace(_creds_with_firecrawl(), firecrawl_base_url=base_url)
+    await firecrawl_search("查询", 3, creds)
+
+    assert seen["url"] == endpoint
     body = seen["body"]
     # v2 的 sources 与 formats 都是**对象数组**。
     assert body["sources"] == [{"type": "web"}], body["sources"]

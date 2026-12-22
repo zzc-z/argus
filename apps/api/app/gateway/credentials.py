@@ -53,7 +53,9 @@ _WRITABLE_FIELDS = (
     "anthropic_api_key",
     "anthropic_base_url",
     "tavily_api_key",
+    "tavily_base_url",
     "firecrawl_api_key",
+    "firecrawl_base_url",
     "embedding_api_key",
     "embedding_base_url",
     "anthropic_complex_model",
@@ -66,7 +68,9 @@ _WRITABLE_FIELDS = (
 # ``base_url`` 后面要拼 ``/v1/messages``。尾部多一个斜杠会变成
 # ``.../v1//messages``，中转站返回 404——而那种 404 的报错里完全
 # 看不出是斜杠的问题，排查一次要花半小时。
-_BASE_URL_FIELDS = frozenset({"anthropic_base_url", "embedding_base_url"})
+_BASE_URL_FIELDS = frozenset(
+    {"anthropic_base_url", "embedding_base_url", "tavily_base_url", "firecrawl_base_url"}
+)
 
 # 存进库时要**加密**的字段——它们是 API key。
 #
@@ -200,6 +204,8 @@ async def read_credentials(user: CurrentUser, db: DbSession) -> CredentialsRespo
         # **用户自己配的** base_url——前端做 key/url 配对回填时只用它。
         user_anthropic_base_url=resolved.user_anthropic_base_url,
         user_embedding_base_url=resolved.user_embedding_base_url,
+        user_tavily_base_url=resolved.user_tavily_base_url,
+        user_firecrawl_base_url=resolved.user_firecrawl_base_url,
         anthropic_complex_model=resolved.anthropic_complex_model,
         anthropic_default_model=resolved.anthropic_default_model,
         anthropic_critic_model=resolved.critic_model,

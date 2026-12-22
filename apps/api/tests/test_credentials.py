@@ -245,6 +245,29 @@ async def test_base_url_trailing_slash_is_stripped(
     assert row.anthropic_base_url == "https://relay.test"
 
 
+@pytest.mark.parametrize("field", ["tavily_base_url", "firecrawl_base_url"])
+async def test_search_base_url_is_saved_and_echoed(
+    client: TestClient, api_db: AsyncSession, field: str
+) -> None:
+    """搜索服务的地址：存、去尾斜杠、回显、清空。"""
+    await _login(client, api_db)
+    url = "/api/v1/settings/credentials"
+    saved = client.put(url, json={field: "https://search.example.com/"})
+    assert saved.json()[f"user_{field}"] == "https://search.example.com"
+    cleared = client.put(url, json={field: None})
+    assert cleared.json()[f"user_{field}"] is None
+
+
+@pytest.mark.parametrize("field", ["tavily_base_url", "firecrawl_base_url"])
+async def test_search_base_url_rejects_internal_address(
+    client: TestClient, api_db: AsyncSession, field: str
+) -> None:
+    """搜索地址也是服务端出站地址，内网地址要拦（SSRF）。"""
+    await _login(client, api_db)
+    resp = client.put("/api/v1/settings/credentials", json={field: "http://169.254.169.254"})
+    assert resp.status_code == 400
+
+
 async def test_base_url_is_normalized_on_read(client: TestClient, api_db: AsyncSession) -> None:
     """解析时也去尾部斜杠——库里是脏数据时照样能用。"""
     user_id = await _login(client, api_db)

@@ -131,6 +131,12 @@ class CredentialsResponse(BaseModel):
     user_embedding_base_url: str | None = Field(
         default=None, description="用户自己配的嵌入服务端点"
     )
+    user_tavily_base_url: str | None = Field(
+        default=None, description="用户自己配的 Tavily 接口地址"
+    )
+    user_firecrawl_base_url: str | None = Field(
+        default=None, description="用户自己配的 Firecrawl 接口地址"
+    )
     anthropic_complex_model: str = Field(description="复杂任务的模型名")
     anthropic_default_model: str = Field(description="简单任务的模型名")
     anthropic_critic_model: str = Field(description="Critic（引用判定）的模型名")
@@ -159,9 +165,11 @@ class CredentialsUpdate(BaseModel):
     anthropic_api_key: str | None = Field(default=None, description="Anthropic API key")
     anthropic_base_url: str | None = Field(default=None, description="中转站地址")
     tavily_api_key: str | None = Field(default=None, description="Tavily API key")
+    tavily_base_url: str | None = Field(default=None, description="Tavily 接口地址")
     firecrawl_api_key: str | None = Field(
         default=None, description="Firecrawl API key（第二个联网搜索 provider）"
     )
+    firecrawl_base_url: str | None = Field(default=None, description="Firecrawl 接口地址")
     embedding_api_key: str | None = Field(default=None, description="嵌入服务 API key")
     embedding_base_url: str | None = Field(default=None, description="嵌入服务端点")
 

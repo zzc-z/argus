@@ -275,7 +275,8 @@ async def firecrawl_search(
         raise SearchProviderAuthFailedError("FIRECRAWL_API_KEY 未配置")
 
     base = (credentials.firecrawl_base_url or FIRECRAWL_DEFAULT_BASE_URL).rstrip("/")
-    url = f"{base}{FIRECRAWL_SEARCH_PATH}"
+    # 接口文档给的地址带 /v2，照着填也要能用。
+    url = f"{base.removesuffix('/v2')}{FIRECRAWL_SEARCH_PATH}"
     limit = max(1, min(max_results, SEARCH_MAX_RESULTS))
 
     # ⚠️ **v2 的形状**：sources 与 formats 都是**对象数组**，不是字符串数组。

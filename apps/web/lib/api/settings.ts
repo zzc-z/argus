@@ -79,12 +79,15 @@ export interface CredentialsV {
   anthropic_api_key: CredentialItemV
   anthropic_base_url: CredentialItemV
   tavily_api_key: CredentialItemV
+  firecrawl_api_key: CredentialItemV
   embedding_api_key: CredentialItemV
   embedding_base_url: CredentialItemV
   /** 当前生效的 Anthropic API key。 */
   anthropic_api_key_value: string | null
   /** 当前生效的 Tavily API key。 */
   tavily_api_key_value: string | null
+  /** 当前生效的 Firecrawl API key。 */
+  firecrawl_api_key_value: string | null
   /** 当前生效的嵌入服务 API key。 */
   embedding_api_key_value: string | null
   /** 当前生效的 Anthropic 中转站地址。 */
@@ -100,6 +103,10 @@ export interface CredentialsV {
   user_anthropic_base_url: string | null
   /** **用户自己配的**嵌入服务端点。 */
   user_embedding_base_url: string | null
+  /** **用户自己配的** Tavily 接口地址。null = 用官方地址。 */
+  user_tavily_base_url: string | null
+  /** **用户自己配的** Firecrawl 接口地址。null = 用官方地址。 */
+  user_firecrawl_base_url: string | null
   /** 复杂任务的模型名（Researcher / Writer / Critic）。 */
   anthropic_complex_model: string
   /** 简单任务的模型名（Supervisor / Analyst / Summarizer）。 */
@@ -113,7 +120,7 @@ export interface CredentialsV {
   /**
    * 哪些 key 的 `*_value` 是**占位串**（别人配的，不是自己的）。
    *
-   * 取值：`anthropic_api_key` / `tavily_api_key` / `embedding_api_key`。
+   * 取值：`anthropic_api_key` / `tavily_api_key` / `firecrawl_api_key` / `embedding_api_key`。
    *
    * ⚠️ 占位串**绝不能提交**——用户碰一下输入框它就进了 payload，
    * 后端会加密存成用户的 key，之后每次调用都用这把假 key。
@@ -135,6 +142,9 @@ export interface CredentialsUpdate {
   anthropic_api_key?: string | null
   anthropic_base_url?: string | null
   tavily_api_key?: string | null
+  tavily_base_url?: string | null
+  firecrawl_api_key?: string | null
+  firecrawl_base_url?: string | null
   embedding_api_key?: string | null
   embedding_base_url?: string | null
   anthropic_complex_model?: string | null
