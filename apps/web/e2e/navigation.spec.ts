@@ -72,6 +72,13 @@ test('研究记录页能从侧边栏「查找」进', async ({ page }) => {
   await expect(page.getByText('研究记录', { exact: true }).first()).toBeVisible()
 })
 
+test('首页 / 307 跳到 /explore', async ({ page }) => {
+  // 必须是临时重定向：308 会被浏览器长期缓存，以后 / 放落地页时改不回来。
+  const response = await page.request.get('/', { maxRedirects: 0 })
+  expect(response.status()).toBe(307)
+  expect(response.headers()['location']).toBe('/explore')
+})
+
 test('旧地址 /sources 308 跳到 /library', async ({ page }) => {
   // **不跟随重定向**地发请求——`page.goto` 会自动跟随，拿到的是最后一跳
   // 的 200，看不出中间那次是不是 308。

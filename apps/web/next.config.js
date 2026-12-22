@@ -18,6 +18,9 @@ const nextConfig = {
   // 永久重定向（308）：旧地址可能是别人分享出去的链接，改了要留住。
   redirects() {
     return [
+      // 首页没有自己的内容，直接进研究页。用临时重定向（307）：308 会被浏览器长期缓存，
+      // 以后要在 / 放落地页时，老用户仍会被带走。
+      { source: '/', destination: '/explore', permanent: false },
       { source: '/sources', destination: '/library', permanent: true },
       { source: '/add-sources', destination: '/library', permanent: true },
     ];

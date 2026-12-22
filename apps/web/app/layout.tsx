@@ -58,7 +58,10 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const [locale, theme] = await Promise.all([getServerLocale(), getServerTheme()])
   return (
+    // suppressHydrationWarning：翻译、深色模式一类浏览器扩展会在 React 接管前给 <html> 加属性，
+    // 开发环境因此报水合不一致。只对 <html> 自身的属性生效，子树里的不一致照常报。
     <html
+      suppressHydrationWarning
       lang={locale}
       data-theme={theme ?? 'light'}
       className={`${instrumentSans.variable} ${jetbrainsMono.variable} h-full`}
