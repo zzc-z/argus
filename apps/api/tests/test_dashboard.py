@@ -13,6 +13,7 @@
 的测试在这两处都会通过（只有一个用户时"不隔离"和"隔离"结果相同）。
 """
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -20,8 +21,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.gateway.dashboard import _provider_statuses
 from app.models import DocumentChunk, Source, SourceStatus, SourceType, User
 from app.models.report import Report
+from app.services.credentials import resolve_env_credentials
 
 
 # ── helpers ───────────────────────────────────────────────
@@ -309,6 +312,34 @@ async def test_settings_status_lists_all_providers(
     for provider in body["providers"]:
         assert isinstance(provider["configured"], bool)
         assert provider["detail"]
+
+
+@pytest.mark.parametrize(
+    ("complex_model", "configured", "detail"),
+    [
+        ("claude-sonnet-5", True, "已配置（模型自带搜索）"),
+        ("glm-5.3", False, "未配置 TAVILY_API_KEY / FIRECRAWL_API_KEY"),
+    ],
+)
+def test_search_status_follows_complex_model(
+    complex_model: str, configured: bool, detail: str
+) -> None:
+    """没配搜索 key 时，只有模型是 Claude 才算能联网搜索。
+
+    非 Claude 时工具列表里没有搜索工具，设置页说「已配置」就是假话。
+    """
+    creds = replace(
+        resolve_env_credentials(),
+        anthropic_api_key="sk-test",
+        anthropic_complex_model=complex_model,
+        anthropic_default_model="glm-5.3" if "claude" in complex_model else "claude-haiku-5-5",
+        tavily_api_key=None,
+        firecrawl_api_key=None,
+    )
+
+    search = next(p for p in _provider_statuses(creds) if p.id == "search")
+    assert search.configured is configured
+    assert search.detail == detail
 
 
 async def test_settings_status_requires_auth(client: TestClient) -> None:

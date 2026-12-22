@@ -51,6 +51,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
 from app.models.credentials import ProviderCredentials
+from app.services.model_params import is_claude_model
 from app.services.secret_store import SecretCryptoError, SecretDecryptError, decrypt_secret
 
 logger = logging.getLogger(__name__)
@@ -202,6 +203,22 @@ def _normalize_base_url(value: str | None) -> str | None:
     if cleaned is None:
         return None
     return cleaned.rstrip("/")
+
+
+def _normalize_model_base_url(value: str | None) -> str | None:
+    """模型地址：在 ``_normalize_base_url`` 之上再去掉结尾的 ``/v1`` 或 ``/v1/messages``。
+
+    SDK 会自己拼 ``/v1/messages``，用户照着中转站文档把 ``/v1`` 一起贴进来，
+    请求就变成 ``.../v1/v1/messages``，404 里看不出原因。**只给模型地址用**：
+    嵌入地址本来就要带 ``/v1``，Firecrawl 的地址也不动。
+    """
+    url = _normalize_base_url(value)
+    if url is None:
+        return None
+    for suffix in ("/v1/messages", "/v1"):
+        if url.endswith(suffix):
+            return url[: -len(suffix)].rstrip("/")
+    return url
 
 
 def _source(
@@ -483,19 +500,26 @@ def _parse_fallback_models(raw: str) -> tuple[str, ...]:
     return tuple(part.strip() for part in raw.split(",") if part.strip())
 
 
-def _role_models(settings: Settings, default_model: str, critic_model: str) -> dict[str, str]:
+def _role_models(
+    settings: Settings,
+    default_model: str,
+    critic_model: str,
+    *,
+    use_env_overrides: bool = True,
+) -> dict[str, str]:
     """解析每个角色的模型名。
 
     角色覆盖只来自 env（**用户可配的角色只有 complex / default / critic**
     ——那三个是「任务级默认」；supervisor / analyst 这类角色覆盖是
-    部署级的调参项，页面上不暴露）。
+    部署级的调参项，页面上不暴露）。``use_env_overrides=False`` 时不读覆盖：
+    用户配了非 Claude 的整套模型，部署层给 Claude 配的覆盖不能发到别家。
 
     critic 的回落链是 ``user_critic → env_critic → complex_model``，
     与改动前 ``model_for("critic")`` 的行为一致。
     """
     resolved: dict[str, str] = {"critic": critic_model}
     for role in _MODEL_ROLES:
-        override = getattr(settings, f"anthropic_{role}_model", None)
+        override = getattr(settings, f"anthropic_{role}_model", None) if use_env_overrides else None
         if isinstance(override, str) and override.strip():
             resolved[role] = override.strip()
         else:
@@ -657,7 +681,7 @@ def _normalize_and_decrypt_one(layer: CredentialLayer, label: str) -> _Normalize
     )
     return _NormalizedLayer(
         anthropic_key=anthropic_key,
-        anthropic_base_url=_normalize_base_url(layer.anthropic_base_url),
+        anthropic_base_url=_normalize_model_base_url(layer.anthropic_base_url),
         tavily_key=tavily_key,
         firecrawl_key=firecrawl_key,
         embedding_key=embedding_key,
@@ -672,6 +696,16 @@ def _normalize_and_decrypt_one(layer: CredentialLayer, label: str) -> _Normalize
     )
 
 
+def _own_non_claude_complex(user: _NormalizedLayer, default: _NormalizedLayer) -> str | None:
+    """复杂任务模型来自用户行 / 共享默认行、且不是 Claude 时返回它，否则 None。
+
+    这是「整套配置是别家模型」的唯一判据：``_resolve_models`` 用它补齐另外两个
+    模型名，``_build`` 用它挡掉部署层的 Claude 备用模型与角色覆盖。
+    """
+    own = user.complex_model or default.complex_model
+    return own if own and not is_claude_model(own) else None
+
+
 def _resolve_models(
     user: _NormalizedLayer,
     default: _NormalizedLayer,
@@ -680,6 +714,13 @@ def _resolve_models(
     """解析三个模型名：complex（复杂任务）/ default（简单任务）/ critic。
 
     返回 ``(complex_model, default_model, critic_model)``。
+
+    ## 非 Claude 的整套配置
+
+    复杂任务模型来自用户行或共享默认行、且不是 Claude 时，简单任务模型没填就用
+    同一层的复杂任务模型（用户自己填过的仍然优先）。不然会落到部署层的
+    ``ANTHROPIC_DEFAULT_MODEL``——那是 Claude 的名字，发给别家会 404。
+    用户行的复杂任务模型生效时，共享默认行的 default 不掺进来。
 
     ## critic 的回落链
 
@@ -695,7 +736,15 @@ def _resolve_models(
     于是更低的 critic 只在**用户什么都没配**时才生效。
     """
     complex_model = user.complex_model or default.complex_model or settings.anthropic_complex_model
-    default_model = user.default_model or default.default_model or settings.anthropic_default_model
+    own = _own_non_claude_complex(user, default)
+    if own is None:
+        default_model = (
+            user.default_model or default.default_model or settings.anthropic_default_model
+        )
+    elif user.complex_model:
+        default_model = user.default_model or own
+    else:
+        default_model = user.default_model or default.default_model or own
     if user.critic_model:
         critic_model = user.critic_model
     elif user.complex_model:
@@ -801,7 +850,7 @@ def _build(
         if settings.anthropic_api_key
         else None
     )
-    env_anthropic_base_url = _normalize_base_url(settings.anthropic_base_url)
+    env_anthropic_base_url = _normalize_model_base_url(settings.anthropic_base_url)
     env_tavily_key = (
         _clean(settings.tavily_api_key.get_secret_value()) if settings.tavily_api_key else None
     )
@@ -905,6 +954,7 @@ def _build(
         default_norm,
         settings,
     )
+    own_model = _own_non_claude_complex(user_layer, default_norm)
 
     return ResolvedCredentials(
         anthropic_api_key=anthropic_key,
@@ -918,8 +968,16 @@ def _build(
         embedding_base_url=embedding_base_url,
         embedding_dimensions=settings.embedding_dimensions,
         embedding_model=settings.embedding_model,
-        role_models=_role_models(settings, default_model, critic_model),
-        fallback_models=_parse_fallback_models(settings.anthropic_fallback_models),
+        # 复杂任务模型是用户 / 默认行配的非 Claude 模型时，部署层为 Claude 配的
+        # 备用模型与角色覆盖都不能带进来（判据见 ``_own_non_claude_complex``）。
+        role_models=_role_models(
+            settings, default_model, critic_model, use_env_overrides=not own_model
+        ),
+        fallback_models=(
+            ()
+            if own_model
+            else _parse_fallback_models(settings.anthropic_fallback_models)
+        ),
         # **用户自己配的** key（回显用）。见 dataclass 里的注释——
         # 回显的是「你的 key」，不是「生效的 key」。
         user_anthropic_api_key=user_anthropic_key,

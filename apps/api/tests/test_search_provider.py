@@ -31,11 +31,20 @@ from app.services.search import (
     configured_providers,
     firecrawl_search,
 )
-from app.services.tools import ToolOutcome, available_tools, execute_tool
+from app.services.tools import (
+    ToolOutcome,
+    _server_search_available,
+    available_tools,
+    execute_tool,
+)
 
 # 测试用的凭据。按部署默认解析——这个文件测的是 provider 的选择逻辑，
 # 不是「用户配了什么 key」。
 _CREDS = resolve_env_credentials()
+
+# 真函数。conftest 的 autouse fixture 会把模块属性换成「永远不可用」，
+# 这里在导入时就取到了原函数，不受影响。
+_REAL_SERVER_SEARCH_AVAILABLE = _server_search_available
 
 
 def _creds_with_firecrawl() -> ResolvedCredentials:
@@ -104,6 +113,40 @@ def test_search_providers_skips_tavily_when_not_configured(
 
     monkeypatch.setattr(tools_module, "get_tavily_client", _raise)
     assert tools_module._search_providers(_creds_with_firecrawl()) == ("firecrawl",)
+
+
+@pytest.mark.parametrize(
+    ("key", "complex_model", "expected"),
+    [
+        ("sk-test", "claude-sonnet-5", True),
+        ("sk-test", "anthropic/claude-sonnet-5", True),
+        ("sk-test", "glm-5.3", False),
+        (None, "claude-sonnet-5", False),
+    ],
+)
+def test_server_search_needs_key_and_claude(
+    monkeypatch: pytest.MonkeyPatch,
+    key: str | None,
+    complex_model: str,
+    expected: bool,
+) -> None:
+    """模型自带搜索：有 key 且复杂任务模型是 Claude 才可用，工具列表跟着变。
+
+    简单任务模型故意取相反的一类——判据看错字段时这里会红。
+    """
+    from dataclasses import replace
+
+    monkeypatch.setattr(tools_module, "_server_search_available", _REAL_SERVER_SEARCH_AVAILABLE)
+    creds = replace(
+        _CREDS,
+        anthropic_api_key=key,
+        anthropic_complex_model=complex_model,
+        anthropic_default_model="glm-5.3" if "claude" in complex_model else "claude-haiku-5-5",
+    )
+
+    assert tools_module._search_providers(creds) == (("server",) if expected else ())
+    names = {spec.name for spec in available_tools(credentials=creds)}
+    assert ("tavily_search" in names) is expected
 
 
 # ── Firecrawl 调用 ─────────────────────────────────────────────
