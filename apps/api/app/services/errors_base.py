@@ -79,7 +79,7 @@ class Classified:
     塞整段文案会把表格撑破。
     """
 
-    __slots__ = ("code", "message", "preview", "retryable")
+    __slots__ = ("code", "message", "preview", "retryable", "upstream_code", "upstream_status")
 
     def __init__(
         self,
@@ -88,11 +88,16 @@ class Classified:
         *,
         preview: str,
         retryable: bool = True,
+        upstream_status: int | None = None,
+        upstream_code: str = "",
     ) -> None:
         self.code = code
         self.message = message
         self.preview = preview
         self.retryable = retryable
+        # 上游的 HTTP 状态码与业务错误码：用户拿它去问服务商。
+        self.upstream_status = upstream_status
+        self.upstream_code = upstream_code
 
     def __repr__(self) -> str:  # pragma: no cover — 调试用
         return f"Classified(code={self.code!r}, retryable={self.retryable})"

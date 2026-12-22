@@ -46,10 +46,10 @@ from app.models.report import Report
 from app.schemas.research import AskRequest
 from app.services.agent import run_agent
 from app.services.credentials import resolve_credentials
-from app.services.errors import classify_run_stalled, classify_unknown_error
+from app.services.errors import classify_run_stalled, classify_unknown_error, error_event_from
 from app.services.llm import LLMNotConfiguredError, get_anthropic_client
 from app.services.runs import Run, get_run_registry, subscribe_run
-from app.services.stream import AgentEvent, DoneEvent, ErrorEvent, RunEvent, encode_frame
+from app.services.stream import AgentEvent, DoneEvent, RunEvent, encode_frame
 from app.services.tasks import spawn
 from app.services.vectorstore import get_vector_engine
 
@@ -379,7 +379,7 @@ async def _reject_if_llm_unconfigured(user_id: int, db: AsyncSession) -> None:
         _slots.release()
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            "模型服务未配置：请在设置页配置 ANTHROPIC_API_KEY",
+            "模型服务未配置：请到设置页填写模型服务的 API key",
         ) from exc
     except Exception:
         # 凭据解析失败（DB 错误等）——槽位必须还，否则整个研究闸门
@@ -440,26 +440,14 @@ async def _drive_run(
                         "研究连续 %.0f 秒没有新事件，判定卡住并中止", RUN_IDLE_TIMEOUT_SECONDS
                     )
                     classified = classify_run_stalled(RUN_IDLE_TIMEOUT_SECONDS)
-                    await run.publish(
-                        ErrorEvent(
-                            code=classified.code,
-                            message=classified.message,
-                            retryable=classified.retryable,
-                        )
-                    )
+                    await run.publish(error_event_from(classified))
             except Exception as exc:
                 # 兜底的兜底：agent 内部已经把能归类的异常转成 ErrorEvent 了，
                 # 能走到这里说明是意料之外的 bug。照旧转成事件，绝不让订阅者
                 # 永远等下去。
                 logger.warning("研究流发生未预期异常", exc_info=exc)
                 classified = classify_unknown_error(exc, "研究流程")
-                await run.publish(
-                    ErrorEvent(
-                        code=classified.code,
-                        message=classified.message,
-                        retryable=classified.retryable,
-                    )
-                )
+                await run.publish(error_event_from(classified))
     finally:
         # 无论怎么收尾都要关闭 run——订阅者靠结束标记判断流结束。
         # 漏掉这一步订阅者会一直挂着（HTTP 连接不关）。

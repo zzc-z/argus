@@ -13,6 +13,7 @@ from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.types import Message, Receive, Scope, Send
 
 from app.gateway import research as research_module
 from app.security import SecurityHeadersMiddleware, build_security_headers
@@ -216,3 +217,56 @@ def test_docs_page_still_served_with_security_headers(client: TestClient) -> Non
 
     assert resp.status_code == 200
     assert resp.headers["content-security-policy"] == "frame-ancestors 'none'"
+
+
+# ── 未捕获的异常也要让页面读得到 ──────────────────────────────
+
+
+async def test_unhandled_error_is_readable_by_the_page(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, api_db: AsyncSession
+) -> None:
+    """未捕获异常的 500 要带 CORS 头，否则浏览器只给前端一句「Failed to fetch」。
+
+    用真实 app 而不是 probe：要验证的正是 main.py 里中间件的先后顺序。
+    """
+    from tests.test_research_router import _login
+
+    async def _boom(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("no such column: secret_detail")
+
+    await _login(client, api_db)
+    monkeypatch.setattr(research_module, "resolve_credentials", _boom)
+    browser = TestClient(client.app, raise_server_exceptions=False, cookies=client.cookies)
+
+    resp = browser.post(
+        "/api/v1/research/ask",
+        json={"question": "问题"},
+        headers={"Origin": "http://localhost:3000"},
+    )
+
+    assert resp.status_code == 500
+    assert resp.headers["access-control-allow-origin"] == "http://localhost:3000"
+    assert resp.headers["x-content-type-options"] == "nosniff"
+    assert resp.json() == {"detail": "服务内部错误，请查看后端日志"}
+
+
+async def test_error_after_response_started_is_not_answered_twice() -> None:
+    """流已经开始后再出错，不能再发一个 500 响应头（协议不允许），异常照常往外抛。"""
+    from app.security import UnhandledErrorMiddleware
+
+    async def _broken_stream(_scope: Scope, _receive: Receive, send: Send) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        raise RuntimeError("boom")
+
+    sent: list[Message] = []
+
+    async def _send(message: Message) -> None:
+        sent.append(message)
+
+    async def _receive() -> Message:
+        return {"type": "http.request"}
+
+    with pytest.raises(RuntimeError, match="boom"):
+        await UnhandledErrorMiddleware(_broken_stream)({"type": "http"}, _receive, _send)
+
+    assert [m["type"] for m in sent] == ["http.response.start"]

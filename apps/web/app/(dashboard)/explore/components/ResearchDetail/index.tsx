@@ -3,6 +3,7 @@
 import { useTranslations } from 'use-intl'
 
 import { SourceIcon } from '@/components/argus/SourceIcon'
+import type { ErrorEventV } from '@/lib/api/sse'
 
 import type { AgentNode, Citation, ToolCall } from '../../constants'
 import { CheckIcon, WarnIcon } from '../../icons'
@@ -44,7 +45,7 @@ export function ResearchDetail({
   citations: Citation[]
   runState: RunState
   /** 本轮的错误信息。有值 = 这一轮失败了。 */
-  errorInfo: { code: string; message: string; retryable: boolean } | null
+  errorInfo: ErrorEventV | null
   /** 模型的思考摘要（按轮分组）。画板 CardV3 的「正在想」那一行。 */
   thinking: Map<number, string>
   /** 引用核对结论。null = 没核对完（被跳过 / 中断），完成态不能说「都核对过」。 */
@@ -243,10 +244,10 @@ function latestThinkingOf(thinking: Map<number, string>): string {
 function headline(
   active: AgentNode | undefined,
   failed: AgentNode | undefined,
-  errorInfo: { code: string; message: string; retryable: boolean } | null,
+  errorInfo: ErrorEventV | null,
   t: DetailTranslator,
 ): string {
-  if (errorInfo) return errorInfo.message
+  if (errorInfo) return errorInfo.title || errorInfo.message
   if (failed) return failed.detail || failed.note || t('stepFailed')
   if (active) return active.detail || t(`stageRole.${active.role}`)
   return t('doneVerified')

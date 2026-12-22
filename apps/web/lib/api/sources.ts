@@ -6,7 +6,7 @@
  */
 
 import { getApiTranslator } from '@/lib/i18n/translator'
-import { API_BASE, ApiError, apiFetch, detailText } from './client'
+import { API_BASE, ApiError, apiFetch, asNetworkError, detailText } from './client'
 
 /** 资料类型。与后端 `SourceType`（`'pdf' | 'html' | 'text' | 'docx'`）一一对应。 */
 export type SourceTypeV = 'pdf' | 'html' | 'text' | 'docx'
@@ -166,7 +166,7 @@ export function uploadSourceVersion(
     credentials: 'include',
     body: form,
     ...(signal ? { signal } : {}),
-  }).then(async (res) => {
+  }).catch(asNetworkError).then(async (res) => {
     if (!res.ok) {
       throw new ApiError(res.status, await detailOf(res))
     }
@@ -239,7 +239,7 @@ export async function uploadSource(file: File, signal?: AbortSignal): Promise<So
     credentials: 'include',
     body: form,
     ...(signal ? { signal } : {}),
-  })
+  }).catch(asNetworkError)
   if (!res.ok) {
     throw new ApiError(res.status, await detailOf(res))
   }

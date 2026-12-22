@@ -47,8 +47,8 @@ export interface ProgressSource extends Pick<SourceIconProps, 'kind' | 'sourceTy
 }
 
 export interface ProgressCardProps {
-  /** 进行中还是已完成。 */
-  phase: 'running' | 'done'
+  /** 进行中、已完成，还是中途失败。 */
+  phase: 'running' | 'done' | 'failed'
   /** 进行中时标题行的文字（「正在核对证据」）。不给就用画板的默认文案。 */
   title?: string
   /** 五步骤。 */
@@ -101,9 +101,9 @@ export function ProgressCard({
         onClick={() => setExpanded((v) => !v)}
         className="flex h-10 w-full items-center gap-2.5 rounded-[11px] bg-transparent pr-2 pl-2.5 text-left text-title"
       >
-        {running ? <RunningBadge /> : <DoneBadge />}
+        {BADGE[phase]}
         <span className="text-[14px] font-semibold whitespace-nowrap">
-          {running ? (title ?? t('checking')) : t('done')}
+          {running ? (title ?? t('checking')) : t(phase)}
         </span>
 
         {sourceText ? <SourcePill text={sourceText} sources={sources} /> : null}
@@ -190,6 +190,24 @@ function Check({ size, strokeWidth, className }: { size: number; strokeWidth: nu
   )
 }
 
+/** 叉：失败的步骤与失败的整轮研究共用。 */
+function Cross({ size }: { size: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="3.4"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M6 6l12 12M18 6 6 18" />
+    </svg>
+  )
+}
+
 function RunningBadge() {
   return <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-evidence shadow-[0_0_0_3px_var(--green-halo)]" />
 }
@@ -205,6 +223,19 @@ function DoneBadge() {
     </span>
   )
 }
+
+function FailedBadge() {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-caution-bg text-caution"
+    >
+      <Cross size={10} />
+    </span>
+  )
+}
+
+const BADGE = { running: <RunningBadge />, done: <DoneBadge />, failed: <FailedBadge /> }
 
 /** 胶囊外壳（来源 / 计时共用）：26px 高、82% 白底、发丝外圈 + 顶部高光。 */
 const PILL = 'inline-flex h-[26px] items-center rounded-pill bg-chip text-[12.5px] whitespace-nowrap text-control shadow-chip'
@@ -333,18 +364,7 @@ function StepIndicator({ status }: { status: StepStatus }) {
       <span aria-hidden="true" className={`h-4 w-4 shrink-0 rounded-full ${INDICATOR_SHAPE[status]}`}>
         {status === 'done' ? <Check size={9} strokeWidth={3.4} /> : null}
         {status === 'failed' ? (
-          <svg
-            width="9"
-            height="9"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="3.4"
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <path d="M6 6l12 12M18 6 6 18" />
-          </svg>
+          <Cross size={9} />
         ) : null}
       </span>
       <span className="sr-only">{t(status)}</span>

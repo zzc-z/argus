@@ -141,6 +141,8 @@ export const research = {
   view: {
     newResearch: '新研究',
     notRetryable: '不可重试',
+    upstreamStatus: '模型服务返回 HTTP {status}',
+    upstreamCode: '厂商错误码 {code}',
   },
   report: {
     label: '研究报告',

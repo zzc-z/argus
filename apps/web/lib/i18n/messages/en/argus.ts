@@ -18,6 +18,7 @@ export const argus: typeof source = {
     ariaLabel: 'Research progress',
     checking: 'Checking evidence',
     done: 'Research complete',
+    failed: 'Research failed',
     collapseProcess: 'Hide steps',
     expandProcess: 'Show steps',
     collapse: 'Hide',

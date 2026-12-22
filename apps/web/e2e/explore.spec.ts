@@ -10,7 +10,7 @@ import {
   successEvents,
   turnLimitEvents,
 } from './data/research'
-import { gate, json, mockKey, sse } from './fixtures/mockApi'
+import { gate, json, mockKey, networkFail, sse } from './fixtures/mockApi'
 import { encodeSse } from './fixtures/sse'
 import { expect, test, waitForHydration } from './fixtures/test'
 
@@ -152,13 +152,31 @@ test.describe('研究主流程', () => {
     //
     // 用 `.filter()` 限定「横幅」：页面里别的 role="alert"（进度卡里的失败提示）
     // 也匹配 `getByRole('alert')`，不限定就会拿到多个元素。
-    const banner = page.getByRole('alert').filter({ hasText: 'llm_unavailable' })
-    await expect(banner).toContainText('llm_unavailable')
-    await expect(banner).toContainText('模型服务暂时不可用')
+    const banner = page.getByRole('alert').filter({ hasText: 'llm_quota_exhausted' })
+    await expect(banner).toContainText('账户余额或额度用完')
+    await expect(banner).toContainText('请到服务商后台充值或续订')
+    await expect(banner).toContainText('HTTP 429')
+    await expect(banner).toContainText('厂商错误码 1113')
+
+    // 失败的研究不能显示成「研究完成」
+    const card = page.getByRole('region', { name: '研究进度' })
+    await expect(card).toContainText('研究失败')
+    await expect(card).not.toContainText('研究完成')
 
     // **运行态必须结束**——收到 error 后一直转圈是 stream.py 注释里点名的风险。
     await expect(page.getByRole('button', { name: '停止研究' })).toHaveCount(0)
     await expect(page.getByRole('textbox', { name: '继续追问' })).toBeEnabled()
+  })
+
+  test('连不上后端：用中文说明原因，不显示浏览器的英文报错', async ({ page, api }) => {
+    api.handlers[mockKey('POST', ASK)] = networkFail()
+
+    await page.goto('/explore')
+    await askQuestion(page)
+
+    const banner = page.getByRole('alert').filter({ hasText: 'network_error' })
+    await expect(banner).toContainText('连不上后端服务')
+    await expect(page.getByText('Failed to fetch')).toHaveCount(0)
   })
 
   test('HTTP 错误（开流前 503）：显示错误信息，不白屏', async ({ page, api }) => {

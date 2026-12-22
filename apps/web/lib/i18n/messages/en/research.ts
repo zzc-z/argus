@@ -143,6 +143,8 @@ export const research: typeof source = {
   view: {
     newResearch: 'New research',
     notRetryable: 'Not retryable',
+    upstreamStatus: 'Model service returned HTTP {status}',
+    upstreamCode: 'Provider error code {code}',
   },
   report: {
     label: 'Research report',

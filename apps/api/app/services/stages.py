@@ -52,9 +52,12 @@ from app.services.credentials import ResolvedCredentials
 from app.services.errors import (
     LLM_AUTH_FAILED,
     LLM_CONNECTION_FAILED,
+    LLM_ENDPOINT_INVALID,
+    LLM_MODEL_NOT_FOUND,
     LLM_PERMISSION_DENIED,
     LLM_QUOTA_EXHAUSTED,
     LLM_TIMEOUT,
+    LLM_USAGE_LIMIT,
     classify_llm_error,
 )
 from app.services.llm import fallback_models
@@ -415,7 +418,15 @@ class _Call:
 # 这几类错误换模型、再调一次都一样失败（同一把 key、同一个端点），
 # 降级只会让用户多等一轮超时，所以直接抛给调用方报错。
 _UNRECOVERABLE_CODES = frozenset(
-    {LLM_AUTH_FAILED, LLM_PERMISSION_DENIED, LLM_QUOTA_EXHAUSTED, LLM_CONNECTION_FAILED, LLM_TIMEOUT}
+    {
+        LLM_AUTH_FAILED,
+        LLM_PERMISSION_DENIED,
+        LLM_QUOTA_EXHAUSTED,
+        LLM_USAGE_LIMIT,
+        LLM_ENDPOINT_INVALID,
+        LLM_CONNECTION_FAILED,
+        LLM_TIMEOUT,
+    }
 )
 
 
@@ -431,7 +442,7 @@ async def _call_structured(
 
     返回 None 表示这次调用没成（已记日志）。调用方都是增益路径，一般失败
     降级不抛；**例外**是连不上、超时、鉴权失败、额度用完——见
-    ``_UNRECOVERABLE_CODES``，这几类直接抛出。
+    ``_UNRECOVERABLE_CODES``，这几类直接抛出；候选模型全都不存在时也抛。
 
     ## 为什么降级用 warning 而不是 info
 
@@ -476,6 +487,9 @@ async def _call_structured(
         )
 
     assert last_exc is not None
+    # 模型名不对：备胎也都试过了，后面的检索用的多半是同一个名字，直接报错。
+    if classify_llm_error(last_exc).code == LLM_MODEL_NOT_FOUND:
+        raise last_exc
     return None
 
 

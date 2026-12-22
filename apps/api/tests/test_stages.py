@@ -392,6 +392,28 @@ async def test_plan_raises_on_unrecoverable_error(error: Exception) -> None:
     assert len(client.messages.calls) == 1, "不可恢复的错误不该再试备胎模型"
 
 
+async def test_plan_raises_when_no_candidate_model_exists() -> None:
+    """模型名填错：备胎也试过都 404，就报错，不静默降级。"""
+    import anthropic
+    import httpx
+
+    request = httpx.Request("POST", "https://relay.example.com/v1/messages")
+    missing = [
+        anthropic.NotFoundError(
+            "no such model", response=httpx.Response(404, request=request), body=None
+        )
+        for _ in range(2)
+    ]
+    client = _FakeClient(list(missing))
+
+    with pytest.raises(anthropic.NotFoundError):
+        await stages.plan_subtasks(
+            client, "q", has_local=True, credentials=_model_creds("typo", "typo-2")
+        )
+
+    assert len(client.messages.calls) == 2, "报错前要先试完备胎"
+
+
 # ── 请求参数随模型而定（非 Claude 不发 thinking，effort 只用 low / high）──────────
 
 
@@ -413,9 +435,7 @@ def _params(call: dict[str, Any]) -> dict[str, Any]:
 async def test_non_claude_model_gets_low_effort_and_8000_tokens() -> None:
     client = _FakeClient(['{"subtasks": []}'])
 
-    await stages.plan_subtasks(
-        client, "q", has_local=True, credentials=_model_creds("glm-5.3")
-    )
+    await stages.plan_subtasks(client, "q", has_local=True, credentials=_model_creds("glm-5.3"))
 
     call = client.messages.calls[0]
     assert call["model"] == "glm-5.3"

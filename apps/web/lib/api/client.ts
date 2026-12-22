@@ -56,9 +56,14 @@ export class ApiError extends Error {
 const NETWORK_ERROR = 'NetworkError'
 
 /** `fetch` 连不上时抛 `TypeError`（各浏览器文字不同），换成中文说明，原始错误放进 `cause`；取消等原样抛出。 */
-function asNetworkError(err: unknown): never {
+export function asNetworkError(err: unknown): never {
   if (!(err instanceof TypeError)) throw err
   throw Object.assign(new Error(getApiTranslator()('client.network'), { cause: err }), { name: NETWORK_ERROR })
+}
+
+/** 是不是「连不上后端」。 */
+export function isNetworkError(err: unknown): boolean {
+  return err instanceof Error && err.name === NETWORK_ERROR
 }
 
 /**
@@ -77,7 +82,7 @@ export function reasonOf(err: unknown): string {
   if (err instanceof ApiError) return err.message
   const t = getApiTranslator()
   if (!(err instanceof Error)) return t('client.localError', { message: String(err) })
-  return err.name === NETWORK_ERROR ? err.message : t('client.localError', { message: err.message })
+  return isNetworkError(err) ? err.message : t('client.localError', { message: err.message })
 }
 
 /**
@@ -162,7 +167,7 @@ export async function apiStream(
     },
     body: JSON.stringify(body),
     signal,
-  })
+  }).catch(asNetworkError)
 
   await consumeSse(res, onEvent)
 }
@@ -188,7 +193,7 @@ export async function apiStreamGet(
       Accept: 'text/event-stream',
     },
     signal,
-  })
+  }).catch(asNetworkError)
 
   await consumeSse(res, onEvent)
 }
@@ -225,7 +230,8 @@ async function consumeSse(
 
   try {
     for (;;) {
-      const { done, value } = await reader.read()
+      // oxlint-disable-next-line eslint/no-await-in-loop -- 流只能一块接一块按顺序读
+      const { done, value } = await reader.read().catch(asNetworkError)
       if (done) break
 
       buffer += decoder.decode(value, { stream: true })

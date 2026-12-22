@@ -16,6 +16,7 @@ export const argus = {
     ariaLabel: '研究进度',
     checking: '正在核对证据',
     done: '研究完成',
+    failed: '研究失败',
     collapseProcess: '收起过程',
     expandProcess: '展开过程',
     collapse: '收起',
