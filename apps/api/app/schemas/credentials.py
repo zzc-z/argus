@@ -25,6 +25,7 @@
 from pydantic import BaseModel, Field
 
 from app.services.credentials import ConfigSource
+from app.services.model_check import ModelRole
 
 
 class CredentialItem(BaseModel):
@@ -178,8 +179,29 @@ class CredentialsUpdate(BaseModel):
     anthropic_critic_model: str | None = Field(default=None, description="Critic 的模型名")
 
 
+class ModelCheckItem(BaseModel):
+    """一个模型的测试结果。"""
+
+    role: ModelRole = Field(description="第一个用到这个模型的角色")
+    model: str = Field(description="模型名")
+    ok: bool = Field(description="请求是否成功")
+    supports_tools: bool | None = Field(description="会不会调用工具；只测复杂任务模型，其余为 null")
+    latency_ms: int = Field(description="耗时（毫秒）")
+    error_code: str | None = Field(description="失败时的错误码")
+    message: str | None = Field(description="失败原因，或不支持工具时的说明")
+
+
+class CredentialsTestResponse(BaseModel):
+    """测试连接的结果。"""
+
+    request_url: str = Field(description="实际请求的完整地址")
+    results: list[ModelCheckItem] = Field(description="不同的模型名各一行")
+
+
 __all__ = [
     "CredentialItem",
     "CredentialsResponse",
+    "CredentialsTestResponse",
     "CredentialsUpdate",
+    "ModelCheckItem",
 ]

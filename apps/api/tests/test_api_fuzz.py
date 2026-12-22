@@ -30,7 +30,7 @@ hypothesis = pytest.importorskip("hypothesis")
 
 # 排除会真调模型、OAuth 或外网的接口，以及直连模块级 engine 的健康检查。
 schema = schemathesis.openapi.from_asgi("/openapi.json", app).exclude(
-    path_regex=r"/(research|auth|healthz|readyz)|/sources/url$"
+    path_regex=r"/(research|auth|healthz|readyz)|/sources/url$|/settings/credentials/test$"
 )
 
 
