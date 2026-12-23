@@ -153,6 +153,7 @@ test('换服务商：填好地址，没填模型名不让保存，填好后只�
     anthropic_base_url: 'https://api.deepseek.com/anthropic',
     anthropic_complex_model: 'deepseek-v4-pro',
     anthropic_default_model: null,
+    anthropic_critic_model: null,
   }
   const request = await pending
   expect(request.postDataJSON()).toEqual(expected)
@@ -171,7 +172,98 @@ test('百炼的地址要换掉业务空间 ID 才能保存', async ({ page, api 
   await url.fill('https://ws-1.cn-beijing.maas.aliyuncs.com/apps/anthropic/v1/')
   await expect(page.getByRole('radio', { name: '百炼' })).toBeChecked()
   await expect(url).toHaveAttribute('aria-invalid', 'false')
-  await expect(page.getByText('有 1 处改动未保存')).toBeVisible()
+  // 原来那家的模型名已清空：填上这家的才算完。三处 = 地址、复杂任务模型、简单任务模型。
+  await page.locator('#m-complex').fill('glm-5.3')
+  await expect(page.getByText('有 3 处改动未保存')).toBeVisible()
+})
+
+test('显示「跟随」的模型：换复杂任务模型时真的跟着换', async ({ page, api }) => {
+  // 三个名字都明着存成同一个，页面上后两个显示「跟随」。
+  const same: CredentialsV = { ...SAVED, anthropic_default_model: 'glm-big' }
+  api.handlers[mockKey('GET', CREDENTIALS)] = json(same)
+  api.handlers[mockKey('PUT', CREDENTIALS)] = json(same)
+  await page.goto('/settings')
+  await page.locator('#m-complex').fill('glm-new')
+  await expect(page.locator('#m-simple')).toHaveAttribute(
+    'placeholder',
+    '跟随复杂任务模型（glm-new）',
+  )
+
+  const pending = page.waitForRequest((r) => r.method() === 'PUT')
+  await page.getByRole('button', { name: '保存更改' }).click()
+  const request = await pending
+  expect(request.postDataJSON()).toEqual({
+    anthropic_complex_model: 'glm-new',
+    anthropic_default_model: null,
+    anthropic_critic_model: null,
+  })
+})
+
+test('明着填了别的名字的模型，换复杂任务模型时不动它', async ({ page, api }) => {
+  api.handlers[mockKey('GET', CREDENTIALS)] = json({
+    ...SAVED,
+    anthropic_critic_model: 'glm-judge',
+  })
+  api.handlers[mockKey('PUT', CREDENTIALS)] = json(SAVED)
+  await page.goto('/settings')
+  await page.locator('#m-complex').fill('glm-new')
+
+  const pending = page.waitForRequest((r) => r.method() === 'PUT')
+  await page.getByRole('button', { name: '保存更改' }).click()
+  const request = await pending
+  expect(request.postDataJSON()).toEqual({ anthropic_complex_model: 'glm-new' })
+})
+
+test('从一家换到另一家：旧模型名清空，填了新的才能保存；换回来就恢复', async ({ page, api }) => {
+  const onDeepSeek: CredentialsV = {
+    ...SAVED,
+    anthropic_base_url_value: 'https://api.deepseek.com/anthropic',
+    user_anthropic_base_url: 'https://api.deepseek.com/anthropic',
+    anthropic_complex_model: 'deepseek-v4-pro',
+    anthropic_default_model: 'deepseek-flash',
+    anthropic_critic_model: 'deepseek-flash',
+  }
+  api.handlers[mockKey('GET', CREDENTIALS)] = json(onDeepSeek)
+  api.handlers[mockKey('PUT', CREDENTIALS)] = json(onDeepSeek)
+  const puts: unknown[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'PUT') puts.push(r.postDataJSON())
+  })
+  await page.goto('/settings')
+  const complex = page.locator('#m-complex')
+  const save = page.getByRole('button', { name: '保存更改' })
+
+  const expectBlocked = async (provider: string) => {
+    await page.getByText(provider, { exact: true }).click()
+    await expect(complex).toHaveValue('')
+    await expect(page.locator('#m-simple')).toHaveValue('')
+    await expect(page.locator('#m-critic')).toHaveValue('')
+    await save.click()
+    await expect(complex).toBeFocused()
+    await expect(complex).toHaveAttribute('aria-invalid', 'true')
+  }
+  await expectBlocked('Kimi')
+  await expectBlocked('OpenRouter')
+  expect(puts).toEqual([])
+
+  await page.getByText('DeepSeek', { exact: true }).click()
+  await expect(complex).toHaveValue('deepseek-v4-pro')
+  await expect(page.locator('#m-simple')).toHaveValue('deepseek-flash')
+  await expect(save).toBeHidden()
+
+  // 换回官方 Claude：不填就用默认的 Claude 模型，不拦。
+  await page.getByText('Anthropic', { exact: true }).first().click()
+  await expect(complex).toHaveValue('')
+  await save.click()
+  await expect(page.getByText('配置已保存')).toBeVisible()
+  expect(puts).toEqual([
+    {
+      anthropic_base_url: null,
+      anthropic_complex_model: null,
+      anthropic_default_model: null,
+      anthropic_critic_model: null,
+    },
+  ])
 })
 
 test('自定义地址和 OpenRouter 可以用 Claude 模型，不拦', async ({ page, api }) => {
@@ -245,6 +337,10 @@ test('测试连接：逐个模型显示结果，有改动时要先保存，改�
   await expect(rows.nth(1)).toContainText('简单任务')
   await expect(rows.nth(1)).toContainText('找不到这个模型')
   await expect(rows.nth(1)).not.toContainText('能用')
+  // 结果列表不在播报区里，状态行要说出结论，读屏的人才听得到。
+  await expect(page.locator('output#connection-status')).toHaveText(
+    '测试完成：2 个模型里有 1 个有问题',
+  )
 
   await page.locator('#m-simple').fill('glm-other')
   await expect(rows).toHaveCount(0)
