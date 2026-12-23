@@ -608,6 +608,16 @@ class TestRealReportFalsePositives:
         assert check_numeric_consistency("仅占其持股 1%–3%[1]", source).detail == ""
         assert check_numeric_consistency("仅占其持股 1%[1]", source).mismatch is True
 
+    def test_table_cell_whose_unit_is_in_the_header(self) -> None:
+        """表头写「占比（%）」、单元格只有 25：句子的「25%」不是编的。"""
+        source = "| 智能算力占比（%） | 25 | 30 | 35 |\n到2025年占比达到35%。"
+
+        ok = check_numeric_consistency("占比 25%（2023）→ 35%（2025）[1]", source)
+        wrong = check_numeric_consistency("占比 28%（2023）→ 35%（2025）[1]", source)
+
+        assert ok.detail == ""
+        assert wrong.mismatch is True
+
     def test_billion_to_yi_usd_conversion(self) -> None:
         """10.52 billion = 105.2 亿美元；照抄数字写成 10.52 亿美元才是错。"""
         source = "The giveaway is worth $10.52 billion."
