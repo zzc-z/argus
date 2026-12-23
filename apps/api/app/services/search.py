@@ -137,23 +137,15 @@ class SearchProviderAuthFailedError(SearchProviderError):
 
 
 class ServerSearchAuthFailedError(SearchProviderAuthFailedError):
-    """**Anthropic 部署 key** 无效——「模型自带搜索」这条路的 key 坏了。
+    """**模型服务**的 key 无效——「模型自带搜索」用的就是它，不是搜索 key。
 
     ## 为什么要单独一类
 
     子类了 ``SearchProviderAuthFailedError``，所以**旧代码的判据照旧成立**
     （``errors_search.py`` 按类名认异常，见那里的说明）。
 
-    但它要单独报，因为**处置完全不同**：
-
-    - 搜索 provider 的 key 无效 → **这个用户**该去设置页配 key。
-      换一把 key 就好，别的用户不受影响。
-    - Anthropic 部署 key 无效 → **部署坏了**。主循环自己也要用它，
-      所以整个研究流程都是废的——不是「搜索不可用」，是「模型调不动」。
-
-    混在一起报，运维看到「工具 tavily_search 鉴权失败」会以为要去给
-    用户配 Tavily key，而真因是部署的 ``ANTHROPIC_API_KEY`` 过期了。
-    用户配了十把搜索 key 也没用。
+    但它要单独报，因为**处置不同**：这一类要换模型服务的 key（主循环自己也要用它，
+    坏了整个研究都跑不动），另一类换搜索 key 就好。混在一起报，用户会去换 Tavily 的 key。
     """
 
 

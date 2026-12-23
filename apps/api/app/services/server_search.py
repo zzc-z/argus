@@ -160,22 +160,18 @@ async def server_search(
             # 直到轮次耗尽。
             #
             # 抛的是 ``ServerSearchAuthFailedError`` 而不是通用的
-            # ``SearchProviderAuthFailedError``：这把 key 是**部署级**的
-            # Anthropic key，不是用户配的搜索 key——坏了是部署坏了，
-            # 该让运维去换 ``ANTHROPIC_API_KEY``，而不是让用户去设置页
-            # 配 Tavily（见那个类的说明）。
-            raise ServerSearchAuthFailedError(
-                f"服务端搜索鉴权失败：{exc}"
-            ) from exc
+            # ``SearchProviderAuthFailedError``：这把 key 是**模型服务**的，
+            # 不是搜索 key，换 Tavily 的 key 没有用（见那个类的说明）。
+            raise ServerSearchAuthFailedError(f"服务端搜索鉴权失败：{exc}") from exc
         except anthropic.PermissionDeniedError as exc:
-            raise ServerSearchAuthFailedError(
-                f"服务端搜索没有权限：{exc}"
-            ) from exc
+            raise ServerSearchAuthFailedError(f"服务端搜索没有权限：{exc}") from exc
         except anthropic.RateLimitError as exc:
-            raise SearchProviderRateLimitedError(
-                f"服务端搜索被限流：{exc}"
-            ) from exc
-        except (anthropic.APIStatusError, anthropic.APIConnectionError, anthropic.APITimeoutError) as exc:
+            raise SearchProviderRateLimitedError(f"服务端搜索被限流：{exc}") from exc
+        except (
+            anthropic.APIStatusError,
+            anthropic.APIConnectionError,
+            anthropic.APITimeoutError,
+        ) as exc:
             # 版本不兼容（400）/ 这条线路不支持该工具（404）/ 网络问题
             # → 试下一个版本。
             #
@@ -259,9 +255,7 @@ async def _request_search(
             client.messages.create(
                 model=model,
                 max_tokens=1024,
-                tools=[
-                    {"type": tool_type, "name": "web_search", "max_uses": MAX_SEARCH_USES}
-                ],
+                tools=[{"type": tool_type, "name": "web_search", "max_uses": MAX_SEARCH_USES}],
                 messages=[
                     {
                         "role": "user",

@@ -124,6 +124,9 @@ export type ModelIssue = 'workspaceId' | 'modelName'
 export function findModelIssue(url: string, complexModel: string): ModelIssue | null {
   if (url.includes(WORKSPACE_PLACEHOLDER)) return 'workspaceId'
   const model = complexModel.trim()
-  if (providerOf(url).noClaude && (model === '' || isClaudeModel(model))) return 'modelName'
+  const provider = providerOf(url)
+  // 不填就用部署默认的 Claude 名字，只有官方地址一定认得；自定义地址不知道是哪家，不拦。
+  const needsName = provider.id !== 'anthropic' && provider !== CUSTOM
+  if (needsName && (model === '' || (provider.noClaude && isClaudeModel(model)))) return 'modelName'
   return null
 }

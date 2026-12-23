@@ -27,11 +27,10 @@ from __future__ import annotations
 TOOL_AUTH_FAILED = "tool_auth_failed"
 """API key 无效。"""
 TOOL_DEPLOY_AUTH_FAILED = "tool_deploy_auth_failed"
-"""**部署级**的 key 无效（模型自带搜索走的是部署的 Anthropic key）。
+"""**模型服务**的 key 无效（模型自带搜索用的就是它，可能是用户的，也可能是部署的）。
 
-与 :data:`TOOL_AUTH_FAILED` 分开：后者是「这个用户该去设置页配/换
-搜索 key」，前者是「部署的 ``ANTHROPIC_API_KEY`` 坏了」——运维的事，
-用户配再多把搜索 key 也没用。混在一起报会把人引到错的方向。
+与 :data:`TOOL_AUTH_FAILED` 分开：后者该换搜索 key，前者该换模型服务的 key，
+配再多把搜索 key 也没用。混在一起报会把人引到错的方向。
 """
 TOOL_FORBIDDEN = "tool_forbidden"
 """key 有效但没这个接口的权限。"""

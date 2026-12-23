@@ -58,7 +58,7 @@ export const settings = {
     customHint: '地址要兼容 Anthropic 协议',
     requestUrl: '实际请求 {url}',
     workspaceIdError: '把地址里的 {placeholder} 换成你的业务空间 ID，才能保存',
-    modelNameError: '这家没有 Claude 模型，填它自己的模型名才能保存',
+    modelNameError: '填这家服务商的模型名，才能保存',
     blocked: {
       workspaceId: '还不能保存：地址里的业务空间 ID 没有填',
       modelName: '还不能保存：要填这家的模型名',
@@ -82,6 +82,7 @@ export const settings = {
     hint: '用已保存的配置真发几次请求，会用掉一点你的额度',
     running: '正在测试，最长 90 秒…',
     saveFirst: '有未保存的改动，先保存再测试',
+    done: '测试完成：{failed, plural, =0 {{total} 个模型都能用} other {{total} 个模型里有 {failed} 个有问题}}',
     failed: '测试没有完成，稍后再试',
     resultLabel: '测试结果',
     ok: '能用',

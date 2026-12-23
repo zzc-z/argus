@@ -60,7 +60,7 @@ export const settings: typeof source = {
     customHint: 'Must be an Anthropic-compatible endpoint',
     requestUrl: 'Requests go to {url}',
     workspaceIdError: 'Replace {placeholder} in the URL with your workspace ID to save',
-    modelNameError: 'This provider has no Claude models. Enter one of its model names to save',
+    modelNameError: 'Enter one of this provider’s model names to save',
     blocked: {
       workspaceId: 'Can’t save yet: the URL needs your workspace ID',
       modelName: 'Can’t save yet: enter this provider’s model name',
@@ -84,6 +84,7 @@ export const settings: typeof source = {
     hint: 'Sends a few real requests with your saved settings and uses a little of your quota',
     running: 'Testing, up to 90 seconds…',
     saveFirst: 'You have unsaved changes. Save them before testing',
+    done: 'Test finished: {failed, plural, =0 {{total, plural, one {the model works} other {all {total} models work}}} other {{failed} of {total} models have a problem}}',
     failed: 'The test didn’t finish. Try again later',
     resultLabel: 'Test results',
     ok: 'Working',

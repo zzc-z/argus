@@ -856,9 +856,7 @@ def test_search_tool_is_exposed_when_only_anthropic_key_is_configured(
 
     creds = replace(resolve_env_credentials(), anthropic_api_key="sk-ant-test")
     names = [spec.name for spec in available_tools(credentials=creds)]
-    assert "tavily_search" in names, (
-        f"只配 Anthropic key 时搜索工具必须暴露（实际暴露 {names}）"
-    )
+    assert "tavily_search" in names, f"只配 Anthropic key 时搜索工具必须暴露（实际暴露 {names}）"
 
 
 def test_search_tool_is_hidden_when_no_provider_is_available() -> None:
@@ -920,9 +918,7 @@ def test_server_search_error_does_not_mask_auth_failure() -> None:
     original = tools_module._search_with
     tools_module._search_with = _fake_search_with
     try:
-        outcome = asyncio.run(
-            tools_module._try_providers(("firecrawl",), "查询", 3, creds)
-        )
+        outcome = asyncio.run(tools_module._try_providers(("firecrawl",), "查询", 3, creds))
     finally:
         tools_module._search_with = original
 
@@ -1125,6 +1121,8 @@ def test_deploy_auth_failure_classifies_to_its_own_code() -> None:
     assert classified.retryable is False
     # 文案要点名要改的是**模型服务的** key，不能说成让用户去配搜索 key。
     assert "模型服务的 API key" in classified.message
+    # 标题和正文要说同一把 key：用户自己配的 key 坏了时，不能说成「部署」的。
+    assert "模型服务的 API key" in classified.preview
 
 
 async def test_server_search_empty_result_block_is_not_unavailable(

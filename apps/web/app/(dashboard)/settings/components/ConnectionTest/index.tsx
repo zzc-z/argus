@@ -46,6 +46,11 @@ export function ConnectionTest({ dirty, savedCount }: ConnectionTestProps) {
   let status = t('hint')
   if (running) status = t('running')
   else if (dirty) status = t('saveFirst')
+  // 结果列表不在播报区里，结论写在这一行，读屏才听得到。
+  else if (current?.kind === 'done') {
+    const failed = current.checks.filter((check) => !isUsable(check)).length
+    status = t('done', { total: current.checks.length, failed })
+  }
 
   return (
     <SettingsRow label={t('label')} roomy>
@@ -81,11 +86,16 @@ export function ConnectionTest({ dirty, savedCount }: ConnectionTestProps) {
   )
 }
 
-/** 一个模型的结果。会不会调用工具只测复杂任务模型，不会就用不了，按有问题显示。 */
+/** 会不会调用工具只测复杂任务模型，不会就用不了，按有问题算。 */
+function isUsable(check: ModelCheckV): boolean {
+  return check.ok && check.supports_tools !== false
+}
+
+/** 一个模型的结果。 */
 function CheckRow({ check }: { check: ModelCheckV }) {
   const t = useTranslations('settings.connection')
   const format = useFormatter()
-  const usable = check.ok && check.supports_tools !== false
+  const usable = isUsable(check)
   const passed = check.supports_tools ? t('okWithTools') : t('ok')
   const seconds = format.number(check.latency_ms / 1000, { maximumFractionDigits: 1 })
   return (

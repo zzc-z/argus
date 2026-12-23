@@ -153,7 +153,7 @@ export function useCredentialsForm({
   const [saving, setSaving] = useState(false)
   const [savedCount, setSavedCount] = useState(0)
 
-  const values = dropClaudeLeftovers(draft, credentials)
+  const values = dropStaleNames(draft, credentials)
   const changed = changedKeys(values, credentials)
   const modelIssue =
     credentials && changed.some((key) => MODEL_KEYS.has(key))
@@ -270,23 +270,34 @@ function current(values: Record<string, string>, credentials: CredentialsV, key:
   return values[key] ?? savedValue(credentials, key)
 }
 
+const MODEL_NAME_KEYS = [
+  'anthropic_complex_model',
+  'anthropic_default_model',
+  'anthropic_critic_model',
+]
+
 /**
- * 换到没有 Claude 模型的服务商时，把另外两个框里没动过的 Claude 名字清空（即跟随复杂任务模型）。
+ * 换服务商时，把没动过、新服务商又不认识的模型名清空：复杂任务模型要重新填，另外两个跟随它。
  *
- * 留着它们，拆解和核对会拿 Claude 的名字去请求新服务商，一定失败。只在用户正在改地址或
- * 复杂任务模型时处理，打开页面不会凭空多出改动；用户自己输入的内容不动。
+ * 留着它们，研究会拿上一家的名字去请求新服务商，一定失败。Claude 的名字看新服务商有没有
+ * Claude；其它名字只要换了一家就清（换到自定义地址不清，它可能是同一家的中转）。只在用户正在
+ * 改地址或复杂任务模型时处理，打开页面不会凭空多出改动；用户自己输入的内容不动。
  */
-function dropClaudeLeftovers(
+function dropStaleNames(
   draft: Record<string, string>,
   credentials: CredentialsV | null,
 ): Record<string, string> {
   if (!credentials) return draft
   if (!('anthropic_base_url' in draft) && !('anthropic_complex_model' in draft)) return draft
-  if (!providerOf(current(draft, credentials, 'anthropic_base_url')).noClaude) return draft
-  const leftovers = ['anthropic_default_model', 'anthropic_critic_model'].flatMap((key) =>
-    !(key in draft) && isClaudeModel(savedValue(credentials, key)) ? [[key, ''] as const] : [],
-  )
-  return { ...draft, ...Object.fromEntries(leftovers) }
+  const next = providerOf(current(draft, credentials, 'anthropic_base_url'))
+  const switched =
+    next.id !== 'custom' && next.id !== providerOf(savedValue(credentials, 'anthropic_base_url')).id
+  const stale = MODEL_NAME_KEYS.flatMap((key) => {
+    const name = savedValue(credentials, key)
+    const unknown = isClaudeModel(name) ? next.noClaude : switched
+    return !(key in draft) && name !== '' && unknown ? [[key, ''] as const] : []
+  })
+  return { ...draft, ...Object.fromEntries(stale) }
 }
 
 /** 真正改动过的字段名。 */
@@ -323,6 +334,16 @@ function buildPayload(
     // 但掩码框里**填了新 key 必须提交**——那是用户在覆盖共享默认的 key。
     if (maskedKeys.has(key) && (trimmed === '' || trimmed.includes('•'))) continue
     payload[key as keyof CredentialsUpdate] = trimmed.length > 0 ? trimmed : null
+  }
+
+  // **换了复杂任务模型，显示「跟随」的另外两个要一起清空。**
+  //
+  // 「跟随」是按名字相同判断的，库里可能明着存了那个旧名字。不清的话页面写着跟随新模型，
+  // 实际用的还是旧的。
+  if ('anthropic_complex_model' in payload) {
+    for (const key of ['anthropic_default_model', 'anthropic_critic_model'] as const) {
+      if (current(values, credentials, key).trim() === '') payload[key] = null
+    }
   }
 
   // **改了 key 就把它配对的 base_url 一起提交。**
