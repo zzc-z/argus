@@ -90,7 +90,7 @@ export interface CredentialsV {
   firecrawl_api_key_value: string | null
   /** 当前生效的嵌入服务 API key。 */
   embedding_api_key_value: string | null
-  /** 当前生效的 Anthropic 中转站地址。 */
+  /** 当前生效的模型服务 API 地址。 */
   anthropic_base_url_value: string | null
   /** 当前生效的嵌入服务端点。 */
   embedding_base_url_value: string | null
@@ -169,4 +169,36 @@ export function saveCredentials(payload: CredentialsUpdate): Promise<Credentials
     method: 'PUT',
     body: JSON.stringify(payload),
   })
+}
+
+/** 一个模型的测试结果。与后端 `ModelCheckItem` 一一对应。 */
+export interface ModelCheckV {
+  /** 第一个用到这个模型的角色。 */
+  role: 'complex' | 'default' | 'critic'
+  model: string
+  /** 请求是否成功。 */
+  ok: boolean
+  /** 会不会调用工具；只测复杂任务模型，其余为 null。 */
+  supports_tools: boolean | null
+  latency_ms: number
+  error_code: string | null
+  /** 失败原因，或不支持工具时的说明。 */
+  message: string | null
+}
+
+/** 测试连接的结果。与后端 `CredentialsTestResponse` 一一对应。 */
+export interface CredentialsTestV {
+  /** 实际请求的完整地址。 */
+  request_url: string
+  /** 不同的模型名各一行。 */
+  results: ModelCheckV[]
+}
+
+/**
+ * 用**已保存**的模型配置真发几次请求，最长 90 秒。
+ *
+ * 模型调用失败不会抛错，写在对应那一行；没有自己的密钥（400）、上一次还没测完（409）才抛。
+ */
+export function testCredentials(): Promise<CredentialsTestV> {
+  return apiFetch<CredentialsTestV>('/api/v1/settings/credentials/test', { method: 'POST' })
 }

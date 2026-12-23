@@ -131,6 +131,8 @@ export interface SettingsFieldProps {
   onClear?: () => void
   /** 普通框的说明。 */
   hint?: ReactNode
+  /** 填的内容有问题：代替说明显示，并标记输入框无效。 */
+  error?: string
   /** 密钥框「已保存、还没动」时的说明。 */
   savedHint?: ReactNode
   /** 密钥框「正在改」时的说明。 */
@@ -163,6 +165,7 @@ export function SettingsField({
   onBlur,
   onClear,
   hint,
+  error,
   savedHint,
   editingHint,
   badge,
@@ -177,7 +180,8 @@ export function SettingsField({
     editing: editingHint ?? null,
   }
   const text = secret ? secretHints[mode] : hint
-  const common = { id, value: shown, placeholder, onChange, onFocus, onBlur }
+  const errorId = error ? `${id}-error` : undefined
+  const common = { id, value: shown, placeholder, errorId, onChange, onFocus, onBlur }
 
   return (
     <SettingsRow label={label} htmlFor={id} roomy={roomy}>
@@ -186,14 +190,34 @@ export function SettingsField({
         <ModelBox {...common} label={label} options={options} emptyOption={emptyOption} />
       ) : null}
       {!secret && !model ? <TextBox {...common} quiet={quiet} /> : null}
-      {text || badge ? (
-        <FieldHint withBadge={badge !== undefined}>
-          {text}
-          {badge}
-        </FieldHint>
-      ) : null}
+      <FieldMessage errorId={errorId} error={error} text={text} badge={badge} />
       {note}
     </SettingsRow>
+  )
+}
+
+interface FieldMessageProps {
+  errorId: string | undefined
+  error: string | undefined
+  text: ReactNode
+  badge: ReactNode
+}
+
+/** 框下面那行：填错了显示错误，否则显示说明。 */
+function FieldMessage({ errorId, error, text, badge }: FieldMessageProps) {
+  if (error) {
+    return (
+      <p id={errorId} className="text-caution mt-1.5 text-[12.5px] leading-[18px]">
+        {error}
+      </p>
+    )
+  }
+  if (!text && !badge) return null
+  return (
+    <FieldHint withBadge={badge !== undefined}>
+      {text}
+      {badge}
+    </FieldHint>
   )
 }
 
@@ -201,6 +225,8 @@ interface BoxProps {
   id: string
   value: string
   placeholder?: string
+  /** 错误说明的元素 id。有它就是填错了。 */
+  errorId?: string
   onChange: (value: string) => void
   onFocus?: () => void
   onBlur?: () => void
@@ -211,6 +237,7 @@ function TextBox({
   id,
   value,
   placeholder,
+  errorId,
   onChange,
   onFocus,
   onBlur,
@@ -222,6 +249,8 @@ function TextBox({
       type="text"
       value={value}
       placeholder={placeholder}
+      aria-invalid={errorId !== undefined}
+      aria-describedby={errorId}
       onChange={(e) => onChange(e.target.value)}
       onFocus={onFocus}
       onBlur={onBlur}
@@ -241,6 +270,7 @@ function ModelBox({
   id,
   value,
   placeholder,
+  errorId,
   onChange,
   onFocus,
   onBlur,
@@ -257,6 +287,8 @@ function ModelBox({
         type="text"
         value={value}
         placeholder={placeholder}
+        aria-invalid={errorId !== undefined}
+        aria-describedby={errorId}
         onChange={(e) => onChange(e.target.value)}
         onFocus={onFocus}
         onBlur={onBlur}

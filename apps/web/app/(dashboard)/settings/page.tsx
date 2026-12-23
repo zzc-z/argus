@@ -146,6 +146,7 @@ export default function SettingsPage() {
         <SaveBar
           kind={form.barKind}
           count={form.dirtyCount}
+          blocked={form.modelIssue ? t(`model.blocked.${form.modelIssue}`) : undefined}
           reason={form.failureReason ?? undefined}
           onSave={form.save}
           onDiscard={form.discard}

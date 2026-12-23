@@ -71,8 +71,8 @@
 | [Kimi](https://platform.kimi.com/docs/api/messages) | `https://api.moonshot.cn/anthropic` | effort 只有 low / high / max，默认 max | `kimi-k3.1-pro` |
 | [智谱](https://docs.bigmodel.cn/cn/guide/develop/claude/introduction) | `https://open.bigmodel.cn/api/anthropic` | [glm-5.3 的 effort](https://docs.bigmodel.cn/cn/guide/capabilities/thinking) 只收 low / high / max；订过 GLM Coding Plan 的账号暂时不能用 | `glm-5.3` |
 | [百炼](https://help.aliyun.com/zh/model-studio/anthropic-api-messages) | `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/apps/anthropic` | glm-5.3 只收 low / high / max；地址里的 `{WorkspaceId}` 要用户换掉 | `glm-5.3` |
-| [MiniMax](https://platform.minimaxi.com/docs/api-reference/text-anthropic-api) | `https://api.minimaxi.com/anthropic` | 思考算在 `max_tokens` 里；历史消息要原样回传 | 做段 5 时查 |
-| [OpenRouter](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens) | `https://openrouter.ai/api`（不带 `/v1`） | 思考参数对各家推理模型都有效 | 做段 5 时查 |
+| [MiniMax](https://platform.minimaxi.com/docs/api-reference/text-anthropic-api) | `https://api.minimaxi.com/anthropic` | 思考算在 `max_tokens` 里；历史消息要原样回传 | `MiniMax-M4` |
+| [OpenRouter](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens) | `https://openrouter.ai/api`（不带 `/v1`） | 思考参数对各家推理模型都有效 | `z-ai/glm-5.3` |
 
 `low` 和 `high` 是各家都收的两档，`medium` 不通用，所以 §4.1 只用这两档。
 
@@ -315,6 +315,10 @@ key 与地址成对解析的规则（`credentials.py:403` 的 `_pair`）不动�
 
 ### 段 5：设置页（子代理 E）
 
+> **2026-12-22 已做完**（主会话直接做的，草图经用户点头）。比原计划多三条：
+> 换了地址没换密钥时提醒（只提醒，不拦保存）；换到没有 Claude 模型的服务商时，简单任务和引用核对里
+> 没动过的 Claude 名字自动改成跟随；只改别的服务（如联网搜索）时，不被旧的模型配置拦住。
+
 **派之前**：设计稿里没有「服务商按钮」和「测试结果」这两块，主会话先画草图给用户看，用户点头再派。
 
 **E 只能改**（都在 `apps/web/`）：
@@ -429,7 +433,7 @@ pnpm --filter web test:e2e
 | 2 | 完成（2026-12-22），等用户用真 key 试跑 | 本地分支 `feat/custom-models`，`feat(api): 用户配非 Claude 模型时……`，未推送 | 约 8% / 约 1%（2%→10%，33%→34%，提交前读数） | 全量 1339 过、1 跳过、1 失败（§6 那条证书用例）；ruff、mypy 干净；改坏 15 处都会红。没有用真 key 试过 |
 | 3 | 完成（2026-12-22） | 本地分支 `feat/custom-models`，`feat: 模型报错按 12 类……` 等，未推送 | | 全量 1462 过、1 跳过、1 失败（§6 那条证书用例）；ruff、mypy、tsc、eslint 干净；浏览器测试 40 条全过。用户用 OpenRouter 免费模型试跑过 2 个，能跑完研究；其余各家没有用真 key 试过；智谱、百炼、MiniMax 走 Claude 兼容接口时的返回体格式 `[未核实]` |
 | 4 | 完成（2026-12-22） | 本地分支 `feat/custom-models`，`feat(api): 测试连接接口……`，未推送 | | 全量结果同段 3；ruff、mypy 干净；改坏 8 处都会红。没有用真 key 试过；页面入口在段 5 |
-| 5 | 未开始 | | | |
+| 5 | 完成（2026-12-22） | 本地分支 `feat/custom-models`，`feat(web): 设置页可选服务商……`，未推送 | | 浏览器测试 46 条全过（接口是假的）；tsc、eslint 干净；改坏 7 处都会红。没有用真 key 在页面上测过 |
 | 6 | 未开始 | | | |
 | 7 | 段 1–3 已审（2026-12-22） | 同上 | | 首审 8 条，全部修完并复审。段 4–6 的代码做完后再审 |
 
