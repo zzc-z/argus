@@ -210,9 +210,10 @@ def _numeric_detail(sentence: str, sources: dict[int, str]) -> str:
 
     比对的是这句话引用的**全部**原文：一句带多个角标时，它的数字可能
     来自任意一条。只拿其中一条比对，会把另一条提供的数字误判成编造。
+    同理，只要有一个角标的原文取不到，就判不了，交给模型。
     """
-    footnotes = [n for n in extract_footnote_numbers(sentence) if n in sources]
-    if not footnotes:
+    footnotes = extract_footnote_numbers(sentence)
+    if not footnotes or any(n not in sources for n in footnotes):
         return ""
     combined = "\n".join(sources[n] for n in footnotes)
     verdict = check_numeric_consistency(sentence, combined)

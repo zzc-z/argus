@@ -54,12 +54,16 @@ _THOUSANDS_RE = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
 # 减号是方向词不是数值的符号。
 _NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
 
-# 区间：3-5 倍 / 3~5 倍 / 3—5 倍。
+# 区间：3-5 倍 / 3~5 倍 / 3—5 倍 / 1%–3%。
 #
 # 区间端点必须**整体放行**：「3-5 倍」里取 4 倍是合理的，程序没有
 # 依据说它是错的。而且端点被拆出来时「3」会丢掉单位变成裸数——
 # 裸数会让「多余数字」的计数判据失准，所以区间整段按软数处理。
-_RANGE_RE = re.compile(r"\d+(?:\.\d+)?\s*[-–—~～]\s*\d+(?:\.\d+)?")
+_RANGE_RE = re.compile(r"\d+(?:\.\d+)?\s*[%％]?\s*[-–—~～]\s*\d+(?:\.\d+)?")
+
+# 原文里的相对年份。「今年6月底」换算成「2023年6月底」是对的还是错的，
+# 要知道原文哪年写的才能判。
+_RELATIVE_YEARS = ("今年", "去年", "明年", "本年", "前年", "上年")
 
 # 单位表：(字面量, 类别, 尺度, 族)。按字面量长度降序匹配——
 # 「亿元」必须先于「亿」命中，否则「32.1 亿元」会被读成「32.1 亿 + 元」。
@@ -178,27 +182,36 @@ def _same_quantity(a: _Num, b: _Num) -> bool:
     return False
 
 
+# 只有这几对单位会被**写混**。其余的族（计数、日期、倍数……）量纲不同，
+# 「10 个」与「10 月」数字相同只是碰巧。
+_CONFUSABLE_FAMILIES: tuple[frozenset[str], ...] = (
+    frozenset({"cny", "usd"}),
+    frozenset({"percent", "percent_point"}),
+)
+
+
 def _conflicting_unit(a: _Num, b: _Num) -> bool:
     """两个数是不是**同一个量配了不同的单位**。
 
     ## 判据
 
-    **归一值相等**（同一个量）+ **币种明确不同** → 单位写错了。
+    数值相等（归一值或原值），且两个单位属于**会写混的一对**：
 
-    - 「32.1 亿元」vs「32.1 亿美元」：归一值都是 3.21e9，币种不同 → 冲突
-    - 「32.1 万元」vs「32.1 亿美元」：归一值差 1e4 → 也是冲突（币种 + 量级都错）
-    - 「2.5 个百分点」vs「2.5%」：归一值相等，族不同 → 冲突
+    - 「32.1 亿元」vs「32.1 亿美元」→ 冲突
+    - 「32.1 万元」vs「32.1 亿美元」→ 冲突（币种 + 量级都错）
+    - 「2.5 个百分点」vs「2.5%」→ 冲突
+    - 「10 个」vs「10 月」→ 不冲突，量纲不同
 
-    ## 歧义单位（「亿」「万」）怎么处理
+    ## 歧义单位（「亿」「万」）隐含 cny
 
-    它们**隐含 cny**（中文里「32.1 亿」默认是亿元），所以：
+    - 「32.1 亿」vs「32.1 亿元」→ 不冲突（同一句话的两种写法）
+    - 「32.1 亿」vs「32.1 亿美元」→ 冲突
+    - 「1.2 万」vs「12000 人」→ 不冲突（「1.2 万」可能说的就是人）
 
-    - 「32.1 亿」vs「32.1 亿元」→ 归一值相等、币种都是 cny → **不冲突**
-      （同一句话的两种写法）
-    - 「32.1 亿」vs「32.1 亿美元」→ 归一值相等、cny vs usd → **冲突**
+    ## 英文数量词 vs 金额
 
-    但「1.2 亿」（用户数）vs「32.1 亿元」（营收）→ 归一值不等 → 压根不比较，
-    放行。
+    「$10.52 billion」写成「10.52 亿美元」是漏了换算，写成「105.2 亿美元」
+    是对的——所以这一对只在**原值相等而归一值不等**时才算冲突。
 
     ## 裸数不参与
 
@@ -206,23 +219,11 @@ def _conflicting_unit(a: _Num, b: _Num) -> bool:
     """
     if not a.token or not b.token:
         return False
-    if a.family == b.family:
+    families = frozenset({a.family or "cny", b.family or "cny"})
+    if families in (frozenset({"en_scale", "cny"}), frozenset({"en_scale", "usd"})):
+        return _close(a.value, b.value) and not _close(a.normalized, b.normalized)
+    if families not in _CONFUSABLE_FAMILIES:
         return False
-    # 歧义单位（「亿」「万」）只在与**明确币种**比较时才可能冲突。
-    #
-    # 「1.2 万」vs「12000 人」——归一值相等，但「1.2 万」说的是不是人，
-    # 程序无从知道（也可能是 1.2 万元）。判成冲突是误伤。
-    # 而「32.1 亿」vs「32.1 亿美元」——一边隐含 cny、一边明确是 usd，
-    # 那是真冲突。
-    a_is_ambiguous = a.family == ""
-    b_is_ambiguous = b.family == ""
-    if a_is_ambiguous or b_is_ambiguous:
-        other = b if a_is_ambiguous else a
-        if other.family not in ("cny", "usd"):
-            return False
-        # 歧义单位隐含 cny——与 cny 不冲突，与 usd 冲突
-        if other.family == "cny":
-            return False
     # 「同一个数配了不同单位」有两种形态：
     # - 归一值相等（32.1 亿元 vs 32.1 亿美元）：量级相同、单位不同
     # - 原值相等但量级也不同（32.1 万元 vs 32.1 亿美元）：量级也差了
@@ -493,7 +494,8 @@ def check_numeric_consistency(sentence: str, source: str) -> NumericVerdict:
         )
 
     unmatched = [s for s in s_nums if not _is_matched(s, t_nums)]
-    detail = _check_dates(unmatched, t_nums)
+    datable = [s for s in unmatched if not _is_relative_year(s, sentence, source)]
+    detail = _check_dates(datable, s_nums, t_nums)
     if not detail:
         detail = _check_magnitude(unmatched, t_nums)
     if not detail:
@@ -528,7 +530,20 @@ def _is_matched(s: _Num, t_nums: list[_Num]) -> bool:
     return False
 
 
-def _check_dates(unmatched: list[_Num], t_nums: list[_Num]) -> str:
+def _is_relative_year(s: _Num, sentence: str, source: str) -> bool:
+    """句子的「2023年6月底」在原文里是不是写成了「今年6月底」。
+
+    要求年份**后面的两个字也相同**：只看原文有没有「今年」的话，新闻稿
+    几乎篇篇都有，真的年份错就全放过去了。
+    """
+    if s.category != "date_year":
+        return False
+    tails = re.findall(rf"{s.raw}年(\S{{2}})", re.sub(r"\s+", "", sentence))
+    compact = re.sub(r"\s+", "", source)
+    return any(word + tail in compact for tail in tails for word in _RELATIVE_YEARS)
+
+
+def _check_dates(unmatched: list[_Num], s_nums: list[_Num], t_nums: list[_Num]) -> str:
     """日期必须**精确相等**——年份差 1 也是错。
 
     日期不走量级规则：2024 与 2025 的比值是 0.9995，量级规则根本不会
@@ -536,13 +551,19 @@ def _check_dates(unmatched: list[_Num], t_nums: list[_Num]) -> str:
 
     **时长不算日期**：「最近 5 年」里的 5 是时间段，不是日期点，
     拿日期规则去比会误伤（「最近 5 年」vs「最近 3 年」是两个陈述）。
+
+    **已经和句子对上的原文日期不再当对照**：句子说「正文只写了 2025 年，
+    没给 2024 年的值」，原文的 2025 已有对应，不能证明 2024 是写错的。
     """
     for s in unmatched:
         if not s.category.startswith("date_") or s.duration:
             continue
-        candidates = [t for t in t_nums if t.category == s.category and not t.duration]
+        used = {n.value for n in s_nums if n.category == s.category and not n.duration}
+        candidates = [
+            t for t in t_nums if t.category == s.category and not t.duration and t.value not in used
+        ]
         if not candidates:
-            # 原文没提这个日期 → 放行。程序分不清「原文没提所以是编的」
+            # 原文没有别的日期可对照 → 放行。程序分不清「原文没提所以是编的」
             # 与「原文用别的说法说了同一件事」。
             continue
         source_dates = "、".join(dict.fromkeys(t.raw for t in candidates))
@@ -568,10 +589,11 @@ def _check_magnitude(unmatched: list[_Num], t_nums: list[_Num]) -> str:
     32.1 亿元」不是同一个量——把它们放一起比会误伤。
     判定见 :func:`_same_quantity`。
 
-    ## 理由要指向**最相关**的那个原文数
+    ## 只看**最接近**的那个原文数
 
-    遍历时选**归一值比值最小**的那个（最接近的候选），而不是第一个
-    命中的。理由指错方向比判错更麻烦——用户按提示去核对会核不到问题。
+    取归一值比值最小的候选来判：原文同时有 72 million 与 10.52 billion 时，
+    「7300 万」对应的是前者，差得远的后者与它无关。理由也因此指向用户
+    该去核对的那个数。
     """
     for s in unmatched:
         best: tuple[float, _Num] | None = None
@@ -587,12 +609,11 @@ def _check_magnitude(unmatched: list[_Num], t_nums: list[_Num]) -> str:
             if s.duration != t.duration:
                 continue
             ratio = _ratio(s.normalized, t.normalized)
-            if ratio is None or ratio < _MAGNITUDE_RATIO:
+            if ratio is None:
                 continue
-            # **取比值最小（最接近）的那一个**——那才是用户该去核对的那个数。
             if best is None or ratio < best[0]:
                 best = (ratio, t)
-        if best is not None:
+        if best is not None and best[0] >= _MAGNITUDE_RATIO:
             # **带上单位**：归一后可比，但用户看到的是原始写法，
             # 「32.1 与 32.1 相差过大」根本看不出哪里错。
             t = best[1]
@@ -662,6 +683,9 @@ def _check_extra(s_nums: list[_Num], unmatched: list[_Num], t_nums: list[_Num]) 
             continue
         if t_counts[s.token] < 1:
             # 原文根本没提这个单位 → 放行，交给 LLM 判。
+            continue
+        if any(not t.token and _close(s.value, t.value) for t in t_nums):
+            # 表格常把单位写在表头（「占比（%）| 25 | 30」），单元格是裸数。
             continue
         if s_counts[s.token] > t_counts[s.token]:
             return f"原文里没有对应的数字：句子的「{s.raw}」"
