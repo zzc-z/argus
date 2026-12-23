@@ -149,9 +149,7 @@ def test_upgrade_is_idempotent_on_drifted_database(tmp_path: Path) -> None:
 
     conn = sqlite3.connect(db_path)
     try:
-        rows = conn.execute(
-            "SELECT chunk_id, n FROM report_sources ORDER BY chunk_id"
-        ).fetchall()
+        rows = conn.execute("SELECT chunk_id, n FROM report_sources ORDER BY chunk_id").fetchall()
     finally:
         conn.close()
     # n 为 NULL 或 0 都算回填失败
@@ -235,10 +233,7 @@ def test_upgrade_preserves_existing_rows_and_plaintext_keys(tmp_path: Path) -> N
     try:
         with engine.connect() as conn:
             row = conn.execute(
-                text(
-                    "SELECT scope, anthropic_api_key, tavily_api_key "
-                    "FROM provider_credentials"
-                )
+                text("SELECT scope, anthropic_api_key, tavily_api_key FROM provider_credentials")
             ).one()
         # 行还在
         assert row is not None
