@@ -91,6 +91,8 @@ class TurnLedger:
     # 而它们都只拿到账本。挂在这里就不必给每条路径的函数再加一个参数
     # ——那会让 ``_handle_crash`` 的参数超过上限。
     parent_report_id: int | None = None
+    # 在哪个研究空间里提问。None = 不在空间里。挂在账本上的理由同上。
+    space_id: int | None = None
     # 写正文的模型。每轮更新，最后一轮就是写报告的那一轮。
     model: str | None = None
 

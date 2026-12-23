@@ -43,12 +43,14 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from app.db import get_session, get_sessionmaker
 from app.gateway.deps import CurrentUser
 from app.models.report import Report
+from app.models.space import Space
 from app.schemas.research import AskRequest
 from app.services.agent import run_agent
 from app.services.credentials import resolve_credentials
 from app.services.errors import classify_run_stalled, classify_unknown_error, error_event_from
 from app.services.llm import LLMNotConfiguredError, get_anthropic_client
 from app.services.runs import Run, get_run_registry, subscribe_run
+from app.services.spaces import ResearchScope
 from app.services.stream import AgentEvent, DoneEvent, RunEvent, encode_frame
 from app.services.tasks import spawn
 from app.services.vectorstore import get_vector_engine
@@ -131,6 +133,7 @@ async def ask(
     # 永久泄漏一个槽，几次之后全部请求 503）。
     if payload.parent_report_id is not None:
         await _reject_if_parent_not_owned(db, payload.parent_report_id, user.id)
+    scope = await _resolve_scope(db, payload, user.id)
 
     # 抢槽位与判定必须在**同一个同步块**里完成，否则是 TOCTOU：
     # 第一版先 _reject_if_full() 检查、真正 acquire 放到生成器里，
@@ -186,6 +189,7 @@ async def ask(
             question=payload.question,
             user_id=user.id,
             parent_report_id=payload.parent_report_id,
+            scope=scope,
             vec_engine=vec_engine,
             session_maker=session_maker,
             slot=slot,
@@ -348,6 +352,16 @@ async def _reject_if_parent_not_owned(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "报告不存在")
 
 
+async def _resolve_scope(db: AsyncSession, payload: AskRequest, user_id: int) -> ResearchScope:
+    """这次研究的范围。空间不是自己的 → 404；同样跑在抢槽位之前。"""
+    if payload.space_id is None:
+        return ResearchScope(web=payload.web)
+    space = await Space.find_owned(db, payload.space_id, user_id)
+    if space is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "空间不存在")
+    return ResearchScope(space_id=space.id, instructions=space.instructions, web=payload.web)
+
+
 async def _reject_if_llm_unconfigured(user_id: int, db: AsyncSession) -> None:
     """模型未配置时直接拒，同样要赶在开流之前。
 
@@ -397,6 +411,7 @@ async def _drive_run(
     session_maker: SessionMakerDep,
     slot: _SlotState,
     parent_report_id: int | None = None,
+    scope: ResearchScope | None = None,
 ) -> None:
     """后台跑一次研究，把事件推进 run 的缓冲里。
 
@@ -427,6 +442,7 @@ async def _drive_run(
                             user_id=user_id,
                             db=bg_db,
                             parent_report_id=parent_report_id,
+                            scope=scope,
                             vec_engine=vec_engine,
                             # 公开来源要另开短事务落库——主事务的 SQLite 写锁
                             # 不能持有整轮研究（30-60 秒），期间会阻塞并发研究与

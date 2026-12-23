@@ -12,6 +12,7 @@ from app.gateway.health import router as health_router
 from app.gateway.reports import router as reports_router
 from app.gateway.research import router as research_router
 from app.gateway.sources import router as sources_router
+from app.gateway.spaces import router as spaces_router
 from app.gateway.users import router as users_router
 
 __all__ = [
@@ -22,5 +23,6 @@ __all__ = [
     "reports_router",
     "research_router",
     "sources_router",
+    "spaces_router",
     "users_router",
 ]

@@ -40,6 +40,7 @@ from app.models import DocumentChunk, Source
 from app.services import bm25, embedder, vectorstore
 from app.services.credentials import ResolvedCredentials
 from app.services.ingest import ensure_index_tables
+from app.services.spaces import active_source_ids
 
 # Cormack et al. 2009 的原始取值。改这个数会改变头部排名的敏感度。
 RRF_K = 60
@@ -107,8 +108,10 @@ async def retrieve(
     limit: int = 10,
     query_vector: list[float] | None = None,
     query_vector_given: bool = False,
+    *,
+    space_id: int | None = None,
 ) -> list[Retrieved]:
-    """混合检索。只搜当前用户的资料。
+    """混合检索。只搜当前用户的资料；给了 ``space_id`` 就只搜那个空间里的。
 
     两路都按 ``user_id`` 收窄——用户私有资料必须先隔离，这是唯一的防线。
 
@@ -138,7 +141,7 @@ async def retrieve(
     所以那两个参数必须成对使用：给了 ``query_vector_given=True`` 却没给
     ``query_vector``，按「向量不可用」处理。
     """
-    source_ids = await _user_source_ids(db, user_id)
+    source_ids = await _user_source_ids(db, user_id, space_id)
     if not source_ids:
         return []
 
@@ -159,7 +162,9 @@ async def retrieve(
 
 
 # ── 各路召回 ───────────────────────────────────────────────
-async def _user_source_ids(db: AsyncSession, user_id: int) -> list[int]:
+async def _user_source_ids(
+    db: AsyncSession, user_id: int, space_id: int | None = None
+) -> list[int]:
     """检索的候选 source_id——**只含生效版本**。
 
     ## 为什么不是全部资料
@@ -176,7 +181,12 @@ async def _user_source_ids(db: AsyncSession, user_id: int) -> list[int]:
 
     公开来源（``source_type="web"``）由 :meth:`Source.list_active_owned`
     一并排除。
+
+    ``space_id`` 也在这里收窄：两路的 SQL 都带着这份列表，空间外的切片不占 top-k。
+    取回来再筛的话，空间里的结果会被空间外更近的切片挤掉。
     """
+    if space_id is not None:
+        return await active_source_ids(db, space_id, user_id)
     sources = await Source.list_active_owned(db, user_id)
     return [s.id for s in sources]
 
@@ -208,6 +218,8 @@ async def explain_no_result(
     credentials: ResolvedCredentials,
     query_vector: list[float] | None = None,
     query_vector_given: bool = False,
+    *,
+    space_id: int | None = None,
 ) -> NoResultReason:
     """判断「0 条命中」到底是因为什么。
 
@@ -228,11 +240,15 @@ async def explain_no_result(
     if not await library_has_material(db, user_id):
         return NoResultReason.NO_MATERIAL
 
+    source_ids = await _user_source_ids(db, user_id, space_id)
+    # 空间是空的要先判：下面的向量计数按整个用户数，说明不了空间里的情况。
+    if space_id is not None and not source_ids:
+        return NoResultReason.NO_MATERIAL
+
     # 切片在、向量不在 → 从来没算过（或还没算完）相关性。
     if await vectorstore.count_embeddings(db, user_id) == 0:
         return NoResultReason.NOT_EVALUATED
 
-    source_ids = await _user_source_ids(db, user_id)
     if not source_ids:
         return NoResultReason.NO_MATERIAL
     if not query_vector_given:

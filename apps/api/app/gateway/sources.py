@@ -49,7 +49,7 @@ from app.schemas.source import (
     SourceVersionListResponse,
     SourceVersionResponse,
 )
-from app.services import grouping, source_versions, storage
+from app.services import grouping, source_versions, spaces, storage
 from app.services.fetcher import FetchError, fetch_for_ingest
 from app.services.ingest import IngestError, ingest, mark_failed
 from app.services.vectorstore import get_vector_engine
@@ -487,6 +487,7 @@ async def delete_source(source_id: int, user: CurrentUser, db: DbSession) -> Non
     # **先删后接管**：反过来会让组内同时存在两条 is_active=1，
     # 撞 ``ux_sources_group_active`` 部分唯一索引。删除先 flush 到库，
     # 接管的那条 UPDATE 才不会撞车。
+    await spaces.hand_over_bindings(db, source)
     await db.delete(source)
     await db.flush()
     await source_versions.promote_after_delete(db, source)

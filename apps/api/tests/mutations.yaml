@@ -478,3 +478,65 @@ mutations:
     from: '    if not footnotes or any(n not in sources for n in footnotes):'
     to: '    if not footnotes or all(n not in sources for n in footnotes):'
     expect_fail: test_numeric_consistency.py
+
+  # ── 研究空间（BE-9，2026-12-23） ──
+  - id: M61
+    desc: 按空间检索时不看归属，绑定表里混进别人的资料就会泄露
+    file: app/services/spaces.py
+    from: '        .where(Source.owned_clause(user_id), Source.is_active.is_(True), member_clause(space_id))'
+    to: '        .where(Source.is_active.is_(True), member_clause(space_id))'
+    expect_fail: test_spaces.py
+  - id: M62
+    desc: 工具没把空间传给检索，在空间里提问仍搜全部资料
+    file: app/services/tools.py
+    from: "        query_vector_given=True,\n        space_id=context.space_id,"
+    to: '        query_vector_given=True,'
+    expect_fail: test_spaces.py
+  - id: M63
+    desc: 绑定不跟版本组走，上传新版后空间里搜不到
+    file: app/services/spaces.py
+    from: '            or_(bound.id == Source.id, bound.group_id == Source.group_id),'
+    to: '            bound.id == Source.id,'
+    expect_fail: test_spaces.py
+  - id: M64
+    desc: 删掉绑定的旧版时不交接，新版从空间里消失
+    file: app/gateway/sources.py
+    from: '    await spaces.hand_over_bindings(db, source)'
+    to: '    pass'
+    expect_fail: test_spaces.py
+  - id: M65
+    desc: 提问时不校验空间归属
+    file: app/gateway/research.py
+    from: '    space = await Space.find_owned(db, payload.space_id, user_id)'
+    to: '    space = await db.get(Space, payload.space_id)'
+    expect_fail: test_spaces.py
+  - id: M66
+    desc: 能把报告移进别人的空间
+    file: app/gateway/reports.py
+    from: 'await Space.find_owned(db, target, user.id) is None'
+    to: 'await db.get(Space, target) is None'
+    expect_fail: test_spaces.py
+  - id: M67
+    desc: 只改空间时把标题抹掉
+    file: app/gateway/reports.py
+    from: '    if "title" in payload.model_fields_set:'
+    to: '    if payload.model_fields_set:'
+    expect_fail: test_spaces.py
+  - id: M68
+    desc: 研究途中空间被删，外键冲突让整份报告落不了盘
+    file: app/services/persistence.py
+    from: '    if await Space.find_owned(db, space_id, user_id) is None:'
+    to: '    if False:'
+    expect_fail: test_spaces.py
+  - id: M69
+    desc: 关掉公开网络后模型仍拿得到联网搜索工具
+    file: app/services/tools.py
+    from: '    if not web or not can_search:'
+    to: '    if not can_search:'
+    expect_fail: test_spaces.py
+  - id: M70
+    desc: 空间是空的却说「相关性没评估」
+    file: app/services/retriever.py
+    from: '    if space_id is not None and not source_ids:'
+    to: '    if False:'
+    expect_fail: test_spaces.py

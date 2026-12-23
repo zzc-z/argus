@@ -86,6 +86,7 @@ from app.services.persistence import (
 )
 from app.services.preamble import is_process_only, split_preamble, strip_preamble
 from app.services.prune import prune_redundant_markers
+from app.services.spaces import ResearchScope
 from app.services.stages import (
     Evidence,
     _AnalystOut,
@@ -173,6 +174,7 @@ async def run_agent(
     session_maker: async_sessionmaker[AsyncSession] | None = None,
     on_llm_done: Callable[[], None] | None = None,
     parent_report_id: int | None = None,
+    scope: ResearchScope | None = None,
 ) -> AsyncIterator[AgentEvent]:
     """跑一轮完整的研究流程，逐个产出事件。
 
@@ -187,6 +189,8 @@ async def run_agent(
     ``parent_report_id`` 是**追问**指向的父报告；不传 = 首轮。它挂到账本上，
     三条落盘路径（正常 / 取消 / 崩溃）共用同一份关联。
 
+    ``scope`` 是研究范围（空间、研究要求、能不能联网）；不传 = 全部资料 + 公开网络。
+
     ## ``on_llm_done``：LLM 阶段结束的钩子
 
     引用校验（critic）最长要 120s × 3 次重试 = 6 分钟，而**槽位**
@@ -197,12 +201,14 @@ async def run_agent(
     钩子**最多被调一次**（校验抛异常时也会调），调用方要自己保证
     幂等——重复释放会让 Semaphore 计数虚高，闸门形同虚设。
     """
+    scope = scope or ResearchScope()
     ledger = TurnLedger(
         session_id=str(uuid4()),
         started_at=time.monotonic(),
         user_id=user_id,
         # 追问关联挂在账本上：三条落盘路径共用同一份，少传一次就丢一次。
         parent_report_id=parent_report_id,
+        space_id=scope.space_id,
     )
     tracker = NodeTracker()
 
@@ -218,12 +224,14 @@ async def run_agent(
     )
     ledger = ledger.with_model(credentials.anthropic_complex_model)
 
-    context = _build_context(user_id, db, vec_engine, session_maker, credentials)
+    context = _build_context(
+        user_id, db, vec_engine, session_maker, credentials, space_id=scope.space_id
+    )
     # ``has_local`` 指的是「能不能做本地检索」——那要**向量引擎**，
     # 不只是 db。联网搜索结果落成可引用来源只需要 db，所以「有 context」
     # 与「能本地检索」是两件事（见 ``_build_context`` 的说明）。
     has_local = context is not None and context.vec_engine is not None
-    tools = available_tools(has_local=has_local, credentials=credentials)
+    tools = available_tools(has_local=has_local, credentials=credentials, web=scope.web)
     # Critic 校验要用两样东西：
     #
     # collected_refs —— 每轮工具产出的引用。
@@ -269,7 +277,9 @@ async def run_agent(
     # 这个洞是新开出来的。所以这里要有自己的取消分支：落盘 + 发 done +
     # 重抛（与主循环的取消分支同语义）。
     try:
-        plan = await plan_subtasks(client, question, has_local=has_local, credentials=credentials)
+        plan = await plan_subtasks(
+            client, question, has_local=has_local, has_web=scope.web, credentials=credentials
+        )
     except asyncio.CancelledError:
         logger.info("研究在拆解阶段被取消")
         ledger = ledger.mark_truncated()
@@ -298,7 +308,7 @@ async def run_agent(
     if plan.subtasks:
         tracker.set_note(Stage.SUPERVISOR, f"拆解出 {len(plan.subtasks)} 个子任务")
 
-    prompt = _build_user_prompt(question, tools, has_local, plan=plan)
+    prompt = _build_user_prompt(question, tools, has_local, plan=plan, scope=scope)
 
     for event in _close(tracker):
         yield event

@@ -52,6 +52,17 @@ class AskRequest(BaseModel):
     指错了会让报告挂到别人的会话下面，所以必须报错。
     """
 
+    space_id: int | None = Field(
+        default=None,
+        description=(
+            "在哪个研究空间里提问。本地检索只查这个空间的资料，写作遵守空间的研究要求，"
+            "报告落盘后归入该空间。不传 = 查全部资料，报告不进任何空间；"
+            "追问不会自动沿用父报告的空间，要自己传。不是自己的或不存在 → 404。"
+        ),
+    )
+
+    web: bool = Field(default=True, description="能不能搜公开网络。false = 只用私有资料。")
+
     @field_validator("question")
     @classmethod
     def _not_blank(cls, value: str) -> str:

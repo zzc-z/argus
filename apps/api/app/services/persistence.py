@@ -30,7 +30,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.report import Report, ReportSource
 from app.models.source import DocumentChunk
+from app.models.space import Space
 from app.services.citation import Reference, count_citation_markers
+from app.services.spaces import touch
 from app.services.stream import FaithfulnessEvent
 
 logger = logging.getLogger(__name__)
@@ -105,6 +107,7 @@ async def persist_report(
             report.parent_report_id = await _resolve_parent_report_id(
                 db, parent_report_id, ledger.user_id
             )
+            report.space_id = await _resolve_space_id(db, ledger.space_id, ledger.user_id)
             await _write(db, report, refs, content)
     except Exception:
         # 带 session_id：没有它，日志里只有一句「报告落盘失败」，而落盘
@@ -246,6 +249,17 @@ async def _resolve_parent_report_id(
     return parent_report_id
 
 
+async def _resolve_space_id(db: AsyncSession, space_id: int | None, user_id: int) -> int | None:
+    """写入前复核空间还在，失效就落成不属于任何空间。理由同 :func:`_resolve_parent_report_id`。"""
+    if space_id is None:
+        return None
+    if await Space.find_owned(db, space_id, user_id) is None:
+        logger.info("研究所在的空间已失效，本次报告不归入空间")
+        return None
+    await touch(db, [space_id])
+    return space_id
+
+
 async def _recover_persisted_id(db: AsyncSession, report: Report, ledger: LedgerLike) -> int | None:
     """落盘失败后，确认这行到底进没进库。
 
@@ -375,6 +389,9 @@ class LedgerLike(Protocol):
 
     @property
     def user_id(self) -> int: ...
+
+    @property
+    def space_id(self) -> int | None: ...
 
     @property
     def session_id(self) -> str: ...

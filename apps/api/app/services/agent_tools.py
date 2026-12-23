@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from app.models.source import Source
 from app.services.citation import Reference, ReferenceTable
 from app.services.credentials import ResolvedCredentials
+from app.services.spaces import ResearchScope
 from app.services.stages import Plan
 from app.services.stream import AgentEvent, ReferenceEvent, ToolCallEvent
 from app.services.tools import ToolContext, ToolSpec, execute_tool
@@ -113,6 +114,8 @@ def _build_context(
     vec_engine: AsyncEngine | None,
     session_maker: async_sessionmaker[AsyncSession] | None = None,
     credentials: ResolvedCredentials | None = None,
+    *,
+    space_id: int | None = None,
 ) -> ToolContext | None:
     """能拿到数据库就建上下文，否则返回 None（对应「无检索上下文」）。
 
@@ -140,6 +143,7 @@ def _build_context(
         citations=ReferenceTable(),
         credentials=credentials,
         session_maker=session_maker,
+        space_id=space_id,
     )
 
 
@@ -173,11 +177,25 @@ OUTPUT_FORMAT_INSTRUCTION = (
 )
 
 
+WEB_OFF_INSTRUCTION = (
+    "\n\n（注意：用户选择了本次不搜索公开网络。只依据检索到的私有资料回答，"
+    "资料里没有的内容如实说明，不要用已有知识补数字。）"
+)
+
+# 研究空间的「研究要求」。放在用户消息里而不是 system：它是用户自己写的要求，
+# 不该盖过 system 里的引用与防注入规则。
+SPACE_INSTRUCTIONS = (
+    "\n\n（这个课题的研究要求，写作时遵守；语言与写法跟上面的输出要求冲突时以这里为准，"
+    "角标规则不变：\n{instructions}\n）"
+)
+
+
 def _build_user_prompt(
     question: str,
     tools: tuple[ToolSpec, ...],
     has_local: bool,
     plan: Plan | None = None,
+    scope: ResearchScope | None = None,
 ) -> str:
     """拼用户提示词。工具不可用时明说，避免模型编造引用。
 
@@ -187,10 +205,14 @@ def _build_user_prompt(
     ``plan`` 是 Supervisor 的拆解结果。它的子任务拼在**末尾**而不是
     开头：问题原文必须是模型看到的第一样东西，否则它会把「检索建议」
     当成用户的要求来回答。
+
+    ``scope`` 带来两处：用户关掉了公开网络时换一句说明（那是用户的选择，不是
+    环境没配好），空间的研究要求拼在输出要求之后。
     """
+    scope = scope or ResearchScope()
     names = {spec.name for spec in tools}
     notes: list[str] = []
-    if "tavily_search" not in names:
+    if scope.web and "tavily_search" not in names:
         notes.append("未配置联网搜索工具")
     if not has_local:
         notes.append("无法检索你的私有资料")
@@ -200,7 +222,11 @@ def _build_user_prompt(
             f"{question}\n\n（注意：当前环境{'、'.join(notes)}，"
             "请基于已有知识回答，并说明信息可能不完整。）"
         )
+    if not scope.web:
+        body += WEB_OFF_INSTRUCTION
     body += OUTPUT_FORMAT_INSTRUCTION
+    if scope.instructions:
+        body += SPACE_INSTRUCTIONS.format(instructions=scope.instructions)
     if plan is not None:
         body += plan.as_prompt_line()
     return body

@@ -1,8 +1,9 @@
 """研究报告相关的响应模型。"""
 
 from datetime import datetime
+from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # 自定义标题的长度上限。200 字够写一个认得出的名字，再长基本是误粘贴。
 MAX_TITLE_LENGTH = 200
@@ -69,11 +70,13 @@ class ReportSummaryV(BaseModel):
     # 用户自定义标题。NULL = 没改过，界面显示 question。
     #
     # **不会有空串**：后端把「去空白后为空」一律存成 NULL（见
-    # ``ReportRenameRequest`` 的校验器），所以只有「无标题」与「有标题」
+    # ``ReportUpdateRequest`` 的校验器），所以只有「无标题」与「有标题」
     # 两种取值，界面不必单独判空串。
     title: str | None = None
     # 追问指向的父报告 id。NULL = 这是首轮，不是追问。
     parent_report_id: int | None = None
+    # 所属研究空间的 id。NULL = 不在任何空间里。
+    space_id: int | None = None
     # 置顶时间。NULL = 没置顶。
     pinned_at: datetime | None = None
     # 这份报告引用了多少个**切片**（不是资料数）。列表页要显示「N 条引用」。
@@ -84,10 +87,10 @@ class ReportSummaryV(BaseModel):
     citation_count: int = 0
 
 
-class ReportRenameRequest(BaseModel):
-    """改报告标题的请求体。
+class ReportUpdateRequest(BaseModel):
+    """改报告标题 / 移到空间的请求体。只改传了的字段，至少要传一个。
 
-    ## 语义
+    ## ``title`` 的语义
 
     - 去首尾空白后非空 → 存去空白后的字符串（1–200 字）
     - 去首尾空白后为空（传空串或全空白）→ **存 NULL**，即「清除自定义
@@ -101,22 +104,36 @@ class ReportRenameRequest(BaseModel):
     前端行内编辑时，用户把名字全删掉再提交是**正常操作**，不是错误。
     报 400 会让「清掉名字」这个动作做不成，用户只能改成一个占位名。
 
-    ## 为什么 ``title`` 是必填
-
-    **「没传字段」与「传空串」必须区分开。** 前者是调用方没说要改什么，
-    后者是明确要求「清除标题」——后者是破坏性动作，不该由一次字段漏传
-    顺手触发。把它设成必填，漏传就是 422（调用方立刻知道），
-    而不是静悄悄把用户的标题抹掉。
-
     允许显式传 ``null``：语义与空串相同 = 清除标题。
+
+    ## ``space_id`` 的语义
+
+    数字 = 移到那个空间；``null`` = 移出空间。
+
+    ## 「没传字段」与「传 null」必须区分开
+
+    前者是没说要改什么，后者是明确要求清除——清除是破坏性动作，不该由一次
+    字段漏传顺手触发。所以路由按 ``model_fields_set`` 判断要改哪些字段，
+    两个都没传是 422，而不是静悄悄把用户的标题抹掉。
     """
 
     title: str | None = Field(
+        default=None,
         description=(
             "新的标题。去首尾空白后 1–200 字；"
             "传空串或 null 或纯空白 = 清除自定义标题，恢复显示原问题。"
         ),
     )
+
+    space_id: int | None = Field(
+        default=None, description="移到哪个研究空间；null = 移出空间。不传 = 不动。"
+    )
+
+    @model_validator(mode="after")
+    def _require_a_field(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("title 与 space_id 至少要传一个")
+        return self
 
     @field_validator("title")
     @classmethod
@@ -199,7 +216,7 @@ __all__ = [
     "ReportCitationV",
     "ReportDetailV",
     "ReportListResponse",
-    "ReportRenameRequest",
     "ReportSummaryV",
+    "ReportUpdateRequest",
     "UnsupportedItemV",
 ]

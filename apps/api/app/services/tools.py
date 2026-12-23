@@ -192,6 +192,8 @@ class ToolContext:
 
     所以公开来源用**独立的短事务**：写完立刻 ``commit``，锁立刻释放。
     """
+    space_id: int | None = None
+    """限定在哪个研究空间里检索。None = 用户的全部资料。"""
     seen_web_urls: set[str] = field(default_factory=set)
     """已登记过的公开来源 URL（**归一化后**）。
 
@@ -326,6 +328,7 @@ def available_tools(
     *,
     has_local: bool = True,
     credentials: ResolvedCredentials,
+    web: bool = True,
 ) -> tuple[ToolSpec, ...]:
     """按外部依赖是否就绪过滤工具列表。
 
@@ -347,9 +350,12 @@ def available_tools(
 
     ``credentials`` 是**当前用户**的凭据——搜索 key 是按用户配的，
     判断「这个用户能不能联网搜索」就得看他的配置，不是看部署的。
+
+    ``web`` 为 False = 用户关掉了公开网络，联网搜索一律摘掉。
     """
     names = set(ALL_TOOLS_NAMES)
-    if not _search_providers(credentials) and not _server_search_available(credentials):
+    can_search = _search_providers(credentials) or _server_search_available(credentials)
+    if not web or not can_search:
         names.discard(TAVILY_SEARCH_SPEC.name)
     if not has_local:
         names.discard(LOCAL_SEARCH_SPEC.name)
@@ -1188,6 +1194,7 @@ async def _run_local_search(context: ToolContext, tool_input: dict[str, Any]) ->
         limit=LOCAL_SEARCH_TOP_K,
         query_vector=query_vector,
         query_vector_given=True,
+        space_id=context.space_id,
     )
     if not results:
         # 明确说「没有」而不是返回空串：模型看到空 tool_result 会以为
@@ -1250,11 +1257,13 @@ async def _empty_retrieval_outcome(
         context.credentials,
         query_vector=query_vector,
         query_vector_given=query_vector is not None,
+        space_id=context.space_id,
     )
     if reason is retriever.NoResultReason.NO_MATERIAL:
+        scope = "用户的资料库" if context.space_id is None else "用户限定的研究空间"
         return ToolOutcome(
             ok=True,
-            content="用户的资料库里没有检索到相关内容。请如实说明资料中没有，不要凭猜测补充数字。",
+            content=f"{scope}里没有检索到相关内容。请如实说明资料中没有，不要凭猜测补充数字。",
             preview="0 条命中",
         )
     if reason is retriever.NoResultReason.NOT_EVALUATED:
