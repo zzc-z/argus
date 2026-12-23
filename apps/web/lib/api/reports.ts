@@ -71,6 +71,8 @@ export interface ReportSummaryV {
   output_tokens: number
   elapsed_ms: number
   created_at: string
+  /** 写正文的模型名。null = 当时没存（加这个字段之前的报告）；旧后端不返回。 */
+  model?: string | null
   /**
    * 这份报告是否被截断——正文不完整。
    *

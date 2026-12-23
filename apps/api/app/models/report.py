@@ -70,6 +70,9 @@ class Report(Base):
     # 跑完的）。
     truncated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
+    # 写正文的模型名（请求里发的那个）。NULL = 当时没存（迁移前的报告）。
+    model: Mapped[str | None] = mapped_column(String(128))
+
     # 引用校验结论（``FaithfulnessEvent`` 的字段：checked / supported /
     # unsupported / missing / skipped / reason）。
     #

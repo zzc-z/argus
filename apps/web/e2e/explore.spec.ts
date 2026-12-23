@@ -804,4 +804,35 @@ test.describe('存疑结论落库与剪角标（BE-20 / BE-21）', () => {
     await badges.nth(0).hover()
     await expect(page.getByRole('tooltip').first()).not.toContainText('这处引用存疑')
   })
+
+  for (const { name, model, shown } of [
+    { name: '报告页写出撰写报告的模型', model: 'z-ai/glm-5.3:free', shown: 1 },
+    { name: '没存模型名的旧报告不显示这一段', model: null, shown: 0 },
+  ]) {
+    test(name, async ({ page, api }) => {
+      api.handlers[mockKey('GET', '/api/v1/reports/:report_id')] = json({
+        id: 78,
+        question: '报告的模型',
+        title: null,
+        parent_report_id: null,
+        pinned_at: null,
+        session_id: 'sess-e2e-0002',
+        input_tokens: 1,
+        output_tokens: 1,
+        elapsed_ms: 1000,
+        created_at: '2026-12-22T00:00:00Z',
+        model,
+        truncated: false,
+        citation_count: 0,
+        content: '正文。',
+        citations: [],
+        faithfulness: null,
+      })
+
+      await page.goto('/report/78')
+      await expect(page.getByText('完成，')).toBeVisible()
+      await expect(page.getByText('由 z-ai/glm-5.3:free 撰写')).toHaveCount(shown)
+      await expect(page.getByText('撰写')).toHaveCount(shown)
+    })
+  }
 })

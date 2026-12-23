@@ -114,6 +114,8 @@ class TurnResult:
     stop_reason: str
     input_tokens: int
     output_tokens: int
+    model: str = ""
+    """这一轮实际请求的模型名。断流换过备用模型时是换后的那个。"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -313,7 +315,7 @@ async def _stream_turn_once(
 
         final = await stream.get_final_message()
 
-    yield TurnChunk(kind="result", result=_to_turn_result(final))
+    yield TurnChunk(kind="result", result=_to_turn_result(final, request["model"]))
 
 
 def _thinking_pieces(event: Any, slicer: TextSlicer) -> list[str]:
@@ -393,8 +395,12 @@ def _build_turn_request(
     return request
 
 
-def _to_turn_result(final: Any) -> TurnResult:
-    """把 SDK 的 Message 收成 TurnResult。"""
+def _to_turn_result(final: Any, model: str) -> TurnResult:
+    """把 SDK 的 Message 收成 TurnResult。
+
+    ``model`` 用请求里的名字，不用 ``final.model``：服务商会把它换成带日期的
+    内部名，用户对不上自己填的是哪个。
+    """
     # exclude_none：text block 的 citations 字段在无引用时是 None。
     # 中转站实测能接受，但直连官方 API 时可能被严格模式拒收，
     # 带上 exclude_none 没有代价。
@@ -410,4 +416,5 @@ def _to_turn_result(final: Any) -> TurnResult:
         stop_reason=final.stop_reason or "end_turn",
         input_tokens=final.usage.input_tokens,
         output_tokens=final.usage.output_tokens,
+        model=model,
     )

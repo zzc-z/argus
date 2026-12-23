@@ -86,6 +86,7 @@ async def persist_report(
         # 落盘时带上截断标记。崩溃落盘的报告正文不完整——历史列表里
         # 要能把它和完整报告区分开。
         truncated=ledger.truncated,
+        model=ledger.model,
     )
     try:
         # **必须设超时**：这一步卡在「最后一条 delta」与「done 帧」之间，
@@ -389,3 +390,6 @@ class LedgerLike(Protocol):
 
     @property
     def truncated(self) -> bool: ...
+
+    @property
+    def model(self) -> str | None: ...

@@ -167,7 +167,9 @@ async def test_exclude_none_strips_null_citations() -> None:
 
 async def test_citations_kept_when_present() -> None:
     """有引用时 citations 要保留——不能被 exclude_none 误伤。"""
-    message = _FakeMessage([_text("带引用的正文", citations=[{"type": "char_location"}])], "end_turn")
+    message = _FakeMessage(
+        [_text("带引用的正文", citations=[{"type": "char_location"}])], "end_turn"
+    )
     result = await collect_turn(
         _FakeClient(message), [{"role": "user", "content": "q"}], (DEDUP_SPEC,)
     )
@@ -291,7 +293,12 @@ async def test_roundtrip_through_messages() -> None:
 
     turn1 = await collect_turn(_FakeClient(first), messages, (DEDUP_SPEC,))
     messages.append({"role": "assistant", "content": turn1.content})
-    messages.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_x", "content": "结果"}]})
+    messages.append(
+        {
+            "role": "user",
+            "content": [{"type": "tool_result", "tool_use_id": "toolu_x", "content": "结果"}],
+        }
+    )
 
     second = _FakeMessage([_text("最终答案")], "end_turn")
     client = _FakeClient(second)
@@ -304,8 +311,7 @@ async def test_roundtrip_through_messages() -> None:
 
     assistant_blocks = sent[1]["content"]
     assert any(
-        b.get("type") == "thinking" and b.get("signature") == "SIG-REAL"
-        for b in assistant_blocks
+        b.get("type") == "thinking" and b.get("signature") == "SIG-REAL" for b in assistant_blocks
     ), "第二轮必须带着第一轮的 thinking + signature"
 
 
@@ -374,9 +380,7 @@ class _InterruptThenOkClient:
 async def test_non_claude_model_has_no_thinking_and_high_effort() -> None:
     client = _FakeClient(_FakeMessage([_text("答案")], "end_turn"))
 
-    await collect_turn(
-        client, [{"role": "user", "content": "q"}], (), _model_creds("glm-5.3")
-    )
+    await collect_turn(client, [{"role": "user", "content": "q"}], (), _model_creds("glm-5.3"))
 
     call = client.messages.last_kwargs
     assert call["model"] == "glm-5.3"
@@ -402,13 +406,14 @@ async def test_fallback_claude_to_non_claude_rebuilds_request(
     monkeypatch.setattr(agent_module.asyncio, "sleep", _no_sleep)
     client = _InterruptThenOkClient(_FakeMessage([_text("答案")], "end_turn"))
 
-    await collect_turn(
+    result = await collect_turn(
         client,
         [{"role": "user", "content": "q"}],
         (),
         _model_creds("claude-sonnet-5", "glm-5.3"),
     )
 
+    assert result.model == "glm-5.3"  # 报告上记的是真正写出正文的那个
     first, second = client.messages.calls
     assert first["model"] == "claude-sonnet-5"
     assert _params(first) == _CLAUDE_PARAMS

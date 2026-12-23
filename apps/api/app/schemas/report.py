@@ -64,6 +64,8 @@ class ReportSummaryV(BaseModel):
     # 这份报告是否被截断。截断的报告正文不完整——通常是流程中途失败
     # 或撞到了轮次上限。列表页要标出来，否则读者会当成完整报告。
     truncated: bool = False
+    # 写正文的模型名。NULL = 当时没存（加这一列之前的报告）。
+    model: str | None = None
     # 用户自定义标题。NULL = 没改过，界面显示 question。
     #
     # **不会有空串**：后端把「去空白后为空」一律存成 NULL（见

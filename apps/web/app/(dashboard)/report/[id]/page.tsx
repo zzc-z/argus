@@ -179,6 +179,7 @@ function ReportView({
                 date: formatDate(report.created_at, locale),
                 duration: formatDuration(report.elapsed_ms, locale),
               })}
+              {report.model ? t('writtenBy', { model: report.model }) : ''}
               {report.truncated ? t('truncated') : ''}
             </span>
             <span className="flex-1" />

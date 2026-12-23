@@ -167,6 +167,7 @@ async def test_report_persisted_with_citations(
                     stop_reason="tool_use",
                     input_tokens=10,
                     output_tokens=5,
+                    model="kimi-k3",
                 )
             ):
                 yield chunk
@@ -179,6 +180,7 @@ async def test_report_persisted_with_citations(
                 stop_reason="end_turn",
                 input_tokens=100,
                 output_tokens=50,
+                model="glm-5.3",
             )
         ):
             yield chunk
@@ -227,6 +229,7 @@ async def test_report_persisted_with_citations(
     assert "结论如上" in report.content
     assert report.input_tokens == 110
     assert report.output_tokens == 55
+    assert report.model == "glm-5.3"  # 记的是第二轮（写正文那轮）用的模型
 
     links = (
         (
@@ -811,6 +814,22 @@ async def test_read_report_returns_content_and_citations(
     assert body["citations"][0]["n"] == 1
     assert body["citations"][0]["title"] == "私有财报"
     assert body["citations"][0]["chunk_id"] == chunk.id
+    assert body["model"] is None  # 加这一列之前的报告
+
+
+async def test_read_and_list_report_return_the_model(
+    db_session: AsyncSession, client: TestClient
+) -> None:
+    user = await _user(db_session, "model@report.test")
+    report = Report(
+        user_id=user.id, question="q", content="正文", session_id="s-m", model="glm-5.3"
+    )
+    db_session.add(report)
+    await db_session.commit()
+
+    _auth(client, user)
+    assert client.get(f"/api/v1/reports/{report.id}").json()["model"] == "glm-5.3"
+    assert client.get("/api/v1/reports").json()["items"][0]["model"] == "glm-5.3"
 
 
 async def test_read_report_citation_carries_source_url(
@@ -1003,6 +1022,28 @@ async def test_crash_still_persists_partial_report(
     assert saved is not None, "report_id 指向的记录必须真的在库里"
     assert "第一轮的结论" in saved.content, "落盘的内容必须包含崩溃前已生成的正文"
     assert saved.user_id == user.id
+
+
+async def test_crash_during_first_turn_saves_the_configured_model(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """第一轮写到一半就断了：没有收尾结果可读，报告上仍要写得出是哪个模型。"""
+    user = await _user(db_session, "crash-model@report.test")
+
+    async def _boom(
+        client: Any, messages: list[Any], tools: Any, *_args: Any
+    ) -> AsyncIterator[agent_mod.TurnChunk]:
+        yield agent_mod.TurnChunk(kind="text", text="写了一半的结论")
+        raise ConnectionError("第 1 轮中途断开")
+
+    monkeypatch.setattr(agent_mod, "_run_turn", _boom)
+
+    events = [e async for e in agent_mod.run_agent("问题", user_id=user.id, db=db_session)]
+
+    done = next(e for e in events if isinstance(e, DoneEvent))
+    saved = await db_session.get(Report, done.report_id)
+    assert saved is not None
+    assert saved.model == resolve_env_credentials().anthropic_complex_model
 
 
 async def test_crash_with_no_text_does_not_persist_empty_report(

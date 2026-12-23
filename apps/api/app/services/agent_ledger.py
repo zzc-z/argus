@@ -91,6 +91,8 @@ class TurnLedger:
     # 而它们都只拿到账本。挂在这里就不必给每条路径的函数再加一个参数
     # ——那会让 ``_handle_crash`` 的参数超过上限。
     parent_report_id: int | None = None
+    # 写正文的模型。每轮更新，最后一轮就是写报告的那一轮。
+    model: str | None = None
 
     def begin_turn(self) -> Self:
         """占用一轮额度，返回新账本。
@@ -102,13 +104,18 @@ class TurnLedger:
         return replace(self, turns=self.turns + 1)
 
     def record(self, result: TurnResult) -> Self:
-        """累加一轮的 token 用量，并记住是否产出了正文。"""
+        """累加一轮的 token 用量，并记住是否产出了正文、用的哪个模型。"""
         return replace(
             self,
             input_tokens=self.input_tokens + result.input_tokens,
             output_tokens=self.output_tokens + result.output_tokens,
             produced_text=self.produced_text or bool(result.text),
+            model=result.model or self.model,
         )
+
+    def with_model(self, model: str) -> Self:
+        """先记下配置的模型：第一轮没跑完就中断时，落盘的半份报告也说得出是谁写的。"""
+        return replace(self, model=model)
 
     def mark_truncated(self) -> Self:
         """标「正文被截断」。"""

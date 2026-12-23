@@ -216,6 +216,7 @@ async def run_agent(
     credentials = (
         await resolve_credentials(db, user_id) if db is not None else resolve_env_credentials()
     )
+    ledger = ledger.with_model(credentials.anthropic_complex_model)
 
     context = _build_context(user_id, db, vec_engine, session_maker, credentials)
     # ``has_local`` 指的是「能不能做本地检索」——那要**向量引擎**，

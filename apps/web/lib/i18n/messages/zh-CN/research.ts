@@ -249,6 +249,7 @@ export const research = {
     loadFailed: '报告加载失败：{message}',
     loadFailedFallback: '加载失败',
     completed: '{date} 完成，{duration}',
+    writtenBy: '，由 {model} 撰写',
     truncated: '，正文被截断',
     copied: '已复制',
     copyMarkdown: '复制 Markdown',
