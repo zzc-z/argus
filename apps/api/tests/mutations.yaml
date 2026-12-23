@@ -136,10 +136,10 @@ mutations:
     expect_fail: test_faithfulness_judge.py
 
   - id: M14
-    desc: max_tokens 写死 2048（20 条引用会被截断）
+    desc: 核对的输出上限不随条数增加（写死 2048，满批 5 条会被截断）
     file: app/services/faithfulness.py
-    from: '    max_tokens = max(2048, expected_count * 300)'
-    to: '    max_tokens = 2048'
+    from: 'short_call_params(model, max(2048, len(items) * 500))'
+    to: 'short_call_params(model, 2048)'
     expect_fail: test_faithfulness_judge.py
 
   - id: M15
@@ -255,8 +255,8 @@ mutations:
   - id: M29
     desc: 数字通道判出的条目不计入分母（通过率虚高）
     file: app/services/faithfulness.py
-    from: '        checked=len(expected) - len(unjudged) + len(numeric_hits),'
-    to: '        checked=len(expected) - len(unjudged),'
+    from: '        checked=len(llm_items) - len(unjudged) + len(numeric_hits),'
+    to: '        checked=len(llm_items) - len(unjudged),'
     expect_fail: test_faithfulness_judge.py
   - id: M30
     desc: 数字通道判出的条目不进 unsupported（结论被吞掉）
