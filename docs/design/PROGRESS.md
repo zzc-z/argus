@@ -13,7 +13,7 @@
 
 ## 2026-12-22：支持任意模型（本地分支 `feat/custom-models`，未推送）
 
-计划与进度表在 `docs/design/CUSTOM-MODELS-PLAN.md`。段 1–6 已完成，剩段 7（审查段 4–6 的代码）。
+计划与进度表在 `docs/design/CUSTOM-MODELS-PLAN.md`。7 段都已完成，代码审查发现的问题已修完。
 
 - 用户可以在设置页选服务商、填任意 Anthropic 兼容接口的模型，并点「测试连接」逐个验证
 - 模型报错按 12 类提示；搜索结果先剔除打不开的链接
