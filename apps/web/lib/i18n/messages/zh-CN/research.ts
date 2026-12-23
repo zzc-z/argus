@@ -141,6 +141,8 @@ export const research = {
   view: {
     newResearch: '新研究',
     notRetryable: '不可重试',
+    upstreamStatus: '模型服务返回 HTTP {status}',
+    upstreamCode: '厂商错误码 {code}',
   },
   report: {
     label: '研究报告',
@@ -247,6 +249,7 @@ export const research = {
     loadFailed: '报告加载失败：{message}',
     loadFailedFallback: '加载失败',
     completed: '{date} 完成，{duration}',
+    writtenBy: '，由 {model} 撰写',
     truncated: '，正文被截断',
     copied: '已复制',
     copyMarkdown: '复制 Markdown',

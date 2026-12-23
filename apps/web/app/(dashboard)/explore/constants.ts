@@ -194,3 +194,6 @@ export const HTTP_ERROR_CODES: Readonly<Record<number, { code: string; retryable
 
 /** 状态码不在表里时的兜底。 */
 export const HTTP_ERROR_FALLBACK = { code: 'http_error', retryable: true } as const
+
+/** 连不上后端，没有状态码。 */
+export const NETWORK_ERROR_INFO = { code: 'network_error', retryable: true } as const

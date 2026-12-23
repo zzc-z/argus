@@ -89,14 +89,12 @@ def classify_search_error(exc: BaseException, tool_name: str) -> Classified:
     message = str(exc)
 
     if name == "ServerSearchAuthFailedError":
-        # **部署级**的 Anthropic key 无效——不是用户配的搜索 key。
-        #
-        # 处置完全不同：这一档是运维去换 ``ANTHROPIC_API_KEY``，而
-        # 下面那档是用户去设置页配搜索 key。报错了方向就废了。
+        # 坏的是**模型服务**的 key，不是搜索 key。处置不同：这一档去设置页的
+        # 「模型服务」换 key，下面那档换搜索 key。报错了方向就废了。
         return Classified(
             TOOL_DEPLOY_AUTH_FAILED,
-            "模型自带搜索鉴权失败：部署的 Anthropic API key 无效或无权限，请检查 ANTHROPIC_API_KEY。",
-            preview="部署 API key 无效",
+            "模型自带搜索鉴权失败：模型服务的 API key 无效或没有权限，请到设置页检查。",
+            preview="模型服务的 API key 无效",
             retryable=False,
         )
     if name == "SearchProviderAuthFailedError":

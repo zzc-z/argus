@@ -51,6 +51,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
 from app.models.credentials import ProviderCredentials
+from app.services.model_params import is_claude_model
 from app.services.secret_store import SecretCryptoError, SecretDecryptError, decrypt_secret
 
 logger = logging.getLogger(__name__)
@@ -85,6 +86,7 @@ class ResolvedCredentials:
     anthropic_complex_model: str
     anthropic_default_model: str
     tavily_api_key: str | None
+    tavily_base_url: str | None
     firecrawl_api_key: str | None
     firecrawl_base_url: str | None
     embedding_api_key: str | None
@@ -146,6 +148,8 @@ class ResolvedCredentials:
     user_embedding_api_key: str | None = None
     user_anthropic_base_url: str | None = None
     user_embedding_base_url: str | None = None
+    user_tavily_base_url: str | None = None
+    user_firecrawl_base_url: str | None = None
     """**用户自己配的** base_url。
 
     为什么 base_url 也要单独存：base_url **不是密钥**，所以回显生效值
@@ -204,6 +208,22 @@ def _normalize_base_url(value: str | None) -> str | None:
     return cleaned.rstrip("/")
 
 
+def _normalize_model_base_url(value: str | None) -> str | None:
+    """模型地址：在 ``_normalize_base_url`` 之上再去掉结尾的 ``/v1`` 或 ``/v1/messages``。
+
+    SDK 会自己拼 ``/v1/messages``，用户照着中转站文档把 ``/v1`` 一起贴进来，
+    请求就变成 ``.../v1/v1/messages``，404 里看不出原因。**只给模型地址用**：
+    嵌入地址本来就要带 ``/v1``，Firecrawl 的地址也不动。
+    """
+    url = _normalize_base_url(value)
+    if url is None:
+        return None
+    for suffix in ("/v1/messages", "/v1"):
+        if url.endswith(suffix):
+            return url[: -len(suffix)].rstrip("/")
+    return url
+
+
 def _source(
     user_value: str | None,
     default_value: str | None,
@@ -231,23 +251,13 @@ def _fallback_key(
 ) -> str | None:
     """三层回落一个 key。**每一层的「不可用」独立判断。**
 
-    规则与 Tavily 的回落链一致（见 ``_build`` 里的注释）：
-
     - 用户层不可用（解不开）→ **不回落**。用户的配置坏了就是坏了，
       不能改用别人的 key——那是静默烧别人的额度。
     - 默认层不可用 → **跳过它**，继续看 env（env 是明文，不受主密钥
       影响，很可能可用）。
     - 正常情况 → 用户 > 默认 > env。
 
-    **与 Tavily 分开调用**：两个 provider 是独立的能力，一把坏 key
-    不该让另一个也失效。
-
-    ## 什么时候用它、什么时候用 ``_pair``
-
-    - **没有配对 url 的能力**（Tavily、Firecrawl 的 base_url 只有部署层
-      能配）→ 用它。
-    - **key 与 url 都是用户能填的**（Anthropic、Embedding）→ 用
-      ``_pair``，因为那里的 url 可能是别人的中转站，跨层拼会外泄密钥。
+    只管 key；连同地址一起解析用 ``_search_pair``。
     """
     if not user_ok:
         return None
@@ -475,6 +485,35 @@ def _pair(
     return env_key, env_base_url
 
 
+def _search_pair(
+    *,
+    user_key: str | None,
+    user_base_url: str | None,
+    default_key: str | None,
+    default_base_url: str | None,
+    env_key: str | None,
+    env_base_url: str | None,
+    user_unusable: bool,
+    default_unusable: bool,
+) -> tuple[str | None, str | None]:
+    """联网搜索服务（Tavily、Firecrawl）的 key + 地址，返回 (key, base_url)。
+
+    用户层与 ``_pair`` 同一条规则：用户配了任何一个，两个都从用户层取。
+    用户的 key 不会发到部署方的地址，部署方的 key 也不会发到用户填的地址。
+
+    与 ``_pair`` 的区别只在下面两层：共享默认行与环境变量**都是部署方自己的**，
+    地址可以互补。最常见的是 key 写在默认行、自建地址写在环境变量
+    （``FIRECRAWL_BASE_URL``），严格成对会丢掉那个地址，请求打到官方必然 401。
+    """
+    if user_unusable:
+        return None, None
+    if user_key or user_base_url:
+        return user_key, user_base_url
+    key = _fallback_key(None, True, default_key, not default_unusable, env_key)
+    base_url = env_base_url if default_unusable else (default_base_url or env_base_url)
+    return key, base_url
+
+
 def _parse_fallback_models(raw: str) -> tuple[str, ...]:
     """把逗号分隔的备胎模型串解析成元组。
 
@@ -483,19 +522,26 @@ def _parse_fallback_models(raw: str) -> tuple[str, ...]:
     return tuple(part.strip() for part in raw.split(",") if part.strip())
 
 
-def _role_models(settings: Settings, default_model: str, critic_model: str) -> dict[str, str]:
+def _role_models(
+    settings: Settings,
+    default_model: str,
+    critic_model: str,
+    *,
+    use_env_overrides: bool = True,
+) -> dict[str, str]:
     """解析每个角色的模型名。
 
     角色覆盖只来自 env（**用户可配的角色只有 complex / default / critic**
     ——那三个是「任务级默认」；supervisor / analyst 这类角色覆盖是
-    部署级的调参项，页面上不暴露）。
+    部署级的调参项，页面上不暴露）。``use_env_overrides=False`` 时不读覆盖：
+    用户配了非 Claude 的整套模型，部署层给 Claude 配的覆盖不能发到别家。
 
     critic 的回落链是 ``user_critic → env_critic → complex_model``，
     与改动前 ``model_for("critic")`` 的行为一致。
     """
     resolved: dict[str, str] = {"critic": critic_model}
     for role in _MODEL_ROLES:
-        override = getattr(settings, f"anthropic_{role}_model", None)
+        override = getattr(settings, f"anthropic_{role}_model", None) if use_env_overrides else None
         if isinstance(override, str) and override.strip():
             resolved[role] = override.strip()
         else:
@@ -536,7 +582,9 @@ def _layer_of(row: ProviderCredentials | None) -> CredentialLayer:
         anthropic_key=row.anthropic_api_key,
         anthropic_base_url=row.anthropic_base_url,
         tavily_key=row.tavily_api_key,
+        tavily_base_url=row.tavily_base_url,
         firecrawl_key=row.firecrawl_api_key,
+        firecrawl_base_url=row.firecrawl_base_url,
         embedding_key=row.embedding_api_key,
         embedding_base_url=row.embedding_base_url,
         complex_model=row.anthropic_complex_model,
@@ -577,7 +625,9 @@ class CredentialLayer:
     anthropic_key: str | None = None
     anthropic_base_url: str | None = None
     tavily_key: str | None = None
+    tavily_base_url: str | None = None
     firecrawl_key: str | None = None
+    firecrawl_base_url: str | None = None
     embedding_key: str | None = None
     embedding_base_url: str | None = None
     complex_model: str | None = None
@@ -598,7 +648,9 @@ class _NormalizedLayer:
     anthropic_key: str | None = None
     anthropic_base_url: str | None = None
     tavily_key: str | None = None
+    tavily_base_url: str | None = None
     firecrawl_key: str | None = None
+    firecrawl_base_url: str | None = None
     embedding_key: str | None = None
     embedding_base_url: str | None = None
     complex_model: str | None = None
@@ -657,9 +709,11 @@ def _normalize_and_decrypt_one(layer: CredentialLayer, label: str) -> _Normalize
     )
     return _NormalizedLayer(
         anthropic_key=anthropic_key,
-        anthropic_base_url=_normalize_base_url(layer.anthropic_base_url),
+        anthropic_base_url=_normalize_model_base_url(layer.anthropic_base_url),
         tavily_key=tavily_key,
+        tavily_base_url=_normalize_base_url(layer.tavily_base_url),
         firecrawl_key=firecrawl_key,
+        firecrawl_base_url=_normalize_base_url(layer.firecrawl_base_url),
         embedding_key=embedding_key,
         embedding_base_url=_normalize_base_url(layer.embedding_base_url),
         complex_model=_clean(layer.complex_model),
@@ -672,6 +726,16 @@ def _normalize_and_decrypt_one(layer: CredentialLayer, label: str) -> _Normalize
     )
 
 
+def _own_non_claude_complex(user: _NormalizedLayer, default: _NormalizedLayer) -> str | None:
+    """复杂任务模型来自用户行 / 共享默认行、且不是 Claude 时返回它，否则 None。
+
+    这是「整套配置是别家模型」的唯一判据：``_resolve_models`` 用它补齐另外两个
+    模型名，``_build`` 用它挡掉部署层的 Claude 备用模型与角色覆盖。
+    """
+    own = user.complex_model or default.complex_model
+    return own if own and not is_claude_model(own) else None
+
+
 def _resolve_models(
     user: _NormalizedLayer,
     default: _NormalizedLayer,
@@ -680,6 +744,13 @@ def _resolve_models(
     """解析三个模型名：complex（复杂任务）/ default（简单任务）/ critic。
 
     返回 ``(complex_model, default_model, critic_model)``。
+
+    ## 非 Claude 的整套配置
+
+    复杂任务模型来自用户行或共享默认行、且不是 Claude 时，简单任务模型没填就用
+    同一层的复杂任务模型（用户自己填过的仍然优先）。不然会落到部署层的
+    ``ANTHROPIC_DEFAULT_MODEL``——那是 Claude 的名字，发给别家会 404。
+    用户行的复杂任务模型生效时，共享默认行的 default 不掺进来。
 
     ## critic 的回落链
 
@@ -695,7 +766,15 @@ def _resolve_models(
     于是更低的 critic 只在**用户什么都没配**时才生效。
     """
     complex_model = user.complex_model or default.complex_model or settings.anthropic_complex_model
-    default_model = user.default_model or default.default_model or settings.anthropic_default_model
+    own = _own_non_claude_complex(user, default)
+    if own is None:
+        default_model = (
+            user.default_model or default.default_model or settings.anthropic_default_model
+        )
+    elif user.complex_model:
+        default_model = user.default_model or own
+    else:
+        default_model = user.default_model or default.default_model or own
     if user.critic_model:
         critic_model = user.critic_model
     elif user.complex_model:
@@ -801,7 +880,7 @@ def _build(
         if settings.anthropic_api_key
         else None
     )
-    env_anthropic_base_url = _normalize_base_url(settings.anthropic_base_url)
+    env_anthropic_base_url = _normalize_model_base_url(settings.anthropic_base_url)
     env_tavily_key = (
         _clean(settings.tavily_api_key.get_secret_value()) if settings.tavily_api_key else None
     )
@@ -847,64 +926,40 @@ def _build(
         user_unusable=user_embedding_unusable,
         default_unusable=default_embedding_unusable,
     )
-    # Tavily 没有配对的 url，所以是**独立的回落链**——但「不可用的层
-    # 被跳过」的规则同样适用（见 `_pair` 里的说明）：
-    # - 用户层不可用 → **不回落**（用户的配置坏了就是坏了，不能改用
-    #   别人的 key）
-    # - 默认层不可用 → **跳过它**，继续看 env（env 是明文，不受主密钥
-    #   影响，很可能可用）
-    if user_tavily_unusable:
-        tavily_key = None
-    elif user_tavily_key:
-        # 必须排在默认层判断之前：默认行坏了不能盖掉用户自己的 key。
-        tavily_key = user_tavily_key
-    elif default_tavily_unusable:
-        tavily_key = env_tavily_key
-    else:
-        tavily_key = default_tavily_key or env_tavily_key
-
-    # Firecrawl 与 Tavily **同样的回落链**，但**独立判断**——
-    # 一把坏 key 不该拖垮另一个 provider（它们是独立的能力）。
+    # 两个搜索服务各自独立解析：一把坏 key 不该拖垮另一个。
+    # Tavily 的地址没有部署层配置项，所以 env 那一格是 None。
+    tavily_key, tavily_base_url = _search_pair(
+        user_key=user_tavily_key,
+        user_base_url=user_layer.tavily_base_url,
+        default_key=default_tavily_key,
+        default_base_url=default_norm.tavily_base_url,
+        env_key=env_tavily_key,
+        env_base_url=None,
+        user_unusable=user_tavily_unusable,
+        default_unusable=default_tavily_unusable,
+    )
     env_firecrawl_key = (
         _clean(settings.firecrawl_api_key.get_secret_value())
         if settings.firecrawl_api_key
         else None
     )
-    # key 三层回落（用户 > 默认行 > env），每层的「不可用」独立判断。
-    firecrawl_key = _fallback_key(
-        user_firecrawl_key,
-        not user_firecrawl_unusable,
-        default_firecrawl_key,
-        not default_firecrawl_unusable,
-        env_firecrawl_key,
+    firecrawl_key, firecrawl_base_url = _search_pair(
+        user_key=user_firecrawl_key,
+        user_base_url=user_layer.firecrawl_base_url,
+        default_key=default_firecrawl_key,
+        default_base_url=default_norm.firecrawl_base_url,
+        env_key=env_firecrawl_key,
+        env_base_url=_normalize_base_url(settings.firecrawl_base_url),
+        user_unusable=user_firecrawl_unusable,
+        default_unusable=default_firecrawl_unusable,
     )
-    # base_url **只从部署层取**（用户层与默认行都没有这一列）。
-    #
-    # ## 为什么不用 `_pair` 成对解析
-    #
-    # `_pair` 的语义是「自上而下找一层，那一层的 key 与 url 一起取」。
-    # 用在这里会**丢掉 env 的 base_url**：默认行有 key 时 `_pair` 返回
-    # `(默认行的 key, None)`——env 的 `FIRECRAWL_BASE_URL` 被静默丢弃，
-    # 请求打到官方端点，而那把 key 是给自建部署用的 → 必然 401。
-    #
-    # ## 那为什么不会把「用户的 key 发到部署的地址」
-    #
-    # 关键区别：**base_url 只有部署层能配**（用户层与默认行都没有这一列），
-    # 所以「部署的地址」不是别人的中转站——它是**这个部署自己的**地址，
-    # 而这个部署配的 key 本来就是给它用的。用户在设置页填的 Firecrawl
-    # key 是**官方 key**（Firecrawl 没有中转站概念），官方 key 打官方
-    # 端点——那正是 `firecrawl_base_url` 为 None 时的默认行为。
-    #
-    # 与 `anthropic_base_url` 的区别：那一列**用户能填**，所以那里必须
-    # 严格成对（用户的官方 key 不能发到部署者的中转站）。这里用户填不了，
-    # 没有跨层外泄的路径。
-    firecrawl_base_url = _normalize_base_url(settings.firecrawl_base_url)
 
     complex_model, default_model, critic_model = _resolve_models(
         user_layer,
         default_norm,
         settings,
     )
+    own_model = _own_non_claude_complex(user_layer, default_norm)
 
     return ResolvedCredentials(
         anthropic_api_key=anthropic_key,
@@ -912,14 +967,23 @@ def _build(
         anthropic_complex_model=complex_model,
         anthropic_default_model=default_model,
         tavily_api_key=tavily_key,
+        tavily_base_url=tavily_base_url,
         firecrawl_api_key=firecrawl_key,
         firecrawl_base_url=firecrawl_base_url,
         embedding_api_key=embedding_key,
         embedding_base_url=embedding_base_url,
         embedding_dimensions=settings.embedding_dimensions,
         embedding_model=settings.embedding_model,
-        role_models=_role_models(settings, default_model, critic_model),
-        fallback_models=_parse_fallback_models(settings.anthropic_fallback_models),
+        # 复杂任务模型是用户 / 默认行配的非 Claude 模型时，部署层为 Claude 配的
+        # 备用模型与角色覆盖都不能带进来（判据见 ``_own_non_claude_complex``）。
+        role_models=_role_models(
+            settings, default_model, critic_model, use_env_overrides=not own_model
+        ),
+        fallback_models=(
+            ()
+            if own_model
+            else _parse_fallback_models(settings.anthropic_fallback_models)
+        ),
         # **用户自己配的** key（回显用）。见 dataclass 里的注释——
         # 回显的是「你的 key」，不是「生效的 key」。
         user_anthropic_api_key=user_anthropic_key,
@@ -928,6 +992,8 @@ def _build(
         user_embedding_api_key=user_embedding_key,
         user_anthropic_base_url=user_anthropic_base_url,
         user_embedding_base_url=user_embedding_base_url,
+        user_tavily_base_url=user_layer.tavily_base_url,
+        user_firecrawl_base_url=user_layer.firecrawl_base_url,
         # source 报的是「最终生效的值来自哪一层」——没有生效的值时报 "none"。
         anthropic_key_source=_key_source(
             anthropic_key,

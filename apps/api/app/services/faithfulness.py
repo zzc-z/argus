@@ -35,6 +35,7 @@ Critic 节点的实现（sprint plan Day 13）。产出「通过率 + 未支撑�
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from collections.abc import Sequence
@@ -53,6 +54,7 @@ from app.services.citation import (
 )
 from app.services.credentials import ResolvedCredentials
 from app.services.llm import model_for
+from app.services.model_params import short_call_params
 from app.services.numeric_check import check_numeric_consistency
 
 if TYPE_CHECKING:
@@ -115,11 +117,13 @@ class JudgeTruncated(RuntimeError):
 
     这是**配置问题**，不是「模型判不了」。两者必须分开：
 
-    - 截断 → 输出不完整 → JSON 解析必然失败 → 整批判定丢失
+    - 截断 → 输出不完整 → 这一批只剩截断前写完的判定
     - 判不了 → 输出完整但内容不足 → 可以只丢没判出的那几条
 
     早先没有这个区分，截断会落进通用的 except 分支，被标成「无法校验」，
     排查方向会完全跑偏（以为是模型能力不足，实际是 max_tokens 不够）。
+
+    只在**一条结论都没拿到**时抛；部分批次截断时返回已有结论，原因写进 ``reason``。
     """
 
 
@@ -423,14 +427,7 @@ async def verify_citations(
         else:
             llm_items.append((footnote, variant_index, sentence))
 
-    # max_tokens 必须**按待判条数给**。硬编码 2048 时，20 条引用各带一句
-    # 中文 reason 会被截断——JSON 不完整 → 解析抛异常 → 整批判定被丢弃，
-    # 用户看到「无法校验」。而截断是**配置问题**，不是模型判不了，
-    # 两者混在一起会让排查方向完全跑偏。
-    #
-    # 每条判定含 id + verdict + 中文 reason，约 150 tokens；留 2 倍余量。
-    expected_count = len(llm_items)
-    if expected_count == 0:
+    if not llm_items:
         # 全部条目都被确定性通道判掉了——没有要问模型的，也就不用调模型。
         # 仍要返回真实结论（不是 skipped）：这些条目**判定过了**。
         return FaithfulnessReport(
@@ -440,83 +437,11 @@ async def verify_citations(
             missing=list(missing),
             skipped=False,
         )
-    max_tokens = max(2048, expected_count * 300)
-    request: dict[str, Any] = {
-        # 走**统一路由**（``llm.model_for``），不自己读配置。
-        #
-        # 早先这里直接读 ``anthropic_critic_model or anthropic_complex_model``，
-        # 绕过了 stages 的路由——那意味着有人设了
-        # ``ANTHROPIC_WRITER_MODEL=claude-sonnet-5`` 时，judge 与 writer
-        # 会静默变成同模型，自偏好偏差让通过率系统性偏高，而代码层面
-        # 没有任何提示。现在统一路由 + 启动即断言（见 llm.assert_distinct_...）。
-        "model": model_for(credentials, "critic"),
-        "max_tokens": max_tokens,
-        "system": JUDGE_PROMPT,
-        "messages": [
-            {
-                "role": "user",
-                "content": _build_user_prompt_items(llm_items, sources),
-            }
-        ],
-    }
-    try:
-        async with client.messages.stream(**cast("Any", request)) as stream:
-            final = await stream.get_final_message()
-    except JudgeTruncated:
-        raise
-    except Exception:
-        logger.exception("引用校验的 LLM 调用失败，降级为无法校验")
-        return FaithfulnessReport(
-            checked=0,
-            supported=0,
-            unsupported=[],
-            missing=list(missing),
-            skipped=True,
-            reason="校验调用失败",
-        )
 
-    # **截断要单独识别**。stop_reason == "max_tokens" 时 JSON 必然不完整，
-    # 解析会抛异常并落进上面的通用 except —— 那样用户看到的是「无法校验」，
-    # 而真因是 max_tokens 不够。两者都叫「无法校验」，排查方向完全不同：
-    # 前者要调配置，后者要换模型或改判定方式。
-    if final.stop_reason == "max_tokens":
-        raise JudgeTruncated(
-            f"判定输出被截断（max_tokens={max_tokens} 不足以容纳 {expected_count} 条判定）"
-        )
-
-    content = cast("list[dict[str, Any]]", final.model_dump(exclude_none=True)["content"])
-    raw = "".join(b.get("text", "") for b in content if b.get("type") == "text")
-
-    # expected 是「(脚注号, 变体序号)」的集合。同一脚注被多个句子引用时，
-    # 每个句子都是一条独立待判项——这是「逐条判定」的前提。
-    #
-    # **只含送进 LLM 的那些条目**：被确定性通道判掉的条目压根没进 prompt，
-    # 模型不可能回它们的 id，把它们算进 expected 会让「没判出的条数」
-    # 被误算成模型漏判。
-    expected = {(footnote, variant_index) for footnote, variant_index, _ in llm_items}
-    verdicts = _parse_verdicts(raw, expected)
-
-    # **解析失败与「模型没给判定」要分开**。两者都表现为「没拿到 verdict」，
-    # 但真因完全不同：
-    #
-    # - 解析失败 → 模型返回的不是合法 JSON → **输出格式坏了**，可诊断
-    # - 没给判定 → 模型返回了合法 JSON 但没 verdict → **能力/内容问题**
-    #
-    # 混成一句话「模型未返回任何判定」会让排查方向跑偏：前者要改
-    # prompt 或换模型，后者可能是 max_tokens 不够或判定本身做不了。
-    if not verdicts and raw.strip():
-        stripped = raw.strip()
-        looks_like_json = stripped.startswith("{") or stripped.startswith("[")
-        if not looks_like_json:
-            logger.warning("judge 输出不是合法 JSON，无法解析。原文前 200 字：%r", stripped[:200])
-            return FaithfulnessReport(
-                checked=0,
-                supported=0,
-                unsupported=[],
-                missing=list(missing),
-                skipped=True,
-                reason="判定输出无法解析（不是合法 JSON）",
-            )
+    batches = await _judge_in_batches(client, llm_items, sources, credentials)
+    verdicts = {key: verdict for batch in batches for key, verdict in batch.verdicts.items()}
+    # 各批失败原因，去重保序。
+    failures = list(dict.fromkeys(batch.failure for batch in batches if batch.failure))
 
     passed = 0
     supported_keys: set[tuple[int, int]] = set()
@@ -551,23 +476,135 @@ async def verify_citations(
 
     if unjudged and not passed and not unsupported:
         # 全都没判出来——这是「无法校验」，不是「全部无据」。
+        truncated = next((batch.truncated for batch in batches if batch.truncated), "")
+        if truncated:
+            raise JudgeTruncated(truncated)
         return FaithfulnessReport(
             checked=0,
             supported=0,
             unsupported=[],
             missing=list(missing),
             skipped=True,
-            reason="模型未返回任何判定",
+            reason=failures[0] if failures else "模型未返回任何判定",
         )
 
     return FaithfulnessReport(
-        checked=len(expected) - len(unjudged) + len(numeric_hits),
+        checked=len(llm_items) - len(unjudged) + len(numeric_hits),
         supported=passed,
         unsupported=unsupported,
         missing=list(missing),
         skipped=False,
+        reason=_partial_reason(len(unjudged), failures),
         supported_keys=frozenset(supported_keys),
     )
+
+
+def _partial_reason(unjudged: int, failures: list[str]) -> str:
+    """只核对了一部分时的说明；全部核对完返回空串。"""
+    if not unjudged:
+        return ""
+    return f"另有 {unjudged} 条没有核对成功（{'；'.join(failures) or '模型没有给出判定'}）"
+
+
+# ── 分批调用模型 ────────────────────────────────────────────
+
+# 每批几条。一次塞 10 条时，会思考的模型把 8000 的输出上限用完了还没答完
+# （2026-12-21 报告 13、14），一条结论都没留下。批越小越不容易截断，但调用次数越多，
+# 而免费额度按次数算。
+JUDGE_BATCH_SIZE = 5
+
+# 同时在途的批数。免费模型每分钟只给 20 次，全部一起发容易被限流。
+_JUDGE_CONCURRENCY = 3
+
+
+@dataclass(frozen=True, slots=True)
+class _BatchResult:
+    """一批的判定。``failure`` 是给用户看的原因，空串表示正常。"""
+
+    verdicts: dict[tuple[int, int], tuple[bool, str]]
+    failure: str = ""
+    # 输出被截断时的详情（带实际上限与条数），空串表示没截断。
+    truncated: str = ""
+
+
+async def _judge_in_batches(
+    client: AsyncAnthropic,
+    items: list[tuple[int, int, str]],
+    sources: dict[int, str],
+    credentials: ResolvedCredentials,
+) -> list[_BatchResult]:
+    """分批交给模型判定。一批失败只影响那一批。"""
+    # 走**统一路由**（``llm.model_for``），不自己读配置：绕过它的话，judge 与 writer
+    # 可能静默变成同一个模型，自偏好偏差会让通过率系统性偏高。
+    model = model_for(credentials, "critic")
+    gate = asyncio.Semaphore(_JUDGE_CONCURRENCY)
+
+    async def run(batch: list[tuple[int, int, str]]) -> _BatchResult:
+        async with gate:
+            return await _judge_batch(client, model, batch, sources)
+
+    return await asyncio.gather(
+        *(run(items[i : i + JUDGE_BATCH_SIZE]) for i in range(0, len(items), JUDGE_BATCH_SIZE))
+    )
+
+
+async def _judge_batch(
+    client: AsyncAnthropic,
+    model: str,
+    items: list[tuple[int, int, str]],
+    sources: dict[int, str],
+) -> _BatchResult:
+    """判一批。只带这批用到的原文。"""
+    cited = {footnote for footnote, _, _ in items}
+    request: dict[str, Any] = {
+        "model": model,
+        "system": JUDGE_PROMPT,
+        "messages": [
+            {
+                "role": "user",
+                "content": _build_user_prompt_items(items, {n: sources[n] for n in cited}),
+            }
+        ],
+        # 上限按条数给；非 Claude 模型会被抬到 8000，发出去多少就报多少（见下面的截断详情）。
+        **short_call_params(model, max(2048, len(items) * 500)),
+    }
+    try:
+        async with client.messages.stream(**cast("Any", request)) as stream:
+            final = await stream.get_final_message()
+    except Exception:
+        logger.exception("引用校验的 LLM 调用失败，这一批 %d 条未核对", len(items))
+        return _BatchResult({}, failure="校验调用失败")
+
+    content = cast("list[dict[str, Any]]", final.model_dump(exclude_none=True)["content"])
+    raw = "".join(b.get("text", "") for b in content if b.get("type") == "text")
+    # expected **只含送进这一批的条目**：模型回了别的 id 就是编的，丢掉。
+    verdicts = _parse_verdicts(raw, {(footnote, variant) for footnote, variant, _ in items})
+
+    if final.stop_reason == "max_tokens":
+        # 截断前已经写完的判定照用；写到一半的那条没有 reason，不算数。
+        detail = (
+            f"判定输出被截断（max_tokens={request['max_tokens']} 不足以容纳 {len(items)} 条判定）"
+        )
+        logger.warning("引用校验：%s", detail)
+        finished = {key: verdict for key, verdict in verdicts.items() if verdict[1]}
+        return _BatchResult(finished, failure="模型输出过长被截断", truncated=detail)
+
+    # **解析失败与「模型没给判定」要分开**：前者是输出格式坏了（要改 prompt 或换模型），
+    # 后者是模型没答。混成一句话，排查方向会跑偏。
+    stripped = raw.strip()
+    if not verdicts and stripped and not stripped.startswith(("{", "[")):
+        logger.warning("judge 输出不是合法 JSON，无法解析。原文前 200 字：%r", stripped[:200])
+        return _BatchResult({}, failure="判定输出无法解析（不是合法 JSON）")
+    if len(verdicts) < len(items):
+        logger.warning(
+            "引用校验：模型 %s 漏判 %d / %d 条（stop_reason=%s）。原文前 200 字：%r",
+            model,
+            len(items) - len(verdicts),
+            len(items),
+            final.stop_reason,
+            stripped[:200],
+        )
+    return _BatchResult(verdicts)
 
 
 async def load_source_texts(

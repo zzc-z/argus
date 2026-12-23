@@ -35,7 +35,9 @@ from app.services.errors_base import (
     TOOL_UNAVAILABLE,
     RetrievalNoMatchError,
 )
+from app.services.link_check import find_dead_links
 from app.services.llm import LLMNotConfiguredError, get_tavily_client
+from app.services.model_params import is_claude_model
 from app.services.search import (
     RESULT_CONTENT_CHARS,
     SEARCH_MAX_RESULTS,
@@ -335,8 +337,8 @@ def available_tools(
     一个（``tavily_search``），实际用哪个 provider 由运行时决定
     （见 ``_search_providers``）。摘掉的条件是「一个都没有」。
 
-    ⚠️ **「模型自带搜索」也算一个可用的 provider**——它只需要
-    Anthropic key（那把 key 必然有，否则整个 agent 跑不起来）。
+    ⚠️ **「模型自带搜索」也算一个可用的 provider**——复杂任务模型是
+    Claude 时，有 Anthropic key 就能用（见 ``_server_search_available``）。
     漏了它，「只配了 ANTHROPIC_API_KEY」的部署就**看不到搜索工具**，
     第三级兜底成了死代码。
 
@@ -613,11 +615,16 @@ async def _search_with(
             _search(client, query, max_results),
             timeout=TAVILY_HARD_TIMEOUT_SECONDS,
         )
-        return _format_search_results(cast("dict[str, Any]", raw), max_results)
+        data = cast("dict[str, Any]", raw)
+        found = cast("list[dict[str, Any]]", data.get("results") or [])
+        dead = await find_dead_links(str(item.get("url") or "") for item in found)
+        live = [item for item in found if str(item.get("url") or "") not in dead]
+        outcome = _format_search_results({**data, "results": live}, max_results)
+        return _note_dead_links(outcome, live=len(live), dead=len(found) - len(live))
 
     if provider == "firecrawl":
         result = await firecrawl_search(query, max_results, credentials)
-        return _format_normalized_results(result.results)
+        return await _format_live_results(result.results)
 
     if provider == "server":
         # 模型自带搜索：结果**只有标题与链接，没有正文**。
@@ -629,9 +636,31 @@ async def _search_with(
             credentials,
             model=settings.search_model,
         )
-        return _format_normalized_results(results)
+        return await _format_live_results(results)
 
     raise SearchProviderError(f"未知的搜索 provider：{provider}")
+
+
+async def _format_live_results(results: tuple[SearchResult, ...]) -> ToolOutcome:
+    """剔除已失效的链接，再渲染归一化的搜索结果。"""
+    dead = await find_dead_links(item.url for item in results)
+    live = tuple(item for item in results if item.url not in dead)
+    outcome = _format_normalized_results(live)
+    return _note_dead_links(outcome, live=len(live), dead=len(results) - len(live))
+
+
+def _note_dead_links(outcome: ToolOutcome, *, live: int, dead: int) -> ToolOutcome:
+    """把剔除了几条失效链接写进结果。"""
+    if not dead:
+        return outcome
+    if not live:
+        # 搜到了但都打不开 ≠ 没搜到：说成后者，模型会下「没有相关资料」的结论。
+        return replace(
+            outcome,
+            content=f"搜到 {dead} 条结果，但页面都已失效（404 / 410），不能引用。请换个关键词再搜。",
+            preview=f"{dead} 条结果的链接都已失效",
+        )
+    return replace(outcome, preview=f"{outcome.preview}，剔除失效链接 {dead} 条")
 
 
 def _format_normalized_results(results: tuple[SearchResult, ...]) -> ToolOutcome:
@@ -722,17 +751,23 @@ def _search_providers(credentials: ResolvedCredentials) -> tuple[str, ...]:
 def _server_search_available(credentials: ResolvedCredentials) -> bool:
     """「模型自带搜索」能不能用。
 
-    只需要 Anthropic key——那把 key 必然有（没它整个 agent 都跑不起来）。
+    要两个条件：有 Anthropic key，**并且复杂任务模型是 Claude**。
 
-    **但不是所有模型都支持服务端搜索**：2026-11-29 实测（中转站
+    看复杂任务模型，是因为它说明用户填的地址背后是哪家：填了 ``glm-5.3``
+    这类名字，地址多半是别家的兼容接口，不认识 ``search_model`` 这个
+    Claude 型号，每次搜索都会白发一次请求。
+
+    **也不是所有 Claude 型号都支持服务端搜索**：2026-11-29 实测（中转站
     d.llmapi.pro），``claude-sonnet-5`` ✅ 8 条结果，
     ``claude-haiku-5-5`` 与 ``claude-opus-5-5`` ❌ 0 条——而且**失败是静默的**
     （HTTP 200、不抛异常、响应里没有结果块）。
 
-    所以这里按「Anthropic key 在不在」判，**不按模型名**——那个限制由
+    所以这里只分「是不是 Claude」，**不细分型号**——型号的限制由
     ``config.py`` 的 ``search_model`` 兜住（固定成实测可用的型号）。
     """
-    return bool(credentials.anthropic_api_key)
+    return bool(credentials.anthropic_api_key) and is_claude_model(
+        credentials.anthropic_complex_model
+    )
 
 
 def _max_results_of(tool_input: dict[str, Any]) -> int:

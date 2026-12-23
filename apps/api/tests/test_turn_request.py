@@ -7,13 +7,17 @@
 用桩替换它就能喂进任意形状的上游响应。
 """
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from typing import Any
 
+import httpx2
 import pytest
 
 from app.services import agent as agent_module
+from app.services.credentials import ResolvedCredentials, resolve_env_credentials
 from app.services.tools import DEDUP_SPEC, TAVILY_SEARCH_SPEC
 from tests.conftest import collect_turn
 
@@ -163,7 +167,9 @@ async def test_exclude_none_strips_null_citations() -> None:
 
 async def test_citations_kept_when_present() -> None:
     """有引用时 citations 要保留——不能被 exclude_none 误伤。"""
-    message = _FakeMessage([_text("带引用的正文", citations=[{"type": "char_location"}])], "end_turn")
+    message = _FakeMessage(
+        [_text("带引用的正文", citations=[{"type": "char_location"}])], "end_turn"
+    )
     result = await collect_turn(
         _FakeClient(message), [{"role": "user", "content": "q"}], (DEDUP_SPEC,)
     )
@@ -287,7 +293,12 @@ async def test_roundtrip_through_messages() -> None:
 
     turn1 = await collect_turn(_FakeClient(first), messages, (DEDUP_SPEC,))
     messages.append({"role": "assistant", "content": turn1.content})
-    messages.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_x", "content": "结果"}]})
+    messages.append(
+        {
+            "role": "user",
+            "content": [{"type": "tool_result", "tool_use_id": "toolu_x", "content": "结果"}],
+        }
+    )
 
     second = _FakeMessage([_text("最终答案")], "end_turn")
     client = _FakeClient(second)
@@ -300,6 +311,132 @@ async def test_roundtrip_through_messages() -> None:
 
     assistant_blocks = sent[1]["content"]
     assert any(
-        b.get("type") == "thinking" and b.get("signature") == "SIG-REAL"
-        for b in assistant_blocks
+        b.get("type") == "thinking" and b.get("signature") == "SIG-REAL" for b in assistant_blocks
     ), "第二轮必须带着第一轮的 thinking + signature"
+
+
+# ── 请求参数随模型而定 ────────────────────────────────────────
+
+_CLAUDE_PARAMS = {
+    "max_tokens": 16000,
+    "thinking": {"type": "adaptive", "display": "summarized"},
+    "output_config": {"effort": "medium"},
+}
+_NON_CLAUDE_PARAMS = {"max_tokens": 16000, "output_config": {"effort": "high"}}
+
+
+def _model_creds(model: str, *fallbacks: str) -> ResolvedCredentials:
+    """主循环走 complex_model；显式写明，不依赖环境里配了什么模型名。"""
+    return replace(
+        resolve_env_credentials(),
+        anthropic_complex_model=model,
+        fallback_models=tuple(fallbacks),
+    )
+
+
+def _params(call: dict[str, Any]) -> dict[str, Any]:
+    """去掉 model / system / messages / tools 后剩下的参数部分。"""
+    return {k: v for k, v in call.items() if k not in ("model", "system", "messages", "tools")}
+
+
+# 先存下真的 sleep：monkeypatch 换掉 asyncio.sleep 后，替身里再调它会无限递归。
+_REAL_SLEEP = asyncio.sleep
+
+
+async def _no_sleep(_delay: float) -> None:
+    """断流重发的退避不真的等（与 test_stream_interrupt_retry 同一做法）。"""
+    await _REAL_SLEEP(0)
+
+
+class _InterruptedStream:
+    """建连后立刻被掐断：与 test_stream_interrupt_retry 的 _FlakyStream 同一种断法。"""
+
+    async def __aenter__(self) -> "_InterruptedStream":
+        raise httpx2.RemoteProtocolError("incomplete chunked read")
+
+    async def __aexit__(self, *args: Any) -> None:
+        return None
+
+
+class _InterruptThenOkMessages:
+    """第一次请求断流，第二次正常；记下每次发出的请求。"""
+
+    def __init__(self, message: _FakeMessage) -> None:
+        self._message = message
+        self.calls: list[dict[str, Any]] = []
+
+    def stream(self, **kwargs: Any) -> Any:
+        self.calls.append(kwargs)
+        if len(self.calls) == 1:
+            return _InterruptedStream()
+        return _FakeStream(self._message)
+
+
+class _InterruptThenOkClient:
+    def __init__(self, message: _FakeMessage) -> None:
+        self.messages = _InterruptThenOkMessages(message)
+
+
+async def test_non_claude_model_has_no_thinking_and_high_effort() -> None:
+    client = _FakeClient(_FakeMessage([_text("答案")], "end_turn"))
+
+    await collect_turn(client, [{"role": "user", "content": "q"}], (), _model_creds("glm-5.3"))
+
+    call = client.messages.last_kwargs
+    assert call["model"] == "glm-5.3"
+    assert "thinking" not in call
+    assert _params(call) == _NON_CLAUDE_PARAMS
+
+
+async def test_claude_model_params_unchanged() -> None:
+    """Claude 的参数与改动前整体相等：多发或少发任何字段都会红。"""
+    client = _FakeClient(_FakeMessage([_text("答案")], "end_turn"))
+
+    await collect_turn(
+        client, [{"role": "user", "content": "q"}], (), _model_creds("claude-sonnet-5")
+    )
+
+    assert _params(client.messages.last_kwargs) == _CLAUDE_PARAMS
+
+
+async def test_fallback_claude_to_non_claude_rebuilds_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """断流换到非 Claude 备用模型：第二次请求不能残留 thinking，effort 改 high。"""
+    monkeypatch.setattr(agent_module.asyncio, "sleep", _no_sleep)
+    client = _InterruptThenOkClient(_FakeMessage([_text("答案")], "end_turn"))
+
+    result = await collect_turn(
+        client,
+        [{"role": "user", "content": "q"}],
+        (),
+        _model_creds("claude-sonnet-5", "glm-5.3"),
+    )
+
+    assert result.model == "glm-5.3"  # 报告上记的是真正写出正文的那个
+    first, second = client.messages.calls
+    assert first["model"] == "claude-sonnet-5"
+    assert _params(first) == _CLAUDE_PARAMS
+    assert second["model"] == "glm-5.3"
+    assert "thinking" not in second
+    assert _params(second) == _NON_CLAUDE_PARAMS
+
+
+async def test_fallback_non_claude_to_claude_rebuilds_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """断流换到 Claude 备用模型：第二次请求要带完整的 Claude 参数。"""
+    monkeypatch.setattr(agent_module.asyncio, "sleep", _no_sleep)
+    client = _InterruptThenOkClient(_FakeMessage([_text("答案")], "end_turn"))
+
+    await collect_turn(
+        client,
+        [{"role": "user", "content": "q"}],
+        (),
+        _model_creds("glm-5.3", "claude-sonnet-5"),
+    )
+
+    first, second = client.messages.calls
+    assert _params(first) == _NON_CLAUDE_PARAMS
+    assert second["model"] == "claude-sonnet-5"
+    assert _params(second) == _CLAUDE_PARAMS

@@ -30,7 +30,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from functools import lru_cache
 
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 
 from app.services.credentials import ResolvedCredentials
 
@@ -63,7 +63,12 @@ def _embedding_client_cached(api_key: str, base_url: str | None) -> AsyncOpenAI:
     分桶的理由同 ``services/llm.py``：用户在设置页配自己的 key 与
     端点，缓存必须认得出「换了配置」这件事，否则改了 key 还在用旧的。
     """
-    kwargs: dict[str, object] = {"api_key": api_key, "max_retries": 2}
+    kwargs: dict[str, object] = {
+        "api_key": api_key,
+        "max_retries": 2,
+        # 不跟随跳转，理由同 services/llm.py：跳转会绕过地址写入时的内网校验。
+        "http_client": DefaultAsyncHttpxClient(follow_redirects=False),
+    }
     if base_url:
         kwargs["base_url"] = base_url
     return AsyncOpenAI(**kwargs)  # type: ignore[arg-type]

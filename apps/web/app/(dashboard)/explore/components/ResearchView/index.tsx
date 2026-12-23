@@ -5,10 +5,12 @@ import { useTranslations } from 'use-intl'
 
 import { ProgressCard, type ProgressStep } from '@/components/argus/ProgressCard'
 import { Toolbar } from '@/components/shell'
+import type { ErrorEventV } from '@/lib/api/sse'
 
 import type { AgentNode, Citation, SlashCommand, ToolCall } from '../../constants'
 import { toProgressSources } from '../../sources'
 import { CollapsibleComposer } from '../CollapsibleComposer'
+import { ErrorBanner } from '../ErrorBanner'
 import type { DoubtInfo, ReportCitation } from '../ReportBody'
 import { ResearchActions } from '../ResearchActions'
 import { ResearchDetail } from '../ResearchDetail'
@@ -82,7 +84,7 @@ export interface ResearchViewProps {
   toolCalls: ToolCall[]
   citations: Citation[]
   /** 错误横幅。 */
-  errorInfo: { code: string; message: string; retryable: boolean } | null
+  errorInfo: ErrorEventV | null
   /** 模型的思考摘要（按轮分组）。画板 CardV3 的「正在想」那一行。 */
   thinking: Map<number, string>
   /** 引用核对结论。 */
@@ -141,6 +143,17 @@ export interface LastRunLike {
   question: string
   sessionId: string
   savedAt: string
+}
+
+/** 不代表这一轮研究失败的错误：取消没成功、单个事件解析失败。 */
+const NON_FATAL_CODES = new Set(['cancel_failed', 'malformed_event'])
+
+function phaseOf(
+  runState: ResearchViewProps['runState'],
+  errorInfo: ErrorEventV | null,
+): 'running' | 'done' | 'failed' {
+  if (runState === 'running') return 'running'
+  return errorInfo && !NON_FATAL_CODES.has(errorInfo.code) ? 'failed' : 'done'
 }
 
 export function ResearchView(props: ResearchViewProps) {
@@ -262,7 +275,7 @@ export function ResearchView(props: ResearchViewProps) {
               {/* 进度卡 */}
               <div className="mt-[18px]">
                 <ProgressCard
-                  phase={runState === 'running' ? 'running' : 'done'}
+                  phase={phaseOf(runState, errorInfo)}
                   steps={steps}
                   miniProgress={miniProgress}
                   miniText={miniText}
@@ -283,6 +296,7 @@ export function ResearchView(props: ResearchViewProps) {
                           ? {
                               supported: faithfulness.report.supported,
                               doubtful: faithfulnessSummary.doubtfulCount,
+                              complete: !faithfulness.report.reason,
                             }
                           : null
                       }
@@ -293,20 +307,7 @@ export function ResearchView(props: ResearchViewProps) {
               </div>
 
               {/* 错误横幅 */}
-              {errorInfo ? (
-                <div
-                  role="alert"
-                  className="mt-4 rounded-card bg-caution-bg px-3.5 py-3 text-caution"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="font-code text-[12px] font-semibold">{errorInfo.code}</span>
-                    {!errorInfo.retryable ? (
-                      <span className="text-[12px]">{t('notRetryable')}</span>
-                    ) : null}
-                  </div>
-                  <p className="mt-1 mb-0 text-[13px]">{errorInfo.message}</p>
-                </div>
-              ) : null}
+              {errorInfo ? <ErrorBanner error={errorInfo} /> : null}
 
               {/* 报告区 */}
               <ResearchReport

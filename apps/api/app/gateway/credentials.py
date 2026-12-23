@@ -31,13 +31,16 @@ from app.models.credentials import SCOPE_USER, ProviderCredentials
 from app.schemas.credentials import (
     CredentialItem,
     CredentialsResponse,
+    CredentialsTestResponse,
     CredentialsUpdate,
+    ModelCheckItem,
 )
 from app.services.credentials import (
     InvalidBaseUrlError,
     resolve_credentials,
     validate_base_url,
 )
+from app.services.model_check import CheckInProgressError, check_models, request_url
 from app.services.secret_store import encrypt_secret
 
 router = APIRouter(prefix="/api/v1/settings", tags=["settings"])
@@ -53,7 +56,9 @@ _WRITABLE_FIELDS = (
     "anthropic_api_key",
     "anthropic_base_url",
     "tavily_api_key",
+    "tavily_base_url",
     "firecrawl_api_key",
+    "firecrawl_base_url",
     "embedding_api_key",
     "embedding_base_url",
     "anthropic_complex_model",
@@ -66,7 +71,9 @@ _WRITABLE_FIELDS = (
 # ``base_url`` 后面要拼 ``/v1/messages``。尾部多一个斜杠会变成
 # ``.../v1//messages``，中转站返回 404——而那种 404 的报错里完全
 # 看不出是斜杠的问题，排查一次要花半小时。
-_BASE_URL_FIELDS = frozenset({"anthropic_base_url", "embedding_base_url"})
+_BASE_URL_FIELDS = frozenset(
+    {"anthropic_base_url", "embedding_base_url", "tavily_base_url", "firecrawl_base_url"}
+)
 
 # 存进库时要**加密**的字段——它们是 API key。
 #
@@ -168,12 +175,8 @@ async def read_credentials(user: CurrentUser, db: DbSession) -> CredentialsRespo
         # 见 ``_mask`` 的注释。
         anthropic_api_key_value=_echo(resolved.user_anthropic_api_key, resolved.anthropic_api_key),
         tavily_api_key_value=_echo(resolved.user_tavily_api_key, resolved.tavily_api_key),
-        firecrawl_api_key_value=_echo(
-            resolved.user_firecrawl_api_key, resolved.firecrawl_api_key
-        ),
-        embedding_api_key_value=_echo(
-            resolved.user_embedding_api_key, resolved.embedding_api_key
-        ),
+        firecrawl_api_key_value=_echo(resolved.user_firecrawl_api_key, resolved.firecrawl_api_key),
+        embedding_api_key_value=_echo(resolved.user_embedding_api_key, resolved.embedding_api_key),
         # 哪些值是**占位串**——前端据此不把它们当真值提交。
         masked_key_fields=[
             name
@@ -200,6 +203,8 @@ async def read_credentials(user: CurrentUser, db: DbSession) -> CredentialsRespo
         # **用户自己配的** base_url——前端做 key/url 配对回填时只用它。
         user_anthropic_base_url=resolved.user_anthropic_base_url,
         user_embedding_base_url=resolved.user_embedding_base_url,
+        user_tavily_base_url=resolved.user_tavily_base_url,
+        user_firecrawl_base_url=resolved.user_firecrawl_base_url,
         anthropic_complex_model=resolved.anthropic_complex_model,
         anthropic_default_model=resolved.anthropic_default_model,
         anthropic_critic_model=resolved.critic_model,
@@ -260,6 +265,33 @@ async def update_credentials(
     # 保存后**重新解析**再返回——用户要立刻看到「已生效」的状态，
     # 而不是「我提交了什么」。
     return await read_credentials(user, db)
+
+
+@router.post(
+    "/credentials/test",
+    response_model=CredentialsTestResponse,
+    summary="测试已保存的模型配置能不能用",
+)
+async def run_connection_test(user: CurrentUser, db: DbSession) -> CredentialsTestResponse:
+    """用已保存的配置真发几次请求。会消耗用户在模型服务商那边的额度。
+
+    模型调用失败不算接口失败：仍返回 200，原因写在对应那一行。
+    """
+    user_id = user.id
+    credentials = await resolve_credentials(db, user_id)
+    # 只测用户自己的 key：拿共享的 key 测，花的是别人的额度，也说明不了用户配得对不对。
+    if not credentials.user_anthropic_api_key:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "先填自己的 API 密钥并保存，再测试连接")
+    # 测试最长 90 秒，先把数据库连接还回去。
+    await db.rollback()
+    try:
+        checks = await check_models(user_id, credentials)
+    except CheckInProgressError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, "上一次测试还没结束，请稍等") from exc
+    return CredentialsTestResponse(
+        request_url=request_url(credentials),
+        results=[ModelCheckItem.model_validate(check, from_attributes=True) for check in checks],
+    )
 
 
 def _collect_updates(payload: CredentialsUpdate) -> dict[str, str | None]:

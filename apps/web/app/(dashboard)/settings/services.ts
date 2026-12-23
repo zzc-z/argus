@@ -48,8 +48,14 @@ export function summarizeModel(c: CredentialsV): ServiceSummary {
   return ORIGIN_SUMMARY[keyOrigin(c.anthropic_api_key, c.masked_key_fields, 'anthropic_api_key')]
 }
 
+/** 联网搜索有两个服务，配一个就能用：有一把是自己的就算「你的密钥」。 */
 export function summarizeSearch(c: CredentialsV): ServiceSummary {
-  return ORIGIN_SUMMARY[keyOrigin(c.tavily_api_key, c.masked_key_fields, 'tavily_api_key')]
+  const origins = new Set([
+    keyOrigin(c.tavily_api_key, c.masked_key_fields, 'tavily_api_key'),
+    keyOrigin(c.firecrawl_api_key, c.masked_key_fields, 'firecrawl_api_key'),
+  ])
+  const best = (['own', 'shared'] as const).find((origin) => origins.has(origin))
+  return ORIGIN_SUMMARY[best ?? 'none']
 }
 
 /** 检索索引的健康度。unknown = 状态接口没取到。 */

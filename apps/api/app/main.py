@@ -31,7 +31,11 @@ from app.gateway import (
     sources_router,
     users_router,
 )
-from app.security import SecurityHeadersMiddleware, build_security_headers
+from app.security import (
+    SecurityHeadersMiddleware,
+    UnhandledErrorMiddleware,
+    build_security_headers,
+)
 from app.services.ingest import recover_stuck_ingests
 from app.services.llm import assert_distinct_judge_and_writer
 from app.services.vectorstore import get_vector_engine
@@ -207,6 +211,9 @@ app = FastAPI(
     docs_url="/docs",
     openapi_url="/openapi.json",
 )
+
+# 必须在 CORS **之前**注册（先注册的在里层），500 才带得上 CORS 头。
+app.add_middleware(UnhandledErrorMiddleware)
 
 app.add_middleware(
     CORSMiddleware,

@@ -9,6 +9,7 @@
 import dataclasses
 from typing import Any
 
+import httpx2
 import pytest
 
 from app.config import Settings, get_settings
@@ -300,3 +301,22 @@ def test_client_uses_configured_base_url() -> None:
 
     assert "bailian.test" in str(client.base_url)
     clear_client_cache()
+
+
+async def test_client_does_not_follow_redirect(monkeypatch: pytest.MonkeyPatch) -> None:
+    """嵌入地址跳到内网时不能跟过去：跳转目标没有经过写入时的地址校验。"""
+    hosts: list[str] = []
+
+    async def fake_send(
+        _self: httpx2.AsyncHTTPTransport, request: httpx2.Request
+    ) -> httpx2.Response:
+        hosts.append(request.url.host)
+        return httpx2.Response(307, headers={"location": "http://127.0.0.1/v1/embeddings"})
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", fake_send)
+    clear_client_cache()
+    with pytest.raises(EmbeddingError):
+        await embed_texts(["x"], _creds_with_key())
+    clear_client_cache()
+
+    assert hosts == ["bailian.test"]

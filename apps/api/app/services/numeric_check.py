@@ -446,6 +446,8 @@ def _match_unit(after: str) -> tuple[str, str, float, str]:
     rest = after.lstrip()
     while rest[:1] in _CLOSING_MARKS:
         rest = rest[1:].lstrip()
+    # 单位表是小写的，原文里常见「72 Million」这种写法。
+    rest = rest.lower()
     for token, category, scale, family in _UNIT_TOKENS:
         if rest.startswith(token):
             return token, category, scale, family

@@ -31,11 +31,20 @@ from app.services.search import (
     configured_providers,
     firecrawl_search,
 )
-from app.services.tools import ToolOutcome, available_tools, execute_tool
+from app.services.tools import (
+    ToolOutcome,
+    _server_search_available,
+    available_tools,
+    execute_tool,
+)
 
 # 测试用的凭据。按部署默认解析——这个文件测的是 provider 的选择逻辑，
 # 不是「用户配了什么 key」。
 _CREDS = resolve_env_credentials()
+
+# 真函数。conftest 的 autouse fixture 会把模块属性换成「永远不可用」，
+# 这里在导入时就取到了原函数，不受影响。
+_REAL_SERVER_SEARCH_AVAILABLE = _server_search_available
 
 
 def _creds_with_firecrawl() -> ResolvedCredentials:
@@ -104,6 +113,40 @@ def test_search_providers_skips_tavily_when_not_configured(
 
     monkeypatch.setattr(tools_module, "get_tavily_client", _raise)
     assert tools_module._search_providers(_creds_with_firecrawl()) == ("firecrawl",)
+
+
+@pytest.mark.parametrize(
+    ("key", "complex_model", "expected"),
+    [
+        ("sk-test", "claude-sonnet-5", True),
+        ("sk-test", "anthropic/claude-sonnet-5", True),
+        ("sk-test", "glm-5.3", False),
+        (None, "claude-sonnet-5", False),
+    ],
+)
+def test_server_search_needs_key_and_claude(
+    monkeypatch: pytest.MonkeyPatch,
+    key: str | None,
+    complex_model: str,
+    expected: bool,
+) -> None:
+    """模型自带搜索：有 key 且复杂任务模型是 Claude 才可用，工具列表跟着变。
+
+    简单任务模型故意取相反的一类——判据看错字段时这里会红。
+    """
+    from dataclasses import replace
+
+    monkeypatch.setattr(tools_module, "_server_search_available", _REAL_SERVER_SEARCH_AVAILABLE)
+    creds = replace(
+        _CREDS,
+        anthropic_api_key=key,
+        anthropic_complex_model=complex_model,
+        anthropic_default_model="glm-5.3" if "claude" in complex_model else "claude-haiku-5-5",
+    )
+
+    assert tools_module._search_providers(creds) == (("server",) if expected else ())
+    names = {spec.name for spec in available_tools(credentials=creds)}
+    assert ("tavily_search" in names) is expected
 
 
 # ── Firecrawl 调用 ─────────────────────────────────────────────
@@ -312,7 +355,7 @@ async def test_user_key_failure_wins_over_deploy_key_failure(
     assert outcome.error_code == "tool_auth_failed"
     assert "TAVILY_API_KEY" in outcome.content
     # 部署 key 那条不该出现：它是另一个 code、另一句文案。
-    assert "ANTHROPIC_API_KEY" not in outcome.content
+    assert "模型服务的 API key" not in outcome.content
 
 
 async def test_all_providers_failing_gives_actionable_error(
@@ -721,8 +764,17 @@ async def test_server_search_drops_result_when_fetch_fails(
     assert results == (), "抓不到正文的结果必须丢掉，不能拿标题冒充正文"
 
 
+@pytest.mark.parametrize(
+    ("base_url", "endpoint"),
+    [
+        (None, "https://api.firecrawl.dev/v2/search"),
+        ("https://fc.test/v2", "https://fc.test/v2/search"),
+        ("https://fc.test/v2/", "https://fc.test/v2/search"),
+        ("https://fc.test/proxy", "https://fc.test/proxy/v2/search"),
+    ],
+)
 async def test_firecrawl_uses_v2_endpoint_and_request_shape(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, base_url: str | None, endpoint: str
 ) -> None:
     """端点必须是 **v2**，请求体形状也必须按 v2 写。
 
@@ -755,9 +807,12 @@ async def test_firecrawl_uses_v2_endpoint_and_request_shape(
         return real(transport=httpx.MockTransport(_handler), **client_kwargs)
 
     monkeypatch.setattr(search_module.httpx, "AsyncClient", _factory)
-    await firecrawl_search("查询", 3, _creds_with_firecrawl())
+    from dataclasses import replace
 
-    assert seen["url"].endswith("/v2/search"), f"端点必须是 v2，实际 {seen['url']}"
+    creds = replace(_creds_with_firecrawl(), firecrawl_base_url=base_url)
+    await firecrawl_search("查询", 3, creds)
+
+    assert seen["url"] == endpoint
     body = seen["body"]
     # v2 的 sources 与 formats 都是**对象数组**。
     assert body["sources"] == [{"type": "web"}], body["sources"]
@@ -801,9 +856,7 @@ def test_search_tool_is_exposed_when_only_anthropic_key_is_configured(
 
     creds = replace(resolve_env_credentials(), anthropic_api_key="sk-ant-test")
     names = [spec.name for spec in available_tools(credentials=creds)]
-    assert "tavily_search" in names, (
-        f"只配 Anthropic key 时搜索工具必须暴露（实际暴露 {names}）"
-    )
+    assert "tavily_search" in names, f"只配 Anthropic key 时搜索工具必须暴露（实际暴露 {names}）"
 
 
 def test_search_tool_is_hidden_when_no_provider_is_available() -> None:
@@ -865,9 +918,7 @@ def test_server_search_error_does_not_mask_auth_failure() -> None:
     original = tools_module._search_with
     tools_module._search_with = _fake_search_with
     try:
-        outcome = asyncio.run(
-            tools_module._try_providers(("firecrawl",), "查询", 3, creds)
-        )
+        outcome = asyncio.run(tools_module._try_providers(("firecrawl",), "查询", 3, creds))
     finally:
         tools_module._search_with = original
 
@@ -913,8 +964,8 @@ async def test_deploy_key_failure_survives_the_whole_provider_chain(
 
     assert outcome.ok is False
     assert outcome.error_code == "tool_deploy_auth_failed"
-    # 文案要点名要改的是部署的 key——不能只说「鉴权失败」让人猜。
-    assert "ANTHROPIC_API_KEY" in outcome.content
+    # 文案要点名要改的是模型服务的 key——不能只说「鉴权失败」让人猜。
+    assert "模型服务的 API key" in outcome.content
 
 
 def test_firecrawl_base_url_survives_default_row_key() -> None:
@@ -1068,8 +1119,10 @@ def test_deploy_auth_failure_classifies_to_its_own_code() -> None:
 
     assert classified.code == "tool_deploy_auth_failed"
     assert classified.retryable is False
-    # 文案要点名要改的是**部署的** key，不能说成让用户去配搜索 key。
-    assert "ANTHROPIC_API_KEY" in classified.message
+    # 文案要点名要改的是**模型服务的** key，不能说成让用户去配搜索 key。
+    assert "模型服务的 API key" in classified.message
+    # 标题和正文要说同一把 key：用户自己配的 key 坏了时，不能说成「部署」的。
+    assert "模型服务的 API key" in classified.preview
 
 
 async def test_server_search_empty_result_block_is_not_unavailable(

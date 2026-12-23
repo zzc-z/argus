@@ -31,7 +31,12 @@ from functools import lru_cache
 
 import httpx
 import httpx2
-from anthropic import APIConnectionError, APITimeoutError, AsyncAnthropic
+from anthropic import (
+    APIConnectionError,
+    APITimeoutError,
+    AsyncAnthropic,
+    DefaultAsyncHttpxClient,
+)
 from tavily import AsyncTavilyClient
 
 from app.services.credentials import ResolvedCredentials
@@ -228,7 +233,8 @@ def is_stream_interrupt(exc: BaseException) -> bool:
     if isinstance(exc, APITimeoutError):
         return False
     if isinstance(exc, APIConnectionError):
-        return True
+        # 地址填错时 SDK 也包成连接错误，但重发多少次都一样。
+        return not isinstance(exc.__cause__, ModelEndpointError)
     return isinstance(exc, (httpx.RemoteProtocolError, httpx2.RemoteProtocolError))
 
 
@@ -247,6 +253,20 @@ def is_timeout(exc: BaseException) -> bool:
     if isinstance(exc, (httpx.TimeoutException, httpx2.TimeoutException)):
         return True
     return isinstance(exc, TimeoutError)
+
+
+class ModelEndpointError(RuntimeError):
+    """填的地址不是模型接口：请求成功，但返回的是网页。"""
+
+
+async def _reject_web_page(response: httpx2.Response) -> None:
+    """成功状态却返回网页 → 地址填错了（填成了官网首页之类）。
+
+    只认 ``text/html``：个别中转站的 content-type 不规范，查得更严会误伤能用的线路。
+    """
+    content_type = response.headers.get("content-type", "")
+    if response.is_success and content_type.lower().startswith("text/html"):
+        raise ModelEndpointError("模型服务地址返回的是网页")
 
 
 class LLMNotConfiguredError(RuntimeError):
@@ -284,13 +304,18 @@ def _anthropic_client_cached(api_key: str, base_url: str | None) -> AsyncAnthrop
         base_url=base_url,
         timeout=MODEL_TIMEOUT_SECONDS,
         max_retries=MODEL_MAX_RETRIES,
+        # 不跟随跳转：地址写入时校验过不指向内网，跟着跳就绕过了那道校验。
+        http_client=DefaultAsyncHttpxClient(
+            follow_redirects=False,
+            event_hooks={"response": [_reject_web_page]},
+        ),
     )
 
 
 @lru_cache(maxsize=32)
-def _tavily_client_cached(api_key: str) -> AsyncTavilyClient:
-    """按 key 分桶的 Tavily client。"""
-    return AsyncTavilyClient(api_key=api_key)
+def _tavily_client_cached(api_key: str, base_url: str | None) -> AsyncTavilyClient:
+    """按 (key, 地址) 分桶的 Tavily client。地址为 None 时 SDK 用官方地址。"""
+    return AsyncTavilyClient(api_key=api_key, api_base_url=base_url)
 
 
 def get_anthropic_client(credentials: ResolvedCredentials) -> AsyncAnthropic:
@@ -315,7 +340,7 @@ def get_tavily_client(credentials: ResolvedCredentials) -> AsyncTavilyClient:
     而不是让整个 agent 流崩掉。
     """
     key = _require(credentials.tavily_api_key, "TAVILY_API_KEY")
-    return _tavily_client_cached(key)
+    return _tavily_client_cached(key, credentials.tavily_base_url)
 
 
 def clear_client_cache() -> None:

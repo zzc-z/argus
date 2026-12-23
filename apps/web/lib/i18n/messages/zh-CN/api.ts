@@ -1,7 +1,7 @@
 export const api = {
   client: {
     requestFailed: '请求失败（{status}）',
-    network: '网络中断或服务暂时不可用',
+    network: '连不上后端服务，请确认它已启动、网络正常',
     localError: '页面处理数据时出错：{message}',
     noStream: '浏览器不支持流式响应',
   },

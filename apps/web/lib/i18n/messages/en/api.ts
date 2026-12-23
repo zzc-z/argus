@@ -3,7 +3,7 @@ import type { api as source } from '../zh-CN/api'
 export const api: typeof source = {
   client: {
     requestFailed: 'Request failed ({status})',
-    network: 'Network interrupted or service temporarily unavailable',
+    network: 'Can’t reach the backend service. Check that it is running and your network is up',
     localError: 'Error while processing data on the page: {message}',
     noStream: 'Your browser doesn’t support streaming responses',
   },

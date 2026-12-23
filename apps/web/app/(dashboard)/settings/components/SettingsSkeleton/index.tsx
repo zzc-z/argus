@@ -16,14 +16,14 @@ import { LoaderFrame, SkeletonBar, SkeletonBlock, SkeletonToolbar } from '@/comp
  * - 服务状态卡：标题行 36px + 三格 62px，整体 111px。
  * - 服务分区：header 51.3px（30px 图标 + 标题/说明两行 + 右侧胶囊），下面一张白卡。
  *   model 5 行（每行 84.5px，带说明文字）、retrieval 3 行（84.5 / 60.5 / 74.3px）、
- *   search 1 行（62px）。
+ *   search 4 行（60.5 / 84.5 / 60.5 / 86.5px）。
  * - 表单行：`pt-3.5 pb-3.5`（末行 `pb-4`），标签列 124px，输入框 32px 高；
  *   有说明文字的行更高——说明文字 12.5px/18px 行高，上下各 6px。
  */
 const SECTIONS = [
   { key: 'model', rows: [84.5, 84.5, 84.5, 84.5, 84].map((h, i) => ({ id: `m${i}`, h })) },
   { key: 'retrieval', rows: [84.5, 60.5, 74.3].map((h, i) => ({ id: `r${i}`, h })) },
-  { key: 'search', rows: [62].map((h, i) => ({ id: `s${i}`, h })) },
+  { key: 'search', rows: [60.5, 84.5, 60.5, 86.5].map((h, i) => ({ id: `s${i}`, h })) },
 ] as const
 const TILES = ['model', 'retrieval', 'search'] as const
 const CARD_SHADOW =

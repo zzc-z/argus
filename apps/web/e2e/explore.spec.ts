@@ -10,7 +10,7 @@ import {
   successEvents,
   turnLimitEvents,
 } from './data/research'
-import { gate, json, mockKey, sse } from './fixtures/mockApi'
+import { gate, json, mockKey, networkFail, sse } from './fixtures/mockApi'
 import { encodeSse } from './fixtures/sse'
 import { expect, test, waitForHydration } from './fixtures/test'
 
@@ -152,13 +152,31 @@ test.describe('研究主流程', () => {
     //
     // 用 `.filter()` 限定「横幅」：页面里别的 role="alert"（进度卡里的失败提示）
     // 也匹配 `getByRole('alert')`，不限定就会拿到多个元素。
-    const banner = page.getByRole('alert').filter({ hasText: 'llm_unavailable' })
-    await expect(banner).toContainText('llm_unavailable')
-    await expect(banner).toContainText('模型服务暂时不可用')
+    const banner = page.getByRole('alert').filter({ hasText: 'llm_quota_exhausted' })
+    await expect(banner).toContainText('账户余额或额度用完')
+    await expect(banner).toContainText('请到服务商后台充值或续订')
+    await expect(banner).toContainText('HTTP 429')
+    await expect(banner).toContainText('厂商错误码 1113')
+
+    // 失败的研究不能显示成「研究完成」
+    const card = page.getByRole('region', { name: '研究进度' })
+    await expect(card).toContainText('研究失败')
+    await expect(card).not.toContainText('研究完成')
 
     // **运行态必须结束**——收到 error 后一直转圈是 stream.py 注释里点名的风险。
     await expect(page.getByRole('button', { name: '停止研究' })).toHaveCount(0)
     await expect(page.getByRole('textbox', { name: '继续追问' })).toBeEnabled()
+  })
+
+  test('连不上后端：用中文说明原因，不显示浏览器的英文报错', async ({ page, api }) => {
+    api.handlers[mockKey('POST', ASK)] = networkFail()
+
+    await page.goto('/explore')
+    await askQuestion(page)
+
+    const banner = page.getByRole('alert').filter({ hasText: 'network_error' })
+    await expect(banner).toContainText('连不上后端服务')
+    await expect(page.getByText('Failed to fetch')).toHaveCount(0)
   })
 
   test('HTTP 错误（开流前 503）：显示错误信息，不白屏', async ({ page, api }) => {
@@ -508,6 +526,26 @@ test.describe('存疑按每一处角标标注', () => {
   })
 })
 
+test('只核对了一部分引用时，说明还有几条没核对、为什么', async ({ page, api }) => {
+  const reason = '另有 5 条没有核对成功（模型输出过长被截断）'
+  const events = successEvents().map((e) =>
+    e.type === 'faithfulness'
+      ? { ...e, v: { checked: 15, supported: 15, unsupported: [], missing: [], skipped: false, reason } }
+      : e,
+  )
+  api.handlers[mockKey('POST', ASK)] = sse(encodeSse(events))
+
+  await page.goto('/explore')
+  await askQuestion(page)
+
+  const panel = page.getByRole('status', { name: '引用校验' })
+  await expect(panel).toContainText('已判定 15 条引用')
+  await expect(panel).toContainText(reason)
+
+  await expect(page.getByText('报告已写完', { exact: true })).toBeVisible()
+  await expect(page.getByText('每处引用都核对过')).toHaveCount(0)
+})
+
 const fixVerdict = (unsupported: unknown[]) => ({
   checked: 2,
   supported: 2 - unsupported.length,
@@ -766,4 +804,35 @@ test.describe('存疑结论落库与剪角标（BE-20 / BE-21）', () => {
     await badges.nth(0).hover()
     await expect(page.getByRole('tooltip').first()).not.toContainText('这处引用存疑')
   })
+
+  for (const { name, model, shown } of [
+    { name: '报告页写出撰写报告的模型', model: 'z-ai/glm-5.3:free', shown: 1 },
+    { name: '没存模型名的旧报告不显示这一段', model: null, shown: 0 },
+  ]) {
+    test(name, async ({ page, api }) => {
+      api.handlers[mockKey('GET', '/api/v1/reports/:report_id')] = json({
+        id: 78,
+        question: '报告的模型',
+        title: null,
+        parent_report_id: null,
+        pinned_at: null,
+        session_id: 'sess-e2e-0002',
+        input_tokens: 1,
+        output_tokens: 1,
+        elapsed_ms: 1000,
+        created_at: '2026-12-22T00:00:00Z',
+        model,
+        truncated: false,
+        citation_count: 0,
+        content: '正文。',
+        citations: [],
+        faithfulness: null,
+      })
+
+      await page.goto('/report/78')
+      await expect(page.getByText('完成，')).toBeVisible()
+      await expect(page.getByText('由 z-ai/glm-5.3:free 撰写')).toHaveCount(shown)
+      await expect(page.getByText('撰写')).toHaveCount(shown)
+    })
+  }
 })

@@ -49,7 +49,7 @@ import { buildDoubtMap, type DoubtFixer } from './doubts'
 import { ResearchView } from './components/ResearchView'
 import type { ResearchTemplate } from './components/ResearchEmpty'
 import { LayersIcon, ListIcon, TableIcon } from './icons'
-import { API_BASE, ApiError, type SseEvent } from '@/lib/api/client'
+import { API_BASE, ApiError, asNetworkError, isNetworkError, type SseEvent } from '@/lib/api/client'
 import { fixReportDoubt } from '@/lib/api/reports'
 import { clearChunkCache, fetchChunks } from '@/lib/api/sources'
 import { parseEvent } from '@/lib/api/sse'
@@ -71,6 +71,7 @@ import type {
 import {
   HTTP_ERROR_CODES,
   HTTP_ERROR_FALLBACK,
+  NETWORK_ERROR_INFO,
   initialNodes,
   slashCommands,
   type AgentNode,
@@ -370,6 +371,9 @@ function applyEventInner(event: SseEvent, h: RunHandlers): void {
         code: err.code,
         message: err.message,
         retryable: err.retryable,
+        title: err.title,
+        upstream_status: err.upstream_status,
+        upstream_code: err.upstream_code,
       })
       // error 是终态（后端发完 error 就结束），但部分失败路径只发 error、
       // 不发 done（如拆解阶段连不上模型）。不在这里收尾，页面会一直停在
@@ -694,10 +698,11 @@ export default function ExplorePage() {
       // 两者都没有后端的 error 帧——开流之前后端还没发过。
       const status = err instanceof ApiError ? err.status : null
       const mapped = status != null ? HTTP_ERROR_CODES[status] : undefined
+      const fallback = isNetworkError(err) ? NETWORK_ERROR_INFO : HTTP_ERROR_FALLBACK
       return {
-        code: mapped?.code ?? HTTP_ERROR_FALLBACK.code,
+        code: mapped?.code ?? fallback.code,
         message: err instanceof Error ? err.message : '',
-        retryable: mapped?.retryable ?? HTTP_ERROR_FALLBACK.retryable,
+        retryable: mapped?.retryable ?? fallback.retryable,
         ...(err instanceof Error ? {} : { local: { key: 'connectionFailed' } as const }),
       }
     })
@@ -889,7 +894,7 @@ export default function ExplorePage() {
         const response = await fetch(`${API_BASE}/api/v1/research/runs/${encodeURIComponent(runId)}`, {
           method: 'DELETE',
           credentials: 'include',
-        })
+        }).catch(asNetworkError)
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}`)
         }

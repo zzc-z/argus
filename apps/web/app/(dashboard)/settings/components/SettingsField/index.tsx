@@ -116,6 +116,10 @@ export interface SettingsFieldProps {
   shared?: boolean
   /** 下拉外观（画板的模型框是 300px 宽的下拉按钮）。 */
   model?: boolean
+  /** 模型框箭头里可选的模型名。 */
+  options?: string[]
+  /** 模型框「不填」那一项的文字；不传就没有这一项。 */
+  emptyOption?: string
   /** 值用次要的深灰（画板里「服务地址」是这个颜色）。 */
   quiet?: boolean
   /** 末行底部留 16px。 */
@@ -127,6 +131,8 @@ export interface SettingsFieldProps {
   onClear?: () => void
   /** 普通框的说明。 */
   hint?: ReactNode
+  /** 填的内容有问题：代替说明显示，并标记输入框无效。 */
+  error?: string
   /** 密钥框「已保存、还没动」时的说明。 */
   savedHint?: ReactNode
   /** 密钥框「正在改」时的说明。 */
@@ -150,6 +156,8 @@ export function SettingsField({
   secret = false,
   shared = false,
   model = false,
+  options,
+  emptyOption,
   quiet = false,
   roomy = false,
   onChange,
@@ -157,6 +165,7 @@ export function SettingsField({
   onBlur,
   onClear,
   hint,
+  error,
   savedHint,
   editingHint,
   badge,
@@ -171,21 +180,44 @@ export function SettingsField({
     editing: editingHint ?? null,
   }
   const text = secret ? secretHints[mode] : hint
-  const common = { id, value: shown, placeholder, onChange, onFocus, onBlur }
+  const errorId = error ? `${id}-error` : undefined
+  const common = { id, value: shown, placeholder, errorId, onChange, onFocus, onBlur }
 
   return (
     <SettingsRow label={label} htmlFor={id} roomy={roomy}>
       {secret ? <SecretBox {...common} mode={mode} onClear={onClear} /> : null}
-      {!secret && model ? <ModelBox {...common} /> : null}
-      {!secret && !model ? <TextBox {...common} quiet={quiet} /> : null}
-      {text || badge ? (
-        <FieldHint withBadge={badge !== undefined}>
-          {text}
-          {badge}
-        </FieldHint>
+      {!secret && model ? (
+        <ModelBox {...common} label={label} options={options} emptyOption={emptyOption} />
       ) : null}
+      {!secret && !model ? <TextBox {...common} quiet={quiet} /> : null}
+      <FieldMessage errorId={errorId} error={error} text={text} badge={badge} />
       {note}
     </SettingsRow>
+  )
+}
+
+interface FieldMessageProps {
+  errorId: string | undefined
+  error: string | undefined
+  text: ReactNode
+  badge: ReactNode
+}
+
+/** 框下面那行：填错了显示错误，否则显示说明。 */
+function FieldMessage({ errorId, error, text, badge }: FieldMessageProps) {
+  if (error) {
+    return (
+      <p id={errorId} className="text-caution mt-1.5 text-[12.5px] leading-[18px]">
+        {error}
+      </p>
+    )
+  }
+  if (!text && !badge) return null
+  return (
+    <FieldHint withBadge={badge !== undefined}>
+      {text}
+      {badge}
+    </FieldHint>
   )
 }
 
@@ -193,16 +225,19 @@ interface BoxProps {
   id: string
   value: string
   placeholder?: string
+  /** 错误说明的元素 id。有它就是填错了。 */
+  errorId?: string
   onChange: (value: string) => void
   onFocus?: () => void
   onBlur?: () => void
 }
 
-/** 普通文本框（中转站地址、服务地址）。 */
+/** 普通文本框（各项服务的地址）。 */
 function TextBox({
   id,
   value,
   placeholder,
+  errorId,
   onChange,
   onFocus,
   onBlur,
@@ -214,6 +249,8 @@ function TextBox({
       type="text"
       value={value}
       placeholder={placeholder}
+      aria-invalid={errorId !== undefined}
+      aria-describedby={errorId}
       onChange={(e) => onChange(e.target.value)}
       onFocus={onFocus}
       onBlur={onBlur}
@@ -223,10 +260,26 @@ function TextBox({
 }
 
 /**
- * 模型框：画板里是下拉按钮（右侧上下双箭头）。后端没有可选模型列表，
- * 所以实际是文本框，外观贴画板。
+ * 模型框：左边直接输入，右边的双箭头点开能选。
+ *
+ * 后端没有可选模型列表，各家的模型名也不一样，所以主体是文本框，可选项只有
+ * 本页填过的名字。箭头上盖一个透明的原生 `<select>`：键盘、读屏、弹层都由
+ * 浏览器管，不用自己写一套下拉。
  */
-function ModelBox({ id, value, placeholder, onChange, onFocus, onBlur }: BoxProps) {
+function ModelBox({
+  id,
+  value,
+  placeholder,
+  errorId,
+  onChange,
+  onFocus,
+  onBlur,
+  label,
+  options,
+  emptyOption,
+}: BoxProps & { label: string; options?: string[]; emptyOption?: string }) {
+  const t = useTranslations(FIELDS_NS)
+  const selected = value.trim()
   return (
     <div className="relative w-[300px] max-w-full">
       <input
@@ -234,14 +287,31 @@ function ModelBox({ id, value, placeholder, onChange, onFocus, onBlur }: BoxProp
         type="text"
         value={value}
         placeholder={placeholder}
+        aria-invalid={errorId !== undefined}
+        aria-describedby={errorId}
         onChange={(e) => onChange(e.target.value)}
         onFocus={onFocus}
         onBlur={onBlur}
         className={`text-title placeholder:text-toolbar-search-text h-8 w-full pl-[11px] pr-[30px] text-[13px] outline-none ${SELECT_BASE} ${BOX_FOCUS}`}
       />
+      <select
+        aria-label={t('pickModel', { label })}
+        value={options?.includes(selected) ? selected : ''}
+        onChange={(e) => onChange(e.target.value)}
+        className="peer absolute inset-y-0 right-0 w-[30px] cursor-pointer opacity-0"
+      >
+        <option value="" hidden={emptyOption === undefined}>
+          {emptyOption}
+        </option>
+        {options?.map((name) => (
+          <option key={name} value={name}>
+            {name}
+          </option>
+        ))}
+      </select>
       <ChevronsGlyph
         size={12}
-        className="text-body-secondary pointer-events-none absolute right-[9px] top-1/2 -translate-y-1/2"
+        className="text-body-secondary peer-hover:text-title peer-focus-visible:ring-evidence pointer-events-none absolute right-[9px] top-1/2 -translate-y-1/2 rounded-[3px] peer-focus-visible:ring-2"
       />
     </div>
   )

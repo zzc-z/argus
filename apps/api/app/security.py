@@ -19,6 +19,7 @@ CSP 由浏览器对**发起请求的那个文档**执行，设在 JSON 响应上
 
 from collections.abc import Mapping
 
+from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 # Permissions-Policy 取 OWASP cheat sheet 的推荐 deny-list。
@@ -132,3 +133,38 @@ class SecurityHeadersMiddleware:
         existing = message.setdefault("headers", [])
         present = {key.lower() for key, _ in existing}
         existing.extend((key, value) for key, value in self._raw if key not in present)
+
+
+class UnhandledErrorMiddleware:
+    """未捕获的异常：回一个页面读得到的 500，再把异常原样抛出去。
+
+    Starlette 自带的 500 是在最外层发的，不经过 CORS 中间件，响应上没有
+    ``Access-Control-Allow-Origin``——浏览器不让前端读，用户只看到
+    「Failed to fetch」，像是后端没启动。所以它要挂在 CORS **里面**。
+
+    继续往外抛：traceback 仍由 uvicorn 记进日志，外层看到响应已经发出，
+    不会再发第二个。文案不带异常内容（可能含 SQL、内部路径）。
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+
+        started = False
+
+        async def track_start(message: Message) -> None:
+            nonlocal started
+            started = started or message["type"] == "http.response.start"
+            await send(message)
+
+        try:
+            await self._app(scope, receive, track_start)
+        except Exception:
+            if not started:
+                body = {"detail": "服务内部错误，请查看后端日志"}
+                await JSONResponse(body, status_code=500)(scope, receive, send)
+            raise

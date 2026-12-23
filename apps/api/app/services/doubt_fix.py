@@ -27,7 +27,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from app.services.citation import extract_footnote_numbers, sentence_spans
-from app.services.faithfulness import verify_citations
+from app.services.faithfulness import JudgeTruncated, verify_citations
+from app.services.model_params import short_call_params
 from app.services.prune import marker_occurrences
 
 if TYPE_CHECKING:
@@ -130,7 +131,11 @@ async def fix_doubt(
         logger.info("存疑句改写格式不合格，放弃", extra={"footnote": footnote})
         return unchanged("改写结果不合要求（句数或角标变了），原文未改")
 
-    check = await verify_citations(client, rewritten, cited, credentials)
+    try:
+        check = await verify_citations(client, rewritten, cited, credentials)
+    except JudgeTruncated as exc:
+        logger.warning("存疑句复核输出被截断，放弃改写：%s", exc)
+        return unchanged("复核时模型输出过长被截断，原文未改，可以再试一次")
     if check.skipped or check.unsupported or check.missing or check.checked != len(numbers):
         return unchanged(check.reason or "改写后仍无法在原文中找到支持，原文未改")
 
@@ -183,12 +188,15 @@ async def _rewrite(
     """让模型把一句话收窄到原文支撑的程度，返回改写后的句子（未校验）。"""
     blocks = "\n".join(f'<source n="{n}">\n{text}\n</source>' for n, text in sources.items())
     user_prompt = f"待改写的句子：\n{sentence}\n\n校验意见：{reason}\n\n资料原文：\n{blocks}"
-    final = await client.messages.create(
-        model=credentials.anthropic_default_model,
-        max_tokens=_REWRITE_MAX_TOKENS,
-        system=_SYSTEM,
-        messages=[{"role": "user", "content": user_prompt}],
-    )
+    model = credentials.anthropic_default_model
+    # 整个请求拼成 dict：非 Claude 模型会多带 output_config，重载签名不收 **dict。
+    request: dict[str, Any] = {
+        "model": model,
+        "system": _SYSTEM,
+        "messages": [{"role": "user", "content": user_prompt}],
+        **short_call_params(model, _REWRITE_MAX_TOKENS),
+    }
+    final = await client.messages.create(**cast("Any", request))
     return "".join(block.text for block in final.content if block.type == "text")
 
 

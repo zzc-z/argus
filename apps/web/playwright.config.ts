@@ -63,10 +63,8 @@ export default defineConfig({
     /**
      * 就绪探测打的是**这个 url**，不是 baseURL。
      *
-     * ⚠️ 不能写 `http://localhost:3100/`：argus **没有 `/` 路由**（那是设计稿
-     * 主动去掉的一页，见 CLAUDE.md 的「改版后 /dashboard 无入口」），
-     * 它回 404。而 Playwright 的 `isURLAvailable` 要求状态码 **< 404**，
-     * 404 会被判成「还没起来」——探测会一直重试直到超时。
+     * 不写 `http://localhost:3100/`：`/` 只是 307 跳到 `/explore`（next.config.js），
+     * 探测要打一个自己就回 200 的页面。
      *
      * 所以探测打 `/login`（一个真实存在的路由，见 `app/(auth)/login/`）。
      */

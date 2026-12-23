@@ -169,9 +169,12 @@ export function turnLimitEvents(): SseFrame<object>[] {
 export function errorEvents(): SseFrame<object>[] {
   const run: RunEventV = { run_id: RUN_ID, question: QUESTION }
   const error: ErrorEventV = {
-    code: 'llm_unavailable',
-    message: '模型服务暂时不可用，请稍后重试。',
-    retryable: true,
+    code: 'llm_quota_exhausted',
+    title: '账户余额或额度用完',
+    message: '模型服务的账户欠费、额度用完，或套餐已到期。请到服务商后台充值或续订后再试',
+    retryable: false,
+    upstream_status: 429,
+    upstream_code: '1113',
   }
   return [
     frame('run', run),

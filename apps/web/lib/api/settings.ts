@@ -79,15 +79,18 @@ export interface CredentialsV {
   anthropic_api_key: CredentialItemV
   anthropic_base_url: CredentialItemV
   tavily_api_key: CredentialItemV
+  firecrawl_api_key: CredentialItemV
   embedding_api_key: CredentialItemV
   embedding_base_url: CredentialItemV
   /** 当前生效的 Anthropic API key。 */
   anthropic_api_key_value: string | null
   /** 当前生效的 Tavily API key。 */
   tavily_api_key_value: string | null
+  /** 当前生效的 Firecrawl API key。 */
+  firecrawl_api_key_value: string | null
   /** 当前生效的嵌入服务 API key。 */
   embedding_api_key_value: string | null
-  /** 当前生效的 Anthropic 中转站地址。 */
+  /** 当前生效的模型服务 API 地址。 */
   anthropic_base_url_value: string | null
   /** 当前生效的嵌入服务端点。 */
   embedding_base_url_value: string | null
@@ -100,6 +103,10 @@ export interface CredentialsV {
   user_anthropic_base_url: string | null
   /** **用户自己配的**嵌入服务端点。 */
   user_embedding_base_url: string | null
+  /** **用户自己配的** Tavily 接口地址。null = 用官方地址。 */
+  user_tavily_base_url: string | null
+  /** **用户自己配的** Firecrawl 接口地址。null = 用官方地址。 */
+  user_firecrawl_base_url: string | null
   /** 复杂任务的模型名（Researcher / Writer / Critic）。 */
   anthropic_complex_model: string
   /** 简单任务的模型名（Supervisor / Analyst / Summarizer）。 */
@@ -113,7 +120,7 @@ export interface CredentialsV {
   /**
    * 哪些 key 的 `*_value` 是**占位串**（别人配的，不是自己的）。
    *
-   * 取值：`anthropic_api_key` / `tavily_api_key` / `embedding_api_key`。
+   * 取值：`anthropic_api_key` / `tavily_api_key` / `firecrawl_api_key` / `embedding_api_key`。
    *
    * ⚠️ 占位串**绝不能提交**——用户碰一下输入框它就进了 payload，
    * 后端会加密存成用户的 key，之后每次调用都用这把假 key。
@@ -135,6 +142,9 @@ export interface CredentialsUpdate {
   anthropic_api_key?: string | null
   anthropic_base_url?: string | null
   tavily_api_key?: string | null
+  tavily_base_url?: string | null
+  firecrawl_api_key?: string | null
+  firecrawl_base_url?: string | null
   embedding_api_key?: string | null
   embedding_base_url?: string | null
   anthropic_complex_model?: string | null
@@ -159,4 +169,36 @@ export function saveCredentials(payload: CredentialsUpdate): Promise<Credentials
     method: 'PUT',
     body: JSON.stringify(payload),
   })
+}
+
+/** 一个模型的测试结果。与后端 `ModelCheckItem` 一一对应。 */
+export interface ModelCheckV {
+  /** 第一个用到这个模型的角色。 */
+  role: 'complex' | 'default' | 'critic'
+  model: string
+  /** 请求是否成功。 */
+  ok: boolean
+  /** 会不会调用工具；只测复杂任务模型，其余为 null。 */
+  supports_tools: boolean | null
+  latency_ms: number
+  error_code: string | null
+  /** 失败原因，或不支持工具时的说明。 */
+  message: string | null
+}
+
+/** 测试连接的结果。与后端 `CredentialsTestResponse` 一一对应。 */
+export interface CredentialsTestV {
+  /** 实际请求的完整地址。 */
+  request_url: string
+  /** 不同的模型名各一行。 */
+  results: ModelCheckV[]
+}
+
+/**
+ * 用**已保存**的模型配置真发几次请求，最长 90 秒。
+ *
+ * 模型调用失败不会抛错，写在对应那一行；没有自己的密钥（400）、上一次还没测完（409）才抛。
+ */
+export function testCredentials(): Promise<CredentialsTestV> {
+  return apiFetch<CredentialsTestV>('/api/v1/settings/credentials/test', { method: 'POST' })
 }

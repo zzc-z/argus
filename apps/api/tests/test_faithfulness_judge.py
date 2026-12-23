@@ -28,11 +28,12 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from typing import Any
 
 import pytest
 
-from app.services.credentials import resolve_env_credentials
+from app.services.credentials import ResolvedCredentials, resolve_env_credentials
 from app.services.faithfulness import (
     JudgeTruncated,
     verify_citations,
@@ -410,6 +411,66 @@ class TestVerifyCitationsMaxTokens:
         assert client.messages.calls[0]["max_tokens"] >= 2048
 
 
+# ── 请求参数随 critic 模型而定 ────────────────────────────────
+
+
+def _critic_creds(model: str) -> ResolvedCredentials:
+    """critic 走 ``role_models["critic"]``；显式写明，不依赖环境里配了什么模型名。"""
+    return replace(_CREDS, role_models={"critic": model})
+
+
+def _params(call: dict[str, Any]) -> dict[str, Any]:
+    """去掉 model / system / messages / tools 后剩下的参数部分。"""
+    return {k: v for k, v in call.items() if k not in ("model", "system", "messages", "tools")}
+
+
+class TestVerifyCitationsModelParams:
+    _OK = '{"verdicts": [{"id": "1", "verdict": "supported", "reason": "ok"}]}'
+
+    async def test_non_claude_critic_gets_low_effort_and_8000_tokens(self) -> None:
+        client = _client(self._OK)
+
+        await verify_citations(
+            client,  # type: ignore[arg-type]
+            "一句话[1]。",
+            {1: "原文"},
+            _critic_creds("glm-5.3"),
+        )
+
+        call = client.messages.calls[0]
+        assert call["model"] == "glm-5.3"
+        assert "thinking" not in call
+        assert _params(call) == {"max_tokens": 8000, "output_config": {"effort": "low"}}
+
+    async def test_claude_critic_params_unchanged(self) -> None:
+        """Claude 的参数与改动前整体相等：只有 max_tokens，多发任何字段都会红。"""
+        client = _client(self._OK)
+
+        await verify_citations(
+            client,  # type: ignore[arg-type]
+            "一句话[1]。",
+            {1: "原文"},
+            _critic_creds("claude-sonnet-5"),
+        )
+
+        assert _params(client.messages.calls[0]) == {"max_tokens": 2048}
+
+    async def test_truncation_message_reports_the_sent_limit(self) -> None:
+        """非 Claude 被抬到 8000：提示里写的得是实际发出去的值，不是 2048。"""
+        client = _client('{"verdicts": [{"id": "1"', stop_reason="max_tokens")
+
+        with pytest.raises(JudgeTruncated) as excinfo:
+            await verify_citations(
+                client,  # type: ignore[arg-type]
+                "一句话[1]。",
+                {1: "原文"},
+                _critic_creds("glm-5.3"),
+            )
+
+        assert "max_tokens=8000" in str(excinfo.value)
+        assert "2048" not in str(excinfo.value)
+
+
 # ── 确定性数字通道的接线 ──────────────────────────────────────
 
 
@@ -563,3 +624,133 @@ class TestNumericChannelWiring:
 
         reason = report.unsupported[0].reason
         assert "100" in reason and "2.5" in reason, f"理由里要带上具体的数：{reason}"
+
+
+# ── 分批核对 ──────────────────────────────────────────────────
+
+
+class _BatchClient:
+    """每次调用按 prompt 里的句子 id 作答；``respond`` 决定这一批怎么回。"""
+
+    def __init__(self, respond: Any) -> None:
+        self.messages = self
+        self.prompts: list[str] = []
+        self._respond = respond
+
+    def stream(self, **kwargs: Any) -> _FakeStream:
+        prompt = kwargs["messages"][0]["content"]
+        self.prompts.append(prompt)
+        return _FakeStream(self._respond(re.findall(r"### 句子 (\S+?)（", prompt)))
+
+
+def _verdicts(ids: list[str], stop_reason: str = "end_turn") -> _FakeMessage:
+    body = ",".join(f'{{"id": "{i}", "verdict": "supported", "reason": "有"}}' for i in ids)
+    return _FakeMessage(f'{{"verdicts": [{body}]}}', stop_reason=stop_reason)
+
+
+_TWENTY = "".join(f"第{'甲乙丙丁'[n % 4]}类结论成立[{n}]。" for n in range(1, 21))
+_TWENTY_SOURCES = {n: f"来源正文{n}号" for n in range(1, 21)}
+
+
+class TestBatches:
+    async def _run(self, client: _BatchClient) -> Any:
+        return await verify_citations(
+            client,  # type: ignore[arg-type]
+            _TWENTY,
+            _TWENTY_SOURCES,
+            _critic_creds("glm-5.3"),
+        )
+
+    async def test_every_item_is_asked_once_with_only_its_own_sources(self) -> None:
+        client = _BatchClient(_verdicts)
+
+        report = await self._run(client)
+
+        assert len(client.prompts) > 1
+        asked = [i for p in client.prompts for i in re.findall(r"### 句子 (\S+?)（", p)]
+        assert sorted(asked, key=int) == [str(n) for n in range(1, 21)]
+        for prompt in client.prompts:
+            assert set(re.findall(r"### 句子 (\S+?)（", prompt)) == set(
+                re.findall(r"### 原文 (\d+)", prompt)
+            )
+        assert (report.checked, report.supported, report.reason) == (20, 20, "")
+
+    @pytest.mark.parametrize(
+        ("bad", "words"),
+        [
+            (_FakeMessage("", stop_reason="max_tokens"), "截断"),
+            (RuntimeError("上游 500"), "调用失败"),
+            (_FakeMessage("这不是 JSON"), "无法解析"),
+        ],
+    )
+    async def test_one_bad_batch_keeps_the_others(self, bad: Any, words: str) -> None:
+        """报告 13 / 14 的真实故障：一次截断丢掉了全部结论。"""
+        sizes: list[int] = []
+
+        def respond(ids: list[str]) -> Any:
+            if "1" in ids:
+                sizes.append(len(ids))
+                return bad
+            return _verdicts(ids)
+
+        report = await self._run(_BatchClient(respond))
+
+        assert report.skipped is False
+        assert report.checked == report.supported == 20 - sizes[0]
+        assert f"{sizes[0]} 条" in report.reason
+        assert words in report.reason
+
+    async def test_all_batches_truncated_is_still_truncation(self) -> None:
+        client = _BatchClient(lambda _ids: _FakeMessage("", stop_reason="max_tokens"))
+
+        with pytest.raises(JudgeTruncated):
+            await self._run(client)
+
+    async def test_finished_verdicts_survive_truncation(self) -> None:
+        """截断前已写完的判定留下；写到一半的那条（没有 reason）不算。"""
+        client = _client(
+            '{"verdicts": [{"id": "1", "verdict": "supported", "reason": "有"},'
+            ' {"id": "2", "verdict": "unsupported", "rea',
+            stop_reason="max_tokens",
+        )
+
+        report = await verify_citations(
+            client,  # type: ignore[arg-type]
+            "甲成立[1]。乙成立[2]。",
+            {1: "甲", 2: "乙"},
+            _CREDS,
+        )
+
+        assert (report.checked, report.supported, report.unsupported) == (1, 1, [])
+        assert "1 条" in report.reason
+
+    async def test_numeric_verdicts_survive_when_the_model_fails(self) -> None:
+        """程序已经判出的数字错误，不能因为模型调用失败一起丢掉。"""
+        report = await verify_citations(
+            _FakeClient(RuntimeError("上游 500")),  # type: ignore[arg-type]
+            "能效提升 100 倍[1]。乙成立[2]。",
+            {1: "NVIDIA Blackwell 架构能效比 Hopper 提升 2.5 倍。", 2: "乙"},
+            _CREDS,
+        )
+
+        assert report.skipped is False
+        assert [u.channel for u in report.unsupported] == ["numeric"]
+        assert report.checked == 1
+        assert "调用失败" in report.reason
+
+    @pytest.mark.parametrize("output", ["", '{"verdicts": []}', '{"verdicts": [{"id": "第1句"}]}'])
+    async def test_missing_verdicts_are_logged(
+        self, output: str, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """模型漏答时，日志要能看出缺几条、它实际回了什么。"""
+        with caplog.at_level("WARNING", logger="app.services.faithfulness"):
+            await verify_citations(
+                _client(output),  # type: ignore[arg-type]
+                "甲成立[1]。乙成立[2]。",
+                {1: "甲", 2: "乙"},
+                _CREDS,
+            )
+
+        assert "2 / 2" in caplog.text
+        assert "end_turn" in caplog.text
+        assert repr(output) in caplog.text

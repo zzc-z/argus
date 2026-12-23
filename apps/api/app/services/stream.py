@@ -220,6 +220,8 @@ class DoneEvent:
 class FaithfulnessEvent:
     """Critic 节点的校验结论。``skipped`` 为真时只带 reason。
 
+    ``skipped`` 为假而 ``reason`` 非空 = 只核对了一部分，``reason`` 说明剩下的为什么没成。
+
     刻意**不阻断**：模型已跑完多轮检索，把未支撑的角标从正文里剔除
     等于让它的工作白费，而把结论标注出来让用户自己判断，成本为零。
     """
@@ -248,6 +250,10 @@ class ErrorEvent:
     code: str
     message: str
     retryable: bool = True
+    # 以下三项只有分过类的错误才有：一句话标题、上游的状态码与错误码。
+    title: str = ""
+    upstream_status: int | None = None
+    upstream_code: str = ""
 
 
 AgentEvent = (

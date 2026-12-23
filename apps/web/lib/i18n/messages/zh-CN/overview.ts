@@ -94,7 +94,7 @@ export const overview = {
     progress: '已完成 {done} / {total}',
     doneSr: '（已完成）',
     model: '配置模型',
-    modelDone: 'Anthropic 密钥已配置',
+    modelDone: '模型服务密钥已配置',
     goSettings: '去设置',
     upload: '上传资料',
     uploadDone: '资料库里有 {count} 份资料',

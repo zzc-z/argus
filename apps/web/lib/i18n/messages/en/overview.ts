@@ -96,7 +96,7 @@ export const overview: typeof source = {
     progress: '{done} of {total} done',
     doneSr: ' (done)',
     model: 'Set up a model',
-    modelDone: 'Anthropic key configured',
+    modelDone: 'Model key configured',
     goSettings: 'Go to Settings',
     upload: 'Upload documents',
     uploadDone: '{count, plural, one {# document} other {# documents}} in your Library',

@@ -34,6 +34,7 @@ from app.schemas.dashboard import (
 )
 from app.schemas.report import ReportSummaryV
 from app.services.credentials import ResolvedCredentials, resolve_credentials
+from app.services.model_params import is_claude_model
 from app.services.vectorstore import count_embeddings
 
 router = APIRouter(prefix="/api/v1", tags=["dashboard"])
@@ -176,7 +177,7 @@ def _provider_statuses(credentials: ResolvedCredentials) -> list[ProviderStatusV
 
     anthropic_detail = "已配置"
     if not anthropic_ok:
-        anthropic_detail = "未配置 ANTHROPIC_API_KEY"
+        anthropic_detail = "未配置模型服务的 API key"
     elif credentials.anthropic_base_url:
         anthropic_detail = f"已配置（经中转站 {credentials.anthropic_base_url}）"
 
@@ -189,11 +190,12 @@ def _provider_statuses(credentials: ResolvedCredentials) -> list[ProviderStatusV
     #
     # 合成一项后：配了任一个就是「已配置」，detail 里说明用的是哪个。
     #
-    # ⚠️ **还要算上「模型自带搜索」**——它只要有 Anthropic key 就能用
-    # （`tools._server_search_available` 是同一个判据）。不算的话，
+    # ⚠️ **还要算上「模型自带搜索」**——有 Anthropic key 且复杂任务模型
+    # 是 Claude 就能用（与 `tools._server_search_available` 是同一个判据，
+    # 要改一起改）。不算的话，
     # 只配了 ANTHROPIC_API_KEY 的部署会看到「未配置 TAVILY_API_KEY /
     # FIRECRAWL_API_KEY」，而它其实**能联网搜索**——警告与实际行为矛盾。
-    server_ok = bool(credentials.anthropic_api_key)
+    server_ok = anthropic_ok and is_claude_model(credentials.anthropic_complex_model)
     search_ok = tavily_ok or firecrawl_ok or server_ok
     if tavily_ok and firecrawl_ok:
         search_detail = "已配置（Tavily、Firecrawl）"
@@ -202,10 +204,10 @@ def _provider_statuses(credentials: ResolvedCredentials) -> list[ProviderStatusV
     elif firecrawl_ok:
         search_detail = "已配置（Firecrawl）"
     elif server_ok:
-        # 只有 Anthropic key 时走「模型自带搜索」（服务端 web_search 工具）。
+        # 没配搜索 key、模型是 Claude 时走「模型自带搜索」（服务端 web_search 工具）。
         search_detail = "已配置（模型自带搜索）"
     else:
-        search_detail = "未配置 TAVILY_API_KEY / FIRECRAWL_API_KEY"
+        search_detail = "未配置 Tavily 或 Firecrawl 的 API key"
 
     return [
         ProviderStatusV(
@@ -224,6 +226,6 @@ def _provider_statuses(credentials: ResolvedCredentials) -> list[ProviderStatusV
             id="embedding",
             name="向量嵌入 (Embedding)",
             configured=embedding_ok,
-            detail="已配置" if embedding_ok else "未配置 EMBEDDING_API_KEY",
+            detail="已配置" if embedding_ok else "未配置嵌入服务的 API key",
         ),
     ]

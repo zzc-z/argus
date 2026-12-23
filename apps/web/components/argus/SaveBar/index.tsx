@@ -28,6 +28,8 @@ export interface SaveBarProps {
   kind: SaveBarKind | null
   /** 改动的处数（kind='dirty' 时显示「有 N 处改动未保存」）。 */
   count?: number
+  /** 还不能保存的原因（kind='dirty' 时代替改动处数显示）。点保存由调用方把用户带到问题处。 */
+  blocked?: string
   /** 失败原因（kind='failed' 时显示）。 */
   reason?: string
   onSave?: () => void
@@ -38,7 +40,7 @@ export interface SaveBarProps {
 const PRIMARY =
   'h-[34px] rounded-pill bg-btn-primary px-4 text-[13.5px] font-medium text-btn-primary-text'
 
-export function SaveBar({ kind, count = 1, reason, onSave, onDiscard }: SaveBarProps) {
+export function SaveBar({ kind, count = 1, blocked, reason, onSave, onDiscard }: SaveBarProps) {
   const t = useTranslations('argus.saveBar')
   return (
     <AnimatePresence>
@@ -52,7 +54,7 @@ export function SaveBar({ kind, count = 1, reason, onSave, onDiscard }: SaveBarP
           aria-live="polite"
           className="flex h-14 w-[560px] max-w-full items-center gap-2.5 rounded-[18px] bg-savebar pr-2.5 pl-[18px] text-title shadow-savebar backdrop-blur-[30px] backdrop-saturate-[1.7]"
         >
-          {CONTENT[kind]({ t, count, reason, onSave, onDiscard })}
+          {CONTENT[kind]({ t, count, blocked, reason, onSave, onDiscard })}
         </m.output>
       ) : null}
     </AnimatePresence>
@@ -62,6 +64,7 @@ export function SaveBar({ kind, count = 1, reason, onSave, onDiscard }: SaveBarP
 interface ContentProps {
   t: ReturnType<typeof useTranslations<'argus.saveBar'>>
   count: number
+  blocked: string | undefined
   reason: string | undefined
   onSave: (() => void) | undefined
   onDiscard: (() => void) | undefined
@@ -69,11 +72,14 @@ interface ContentProps {
 
 /** 四种状态各自的内容。查表而不是一串条件分支。 */
 const CONTENT: Record<SaveBarKind, (p: ContentProps) => ReactNode> = {
-  dirty: ({ t, count, onSave, onDiscard }) => (
+  dirty: ({ t, count, blocked, onSave, onDiscard }) => (
     <>
       <span aria-hidden="true" className="h-2 w-2 rounded-full bg-btn-primary" />
-      <span className="text-[13.5px] font-medium">{t('dirty', { count })}</span>
-      <span className="flex-1" />
+      <span
+        className={`min-w-0 flex-1 truncate text-[13.5px] font-medium ${blocked ? 'text-caution' : ''}`}
+      >
+        {blocked ?? t('dirty', { count })}
+      </span>
       <button
         type="button"
         onClick={onDiscard}

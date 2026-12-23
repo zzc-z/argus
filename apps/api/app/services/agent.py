@@ -71,7 +71,7 @@ from app.services.credentials import (
     resolve_credentials,
     resolve_env_credentials,
 )
-from app.services.errors import classify_llm_error
+from app.services.errors import classify_llm_error, error_event_from
 from app.services.faithfulness import (
     FaithfulnessReport,
     JudgeTruncated,
@@ -216,6 +216,7 @@ async def run_agent(
     credentials = (
         await resolve_credentials(db, user_id) if db is not None else resolve_env_credentials()
     )
+    ledger = ledger.with_model(credentials.anthropic_complex_model)
 
     context = _build_context(user_id, db, vec_engine, session_maker, credentials)
     # ``has_local`` 指的是「能不能做本地检索」——那要**向量引擎**，
@@ -242,12 +243,7 @@ async def run_agent(
         logger.warning("模型客户端不可用，流程中止", exc_info=exc)
         for event in _fail(tracker, "模型服务不可用"):
             yield event
-        classified = classify_llm_error(exc)
-        yield ErrorEvent(
-            code=classified.code,
-            message=classified.message,
-            retryable=classified.retryable,
-        )
+        yield error_event_from(classify_llm_error(exc))
         return
 
     # **Supervisor 真正拆解问题**。
@@ -296,12 +292,7 @@ async def run_agent(
         logger.warning("拆解阶段模型调用失败，流程中止", exc_info=exc)
         for event in _fail(tracker, "模型服务不可用"):
             yield event
-        classified = classify_llm_error(exc)
-        yield ErrorEvent(
-            code=classified.code,
-            message=classified.message,
-            retryable=classified.retryable,
-        )
+        yield error_event_from(classify_llm_error(exc))
         return
     ledger = ledger.record_stage_usage(plan.input_tokens, plan.output_tokens)
     if plan.subtasks:
@@ -912,7 +903,8 @@ async def _settle(
     else:
         tracker.set_note(
             Stage.CRITIC,
-            f"核对 {report.checked} 条引用，{report.supported} 条有据支撑",
+            f"核对 {report.checked} 条引用，{report.supported} 条有据支撑"
+            + (f"；{report.reason}" if report.reason else ""),
         )
     for event in _close(tracker):
         yield event

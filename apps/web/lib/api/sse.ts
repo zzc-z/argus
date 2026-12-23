@@ -283,6 +283,11 @@ export interface ErrorEventV {
   code: string
   message: string
   retryable: boolean
+  /** 一句话标题（「账户余额或额度用完」）。没有时只显示 message。 */
+  title?: string
+  /** 模型服务返回的 HTTP 状态码与它自己的错误码，用户拿去问服务商。 */
+  upstream_status?: number | null
+  upstream_code?: string
 }
 
 /**

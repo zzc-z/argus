@@ -25,6 +25,7 @@
 from pydantic import BaseModel, Field
 
 from app.services.credentials import ConfigSource
+from app.services.model_check import ModelRole
 
 
 class CredentialItem(BaseModel):
@@ -131,6 +132,12 @@ class CredentialsResponse(BaseModel):
     user_embedding_base_url: str | None = Field(
         default=None, description="用户自己配的嵌入服务端点"
     )
+    user_tavily_base_url: str | None = Field(
+        default=None, description="用户自己配的 Tavily 接口地址"
+    )
+    user_firecrawl_base_url: str | None = Field(
+        default=None, description="用户自己配的 Firecrawl 接口地址"
+    )
     anthropic_complex_model: str = Field(description="复杂任务的模型名")
     anthropic_default_model: str = Field(description="简单任务的模型名")
     anthropic_critic_model: str = Field(description="Critic（引用判定）的模型名")
@@ -159,9 +166,11 @@ class CredentialsUpdate(BaseModel):
     anthropic_api_key: str | None = Field(default=None, description="Anthropic API key")
     anthropic_base_url: str | None = Field(default=None, description="中转站地址")
     tavily_api_key: str | None = Field(default=None, description="Tavily API key")
+    tavily_base_url: str | None = Field(default=None, description="Tavily 接口地址")
     firecrawl_api_key: str | None = Field(
         default=None, description="Firecrawl API key（第二个联网搜索 provider）"
     )
+    firecrawl_base_url: str | None = Field(default=None, description="Firecrawl 接口地址")
     embedding_api_key: str | None = Field(default=None, description="嵌入服务 API key")
     embedding_base_url: str | None = Field(default=None, description="嵌入服务端点")
 
@@ -170,8 +179,29 @@ class CredentialsUpdate(BaseModel):
     anthropic_critic_model: str | None = Field(default=None, description="Critic 的模型名")
 
 
+class ModelCheckItem(BaseModel):
+    """一个模型的测试结果。"""
+
+    role: ModelRole = Field(description="第一个用到这个模型的角色")
+    model: str = Field(description="模型名")
+    ok: bool = Field(description="请求是否成功")
+    supports_tools: bool | None = Field(description="会不会调用工具；只测复杂任务模型，其余为 null")
+    latency_ms: int = Field(description="耗时（毫秒）")
+    error_code: str | None = Field(description="失败时的错误码")
+    message: str | None = Field(description="失败原因，或不支持工具时的说明")
+
+
+class CredentialsTestResponse(BaseModel):
+    """测试连接的结果。"""
+
+    request_url: str = Field(description="实际请求的完整地址")
+    results: list[ModelCheckItem] = Field(description="不同的模型名各一行")
+
+
 __all__ = [
     "CredentialItem",
     "CredentialsResponse",
+    "CredentialsTestResponse",
     "CredentialsUpdate",
+    "ModelCheckItem",
 ]
