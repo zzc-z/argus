@@ -14,6 +14,7 @@ from app.models.source import (
     SourceStatus,
     SourceType,
 )
+from app.models.space import Space, SpaceSource
 from app.models.user import Account, Provider, User
 
 __all__ = [
@@ -28,5 +29,7 @@ __all__ = [
     "SourceGroup",
     "SourceStatus",
     "SourceType",
+    "Space",
+    "SpaceSource",
     "User",
 ]

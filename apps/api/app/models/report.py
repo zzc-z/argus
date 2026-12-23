@@ -105,6 +105,9 @@ class Report(Base):
     # 才有一个稳定的排序依据（布尔位做不到「保持原值」）。
     pinned_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
 
+    # 所属的研究空间。NULL = 不在任何空间里。删空间只解除关联，报告留着。
+    space_id: Mapped[int | None] = mapped_column(ForeignKey("spaces.id", ondelete="SET NULL"))
+
     created_at: Mapped[datetime] = mapped_column(
         UtcDateTime(),
         server_default=func.now(),
@@ -129,6 +132,8 @@ class Report(Base):
         Index("ux_reports_session_id", "session_id", unique=True),
         # 追问链要按父报告取子报告（侧边栏折组），不能每次全表扫。
         Index("ix_reports_parent_report_id", "parent_report_id"),
+        # 空间页按空间取报告、数报告。
+        Index("ix_reports_space_id", "space_id"),
         # 置顶列表要按置顶时间倒序取前 N 条。
         Index("ix_reports_pinned_at", "pinned_at"),
     )

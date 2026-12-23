@@ -710,8 +710,10 @@ async def find_duplicate_hash(
     return await db.scalar(stmt)
 
 
-async def supersede_stale_pending(db: AsyncSession, user_id: int, digest: str) -> int:
-    """把同 hash 的「未建成索引」行标成 superseded，返回作废了几条。
+async def supersede_stale_pending(db: AsyncSession, user_id: int, digest: str) -> list[int]:
+    """把同 hash 的「未建成索引」行标成 superseded，返回作废了哪几条的 id。
+
+    调用方建好新行后要用这些 id 把空间绑定带过去（``spaces.copy_bindings``）。
 
     ## 为什么需要它
 
@@ -748,7 +750,7 @@ async def supersede_stale_pending(db: AsyncSession, user_id: int, digest: str) -
         )
     )
     if not rows:
-        return 0
+        return []
 
     for row in rows:
         row.status = SourceStatus.SUPERSEDED
@@ -759,4 +761,4 @@ async def supersede_stale_pending(db: AsyncSession, user_id: int, digest: str) -
         len(rows),
         user_id,
     )
-    return len(rows)
+    return [row.id for row in rows]

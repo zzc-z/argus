@@ -157,6 +157,7 @@ async def plan_subtasks(
     *,
     has_local: bool,
     credentials: ResolvedCredentials,
+    has_web: bool = True,
 ) -> Plan:
     """拆解用户问题，产出检索子任务。
 
@@ -169,6 +170,8 @@ async def plan_subtasks(
     prompt = f"用户的研究问题：\n{question}\n"
     if not has_local:
         prompt += "\n注意：本次无法检索用户的私有资料，只有公开来源可用。\n"
+    if not has_web:
+        prompt += "\n注意：用户选择了不搜索公开网络，不要规划需要联网的子任务。\n"
 
     call = await _call_structured(
         client,

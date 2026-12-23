@@ -149,9 +149,7 @@ def test_upgrade_is_idempotent_on_drifted_database(tmp_path: Path) -> None:
 
     conn = sqlite3.connect(db_path)
     try:
-        rows = conn.execute(
-            "SELECT chunk_id, n FROM report_sources ORDER BY chunk_id"
-        ).fetchall()
+        rows = conn.execute("SELECT chunk_id, n FROM report_sources ORDER BY chunk_id").fetchall()
     finally:
         conn.close()
     # n 为 NULL 或 0 都算回填失败
@@ -235,10 +233,7 @@ def test_upgrade_preserves_existing_rows_and_plaintext_keys(tmp_path: Path) -> N
     try:
         with engine.connect() as conn:
             row = conn.execute(
-                text(
-                    "SELECT scope, anthropic_api_key, tavily_api_key "
-                    "FROM provider_credentials"
-                )
+                text("SELECT scope, anthropic_api_key, tavily_api_key FROM provider_credentials")
             ).one()
         # 行还在
         assert row is not None
@@ -311,3 +306,41 @@ def test_downgrade_succeeds_when_default_row_exists(tmp_path: Path) -> None:
         assert rows[0][0] is not None, "用户行的 user_id 不该是 NULL"
     finally:
         engine.dispose()
+
+
+def test_spaces_migration_keeps_reports_and_round_trips(tmp_path: Path) -> None:
+    """加空间不动已有报告和引用；删空间只把 space_id 置空；能回退再升级。"""
+    db_path = tmp_path / "spaces.db"
+    _run_alembic(db_path, "upgrade", "d7a1e5c20f63")
+    engine = create_engine(f"sqlite:///{db_path}")
+    now = "CURRENT_TIMESTAMP"
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO users (id, email, display_name, created_at, updated_at) "
+                    f"VALUES (1, 'a@example.com', 'A', {now}, {now})"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO reports (id, user_id, question, content, session_id, "
+                    "input_tokens, output_tokens, elapsed_ms, truncated) "
+                    "VALUES (1, 1, 'q', 'c', 's', 0, 0, 0, 0)"
+                )
+            )
+        _run_alembic(db_path, "upgrade", "head")
+        with engine.connect() as conn:
+            conn.execute(text("PRAGMA foreign_keys=ON"))
+            assert conn.execute(text("SELECT content, space_id FROM reports")).one() == ("c", None)
+            conn.execute(text("INSERT INTO spaces (id, user_id, name) VALUES (7, 1, 'x')"))
+            conn.execute(text("UPDATE reports SET space_id = 7"))
+            conn.execute(text("DELETE FROM spaces"))
+            assert conn.execute(text("SELECT space_id FROM reports")).scalar_one() is None
+            conn.commit()
+    finally:
+        engine.dispose()
+
+    _run_alembic(db_path, "downgrade", "d7a1e5c20f63")
+    _run_alembic(db_path, "upgrade", "head")
+    assert _schema_diff(db_path) == []

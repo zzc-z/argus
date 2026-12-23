@@ -43,9 +43,9 @@ argus/
 
 | 路径 | 作用 |
 |---|---|
-| `app/gateway/` | HTTP 路由。`auth` / `credentials`（设置页的凭据与测试连接）/ `dashboard` / `sources` / `reports` / `research` / `users` / `health` / `deps`（鉴权依赖） |
-| `app/services/` | 业务逻辑。46 个模块，见下表 |
-| `app/models/` | SQLAlchemy ORM。`user` / `source` / `report` / `credentials` |
+| `app/gateway/` | HTTP 路由。`auth` / `credentials`（设置页的凭据与测试连接）/ `dashboard` / `sources` / `spaces`（研究空间）/ `reports` / `research` / `users` / `health` / `deps`（鉴权依赖） |
+| `app/services/` | 业务逻辑。47 个模块，见下表 |
+| `app/models/` | SQLAlchemy ORM。`user` / `source` / `space` / `report` / `credentials` |
 | `app/schemas/` | Pydantic 出入参。**改 API 前必读**（前端 `lib/api/*.ts` 的类型与之对应） |
 
 `app/services/` 按职责分组：
@@ -53,7 +53,7 @@ argus/
 | 组 | 模块 |
 |---|---|
 | agent 主循环 | `agent`（主循环）、`agent_nodes`（Stage 枚举 / NodeTracker）、`agent_turn`（单轮请求）、`agent_tools`（工具执行与检索上下文）、`agent_ledger`（用量记账）、`agent_failures`、`stages`（Supervisor / Analyst） |
-| 检索 | `retriever` `bm25` `embedder` `vectorstore`（sqlite-vec）`chunker` |
+| 检索 | `spaces`（研究空间的范围与绑定规则）`retriever` `bm25` `embedder` `vectorstore`（sqlite-vec）`chunker` |
 | 摄取 | `ingest` `parser` `fetcher` `storage` `web_sources` `urls` `grouping` `source_versions`（资料版本归组） |
 | 凭据与模型 | `credentials`（凭据与模型名解析，唯一入口）`secret_store`（加密）`model_params`（按模型名决定请求参数）`model_check`（测试连接） |
 | 引用与校验 | `citation` `faithfulness`（Critic 引用校验）`numeric_check`（数字与日期）`doubt_fix`（修正存疑句）`prune`（剪角标）`preamble`（剥开场白） |
@@ -99,7 +99,7 @@ argus/
 | `reports/` | ✅ 已接真接口（`fetchReports` / `deleteReports`）。**改版页**：「研究记录」——按日期分段、多轮追问归组、悬停菜单删除（重命名与全量搜索等后端，见 `docs/TODO-backend.md` BE-1 / BE-2）。设计稿没画，按改版页设计语言做 |
 | `overview/` | ✅ 已接真接口（`fetchAllReports` + `fetchSources`，前端汇总；汇总接口见 BE-11）。**改版页**：「概览」，手写 SVG 柱状图 |
 | `graph/` | ✅ 已接真接口（最近 40 份报告逐份取引用 + 资料列表，前端拼图；全量接口见 BE-10）。**改版页**：「知识图谱」，手写力导布局 |
-| `spaces/` `spaces/[id]/` | ⚠️ **空间本身只存浏览器 localStorage**（BE-9），空间里的研究与资料取自真接口、按 id 过滤。**改版页**：「研究空间」列表与详情；限定检索范围、研究要求自动带入、结论页标「即将支持」 |
+| `spaces/` `spaces/[id]/` | ⚠️ **空间本身只存浏览器 localStorage**（后端接口已有，前端还没接），空间里的研究与资料取自真接口、按 id 过滤。**改版页**：「研究空间」列表与详情；限定检索范围、研究要求自动带入、结论页标「即将支持」 |
 | `dashboard/` | ✅ 已接真接口（`GET /api/v1/dashboard`）。**保留路由，不进新侧边栏**（设计稿没有这一项；404 页的「返回首页」仍指向它） |
 | `notifications/` | ⚠️ 后端无 notifications 表也无查询接口。页面只显示 `NotificationsContext` 推送的真实增量事件；`mock.ts` 里只剩**类型定义与筛选常量**（文件名保留，导入方不动） |
 | `error-404/` | 静态 404 页。`mock.ts` 是诊断快照（原设计的「集群故障」假数据已删——后端一个字段都没有） |

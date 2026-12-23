@@ -49,7 +49,7 @@ from app.schemas.source import (
     SourceVersionListResponse,
     SourceVersionResponse,
 )
-from app.services import grouping, source_versions, storage
+from app.services import grouping, source_versions, spaces, storage
 from app.services.fetcher import FetchError, fetch_for_ingest
 from app.services.ingest import IngestError, ingest, mark_failed
 from app.services.vectorstore import get_vector_engine
@@ -344,7 +344,7 @@ async def create_version(
     # 不做这一步，用户重传同一份文件会建出两条 Source，各自切片各自索引，
     # 最后**两份都生效、都进检索池**（普通上传路径靠
     # ``create_source_from_upload`` 里的这一步挡）。
-    await grouping.supersede_stale_pending(db, user.id, digest)
+    superseded = await grouping.supersede_stale_pending(db, user.id, digest)
 
     # 目标组：原资料有组就归进去，没有就自建一个。
     group_id = source.group_id
@@ -386,6 +386,8 @@ async def create_version(
         auto_activate=False,
     )
     db.add(new_source)
+    await db.flush()
+    await spaces.copy_bindings(db, superseded, new_source.id)
     await db.commit()
     await db.refresh(new_source)
 
@@ -487,6 +489,7 @@ async def delete_source(source_id: int, user: CurrentUser, db: DbSession) -> Non
     # **先删后接管**：反过来会让组内同时存在两条 is_active=1，
     # 撞 ``ux_sources_group_active`` 部分唯一索引。删除先 flush 到库，
     # 接管的那条 UPDATE 才不会撞车。
+    await spaces.hand_over_bindings(db, source)
     await db.delete(source)
     await db.flush()
     await source_versions.promote_after_delete(db, source)

@@ -20,6 +20,7 @@ from app.db import get_session
 from app.gateway.deps import CurrentUser
 from app.models.report import Report, ReportSource
 from app.models.source import DocumentChunk, Source
+from app.models.space import Space
 from app.schemas.report import (
     DoubtFixRequest,
     DoubtFixResponse,
@@ -27,9 +28,10 @@ from app.schemas.report import (
     ReportCitationV,
     ReportDetailV,
     ReportListResponse,
-    ReportRenameRequest,
     ReportSummaryV,
+    ReportUpdateRequest,
 )
+from app.services import spaces
 from app.services.citation import EXCERPT_CHARS
 from app.services.credentials import resolve_credentials
 from app.services.doubt_fix import DoubtNotFixableError, DoubtNotFoundError, fix_doubt
@@ -59,6 +61,7 @@ async def list_reports(
     offset: Annotated[int, Query(ge=0)] = 0,
     q: Annotated[str | None, Query(max_length=MAX_SEARCH_LENGTH)] = None,
     pinned: bool | None = None,
+    space_id: int | None = None,
 ) -> ReportListResponse:
     """按创建时间倒序返回报告摘要，不含正文。
 
@@ -78,6 +81,10 @@ async def list_reports(
 
     ``true`` 时只列置顶的，并按 ``pinned_at`` 倒序。``false`` 与不传同义：
     都列全部，按创建时间倒序。
+
+    ## 空间（``space_id``）
+
+    只列这个空间里的报告。空间不存在或不是自己的，结果就是空列表。
     """
     conditions = [Report.user_id == user.id]
     term = (q or "").strip()
@@ -92,6 +99,9 @@ async def list_reports(
         )
     if pinned:
         conditions.append(Report.pinned_at.is_not(None))
+
+    if space_id is not None:
+        conditions.append(Report.space_id == space_id)
 
     total = await db.scalar(select(func.count()).select_from(Report).where(*conditions))
     citation_count = (
@@ -148,20 +158,29 @@ async def read_report(report_id: int, user: CurrentUser, db: DbSession) -> Repor
     )
 
 
-@router.patch("/{report_id}", response_model=ReportSummaryV, summary="改报告标题")
-async def rename_report(
+@router.patch("/{report_id}", response_model=ReportSummaryV, summary="改报告标题或移到空间")
+async def update_report(
     report_id: int,
-    payload: ReportRenameRequest,
+    payload: ReportUpdateRequest,
     user: CurrentUser,
     db: DbSession,
 ) -> ReportSummaryV:
-    """改这份报告的自定义标题。传空串 = 清除，恢复显示原问题。
+    """改自定义标题（传空串 = 清除，恢复显示原问题），或移到 / 移出研究空间。
+
+    只改传了的字段。目标空间不是自己的 → 404，标题也不改。
 
     归属校验与 ``DELETE`` 相同：不是自己的 → 404（不区分「不存在」与
     「不是你的」，那会泄露 id 的存在性）。
     """
     report = await _owned(db, report_id, user.id)
-    report.title = payload.title
+    if "space_id" in payload.model_fields_set and payload.space_id != report.space_id:
+        target = payload.space_id
+        if target is not None and await Space.find_owned(db, target, user.id) is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "空间不存在")
+        await spaces.touch(db, [sid for sid in (report.space_id, target) if sid is not None])
+        report.space_id = target
+    if "title" in payload.model_fields_set:
+        report.title = payload.title
     await db.commit()
     return await _summary(db, report)
 

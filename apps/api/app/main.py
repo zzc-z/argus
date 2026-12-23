@@ -29,6 +29,7 @@ from app.gateway import (
     reports_router,
     research_router,
     sources_router,
+    spaces_router,
     users_router,
 )
 from app.security import (
@@ -237,6 +238,7 @@ app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(research_router)
 app.include_router(sources_router)
+app.include_router(spaces_router)
 app.include_router(reports_router)
 app.include_router(dashboard_router)
 app.include_router(credentials_router)
