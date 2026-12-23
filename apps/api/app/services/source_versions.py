@@ -33,7 +33,7 @@ import logging
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Source, SourceGroup, SourceStatus
-from app.services import grouping, storage
+from app.services import grouping, spaces, storage
 from app.services.chunker import Chunk, TextChunker
 from app.services.grouping import GroupingDecision
 from app.services.ingest import parser_for
@@ -87,7 +87,7 @@ async def create_source_from_upload(
     # 不能在这里抛 409：那会把「进程重启丢掉后台摄取任务」后的恢复路径
     # 也堵死——重传被拒，用户只能手动删僵尸行，而 409 的文案
     # 「这份资料已经上传过了」只字未提要删。
-    await grouping.supersede_stale_pending(db, user_id, digest)
+    superseded = await grouping.supersede_stale_pending(db, user_id, digest)
 
     # 存盘放在解析之前：超大文件在 storage 里就被拒，不用先白解析一遍。
     stored = storage.save_upload(payload, filename)
@@ -108,6 +108,8 @@ async def create_source_from_upload(
         is_active=decision.is_active,
     )
     db.add(source)
+    await db.flush()
+    await spaces.copy_bindings(db, superseded, source.id)
     await db.commit()
     await db.refresh(source)
     return source

@@ -540,3 +540,15 @@ mutations:
     from: '    if space_id is not None and not source_ids:'
     to: '    if False:'
     expect_fail: test_spaces.py
+  - id: M71
+    desc: 普通上传重传失败资料时不带走空间绑定
+    file: app/services/source_versions.py
+    from: '    await spaces.copy_bindings(db, superseded, source.id)'
+    to: '    pass'
+    expect_fail: test_spaces.py
+  - id: M72
+    desc: 上传为新版本时不带走被顶掉那份的空间绑定
+    file: app/gateway/sources.py
+    from: '    await spaces.copy_bindings(db, superseded, new_source.id)'
+    to: '    pass'
+    expect_fail: test_spaces.py

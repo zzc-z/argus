@@ -113,6 +113,24 @@ async def hand_over_bindings(db: AsyncSession, source: Source) -> None:
     )
 
 
+async def copy_bindings(db: AsyncSession, from_ids: list[int], to_id: int) -> None:
+    """重传顶掉了没处理成功的旧行时调用：让新行进入旧行所在的空间。
+
+    ``to_id`` 必须是刚建的行（还没有任何绑定）。旧行的绑定留着不删：它可能和
+    仍在用的版本同组，删掉会让那一版从空间里消失。
+    """
+    if not from_ids:
+        return
+    await db.execute(
+        insert(SpaceSource).from_select(
+            ["space_id", "source_id"],
+            select(SpaceSource.space_id, literal(to_id))
+            .where(SpaceSource.source_id.in_(from_ids))
+            .distinct(),
+        )
+    )
+
+
 async def touch(db: AsyncSession, space_ids: Iterable[int]) -> None:
     """空间的内容变了，更新它们的 ``updated_at``。"""
     await db.execute(

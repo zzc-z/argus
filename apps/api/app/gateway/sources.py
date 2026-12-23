@@ -344,7 +344,7 @@ async def create_version(
     # 不做这一步，用户重传同一份文件会建出两条 Source，各自切片各自索引，
     # 最后**两份都生效、都进检索池**（普通上传路径靠
     # ``create_source_from_upload`` 里的这一步挡）。
-    await grouping.supersede_stale_pending(db, user.id, digest)
+    superseded = await grouping.supersede_stale_pending(db, user.id, digest)
 
     # 目标组：原资料有组就归进去，没有就自建一个。
     group_id = source.group_id
@@ -386,6 +386,8 @@ async def create_version(
         auto_activate=False,
     )
     db.add(new_source)
+    await db.flush()
+    await spaces.copy_bindings(db, superseded, new_source.id)
     await db.commit()
     await db.refresh(new_source)
 
