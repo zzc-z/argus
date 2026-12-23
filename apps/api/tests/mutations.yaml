@@ -222,7 +222,7 @@ mutations:
   - id: M24
     desc: 数字通道不判日期（2024 年 vs 2025 年不再被发现）
     file: app/services/numeric_check.py
-    from: '    detail = _check_dates(unmatched, t_nums)'
+    from: '    detail = _check_dates(datable, s_nums, t_nums)'
     to: '    detail = ""'
     expect_fail: test_numeric_consistency.py
   - id: M25
@@ -343,10 +343,10 @@ mutations:
     expect_fail: test_numeric_consistency.py
 
   - id: M41
-    desc: 歧义单位（亿/万）不与计数单位判冲突（1.2 万 vs 12000 人被误判）
+    desc: 量纲不同的单位也判冲突（10 个 vs 10 月被误判成单位写错）
     file: app/services/numeric_check.py
-    from: '        if other.family not in ("cny", "usd"):'
-    to: '        if False:'
+    from: '    if families not in _CONFUSABLE_FAMILIES:'
+    to: '    if False:'
     expect_fail: test_numeric_consistency.py
 
   - id: M42
@@ -440,3 +440,41 @@ mutations:
     from: '    ledger = ledger.with_model(credentials.anthropic_complex_model)'
     to: '    pass'
     expect_fail: test_reports.py
+
+  # ── 真实报告里的误伤（2026-12-23） ──
+  - id: M55
+    desc: 已和句子对上的原文年份仍拿来当对照（「没给 2024 年的值」被判日期写错）
+    file: app/services/numeric_check.py
+    from: 'and not t.duration and t.value not in used'
+    to: 'and not t.duration'
+    expect_fail: test_numeric_consistency.py
+  - id: M56
+    desc: 不认原文的相对年份（「今年6月底」换算成 2023 年被判错）
+    file: app/services/numeric_check.py
+    from: '    return any(word + tail in compact for tail in tails for word in _RELATIVE_YEARS)'
+    to: '    return False'
+    expect_fail: test_numeric_consistency.py
+  - id: M57
+    desc: 原文有「今年」就放行所有年份（真的年份错漏判）
+    file: app/services/numeric_check.py
+    from: '    return any(word + tail in compact for tail in tails for word in _RELATIVE_YEARS)'
+    to: '    return any(word in compact for word in _RELATIVE_YEARS)'
+    expect_fail: test_numeric_consistency.py
+  - id: M58
+    desc: 换算正确的金额被判单位冲突（10.52 billion vs 105.2 亿美元）
+    file: app/services/numeric_check.py
+    from: '        return _close(a.value, b.value) and not _close(a.normalized, b.normalized)'
+    to: '        return True'
+    expect_fail: test_numeric_consistency.py
+  - id: M59
+    desc: 表头带单位的单元格被当成编造数字
+    file: app/services/numeric_check.py
+    from: '        if any(not t.token and _close(s.value, t.value) for t in t_nums):'
+    to: '        if False:'
+    expect_fail: test_numeric_consistency.py
+  - id: M60
+    desc: 有角标的原文取不到时仍拿剩下的判错
+    file: app/services/faithfulness.py
+    from: '    if not footnotes or any(n not in sources for n in footnotes):'
+    to: '    if not footnotes or all(n not in sources for n in footnotes):'
+    expect_fail: test_numeric_consistency.py

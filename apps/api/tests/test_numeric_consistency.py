@@ -549,3 +549,89 @@ class TestEnglishMagnitudeWords:
         scaled = [n for n in nums if n.token]
         assert scaled, "92.2 billion 应该被读成带单位的数"
         assert any(n.normalized == 92.2e9 for n in scaled), [n.token for n in scaled]
+
+
+class TestRealReportFalsePositives:
+    """开发库真实报告里被误判成「数字不一致」的句子（2026-12-23 重放得到）。
+
+    每条误伤旁边都配一条**该抓的真错**：只放行不设防的实现也过不了这组测试。
+    """
+
+    @pytest.mark.parametrize(
+        ("sentence", "source"),
+        [
+            ("逐年净增 10 个，三年累计增加 20 个[1]", "2023年10月，六部门联合印发行动计划。"),
+            ("三年累计提升 10 个百分点[1]", "2023年10月，六部门联合印发行动计划。"),
+            ("打造 30 个应用标杆[1]", "先进存储容量占比达到 30%。"),
+        ],
+    )
+    def test_same_digits_in_different_dimensions(self, sentence: str, source: str) -> None:
+        """「10 个」和「10 月」只是数字碰巧相同，不是单位写错。"""
+        assert check_numeric_consistency(sentence, source).detail == ""
+
+    def test_source_year_already_matched_is_not_a_counterpart(self) -> None:
+        """原文的 2025 已经和句子里的 2025 对上，不能再拿来说 2024 写错了。"""
+        source = "计划提出，到2025年算力规模超过300 EFLOPS。到2025年，占比达到35%。"
+
+        ok = check_numeric_consistency(
+            "正文仅表述到2025年的目标，并未给出2023、2024年的分解值[1]", source
+        )
+        wrong = check_numeric_consistency("到2024年算力规模超过300 EFLOPS[1]", source)
+
+        assert ok.detail == ""
+        assert wrong.mismatch is True
+
+    def test_relative_year_in_source(self) -> None:
+        """原文写「今年6月底」，句子换算成具体年份，程序判不了对错。"""
+        source = "到2025年占比达到35%。截至今年6月底，机架总规模超过760万标准机架。"
+
+        ok = check_numeric_consistency("截至2023年6月底，机架总规模超760万标准机架[1]", source)
+        wrong = check_numeric_consistency("到2024年占比达到35%[1]", source)
+
+        assert ok.detail == ""
+        assert wrong.mismatch is True
+
+    def test_magnitude_ignores_far_numbers_when_a_close_one_exists(self) -> None:
+        """原文有 72 million 时，不该拿 7300 万去和 10.52 billion 比量级。"""
+        source = "About 72 million children would benefit, worth 10.52 billion."
+
+        ok = check_numeric_consistency("若按 7300 万儿童估算[1]", source)
+        wrong = check_numeric_consistency("若按 73 万儿童估算[1]", source)
+
+        assert ok.detail == ""
+        assert wrong.mismatch is True
+
+    def test_range_with_percent_on_both_ends(self) -> None:
+        """「1%–3%」和「1–3%」一样是区间。"""
+        source = "He owns 36% of the company."
+
+        assert check_numeric_consistency("仅占其持股 1%–3%[1]", source).detail == ""
+        assert check_numeric_consistency("仅占其持股 1%[1]", source).mismatch is True
+
+    def test_table_cell_whose_unit_is_in_the_header(self) -> None:
+        """表头写「占比（%）」、单元格只有 25：句子的「25%」不是编的。"""
+        source = "| 智能算力占比（%） | 25 | 30 | 35 |\n到2025年占比达到35%。"
+
+        ok = check_numeric_consistency("占比 25%（2023）→ 35%（2025）[1]", source)
+        wrong = check_numeric_consistency("占比 28%（2023）→ 35%（2025）[1]", source)
+
+        assert ok.detail == ""
+        assert wrong.mismatch is True
+
+    def test_billion_to_yi_usd_conversion(self) -> None:
+        """10.52 billion = 105.2 亿美元；照抄数字写成 10.52 亿美元才是错。"""
+        source = "The giveaway is worth $10.52 billion."
+
+        assert check_numeric_consistency("总额 105.2 亿美元[1]", source).detail == ""
+        assert check_numeric_consistency("总额 10.52 亿美元[1]", source).mismatch is True
+
+
+def test_missing_source_skips_the_numeric_channel() -> None:
+    """[12] 的原文不在引用表里：数字可能来自它，不能只拿 [10] 判错。"""
+    from app.services.faithfulness import _numeric_detail
+
+    sentence = "智能计算中心 30 个（2023年），与应用标杆是两个指标[10][12]"
+    source = "计划提出了到2025年发展量化指标。"
+
+    assert _numeric_detail(sentence, {10: source}) == ""
+    assert _numeric_detail(sentence, {10: source, 12: source}) != ""
