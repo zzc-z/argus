@@ -20,7 +20,7 @@ from app.models import (
     User,
 )
 from app.services import agent as agent_mod
-from app.services import bm25, retriever, tools, vectorstore
+from app.services import bm25, grouping, retriever, storage, tools, vectorstore
 from app.services.agent_tools import _build_user_prompt
 from app.services.citation import ReferenceTable
 from app.services.credentials import ResolvedCredentials
@@ -240,6 +240,38 @@ async def test_deleting_the_bound_version_keeps_the_source_in_space(
     assert client.delete(f"/api/v1/sources/{old.id}").status_code == 204
     for target in (space, both):
         assert client.get(f"/api/v1/spaces/{target.id}").json()["source_ids"] == [new.id]
+
+
+@pytest.mark.parametrize("as_new_version", [False, True], ids=["普通上传", "上传为新版本"])
+async def test_reuploading_a_failed_source_keeps_it_in_space(
+    db_session: AsyncSession,
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    as_new_version: bool,
+) -> None:
+    """处理失败的资料重传同一文件：旧行作废、换成新行，空间绑定要跟过去。"""
+    from app.gateway import sources as sources_gateway
+
+    monkeypatch.setattr(sources_gateway, "_schedule_ingest", lambda *_: None)
+    monkeypatch.setattr(storage, "save_upload", lambda *_: "stored")
+    user = await _user(db_session, "retry@space.test")
+    space, removed = await _space(db_session, user), await _space(db_session, user, "没绑过")
+    body = "同一份文件".encode()
+    failed = await _source(
+        db_session, user, status=SourceStatus.FAILED, content_hash=grouping.content_hash(body)
+    )
+    other = await _source(db_session, user, "别的资料")
+    await _bind(db_session, space, failed)
+    _auth(client, user)
+
+    url = f"/api/v1/sources/{other.id}/versions" if as_new_version else "/api/v1/sources"
+    created = client.post(url, files={"file": ("a.txt", body, "text/plain")})
+    assert created.status_code == 201, created.text
+
+    # 新版本要用户手动切换才生效，切换之前是同组的旧版在用。
+    expected = other.id if as_new_version else created.json()["id"]
+    assert await active_source_ids(db_session, space.id, user.id) == [expected]
+    assert await active_source_ids(db_session, removed.id, user.id) == []
 
 
 # ── 报告移到空间 ───────────────────────────────────────────
