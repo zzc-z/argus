@@ -132,7 +132,7 @@ dev = [
 requires-dist = [
     { name = "aiosqlite", marker = "extra == 'dev'", specifier = ">=0.20" },
     { name = "alembic", specifier = ">=1.13" },
-    { name = "anthropic", specifier = ">=0.84" },
+    { name = "anthropic", specifier = ">=0.84,<2" },
     { name = "asyncpg", specifier = ">=0.30" },
     { name = "authlib", specifier = ">=1.8" },
     { name = "cryptography", specifier = ">=42.0" },

@@ -362,3 +362,81 @@ mutations:
     from: '            if best is None or ratio < best[0]:'
     to: '            if best is None:'
     expect_fail: test_numeric_consistency.py
+
+  # ── 任意模型支持（docs/design/CUSTOM-MODELS-PLAN.md） ──
+  - id: M44
+    desc: 非 Claude 的短调用不抬高输出上限（思考吃光 token，正文为空）
+    file: app/services/model_params.py
+    from: '        "max_tokens": max(max_tokens, _MIN_SHORT_CALL_TOKENS),'
+    to: '        "max_tokens": max_tokens,'
+    expect_fail: test_model_params.py
+
+  - id: M45
+    desc: 非 Claude 的主循环也发 thinking（多家直接 400）
+    file: app/services/model_params.py
+    from: '    return {"output_config": {"effort": "high"}}'
+    to: '    return {"thinking": {"type": "disabled"}, "output_config": {"effort": "high"}}'
+    expect_fail: test_model_params.py
+
+  - id: M46
+    desc: 别家模型的配置仍沿用部署层的 Claude 模型名与备用模型
+    file: app/services/credentials.py
+    from: '    return own if own and not is_claude_model(own) else None'
+    to: '    return None'
+    expect_fail: test_credentials_resolution.py
+
+  - id: M47
+    desc: 模型地址不去掉结尾的 /v1（请求变成 /v1/v1/messages）
+    file: app/services/credentials.py
+    from: '    for suffix in ("/v1/messages", "/v1"):'
+    to: '    for suffix in ("/v1/messages",):'
+    expect_fail: test_credentials_resolution.py
+
+  - id: M48
+    desc: 模型请求跟随跳转（key 可能被带到别的地址）
+    file: app/services/llm.py
+    from: '            follow_redirects=False,'
+    to: '            follow_redirects=True,'
+    expect_fail: test_llm_error_kinds.py
+
+  - id: M49
+    desc: 嵌入请求跟随跳转
+    file: app/services/embedder.py
+    from: 'DefaultAsyncHttpxClient(follow_redirects=False)'
+    to: 'DefaultAsyncHttpxClient(follow_redirects=True)'
+    expect_fail: test_embedder.py
+
+  - id: M50
+    desc: 测试连接时 SDK 自动重试（多耗用户的免费次数）
+    file: app/services/model_check.py
+    from: '.with_options(max_retries=0)'
+    to: '.with_options(max_retries=2)'
+    expect_fail: test_model_check.py
+
+  - id: M51
+    desc: 测试连接换用备用模型（填错的模型被报成可用）
+    file: app/services/model_check.py
+    from: '        own = replace(credentials, fallback_models=())'
+    to: '        own = replace(credentials)'
+    expect_fail: test_model_check.py
+
+  - id: M52
+    desc: 断流换了备用模型，报告上仍记原来的
+    file: app/services/agent_turn.py
+    from: 'result=_to_turn_result(final, request["model"])'
+    to: 'result=_to_turn_result(final, "")'
+    expect_fail: test_turn_request.py
+
+  - id: M53
+    desc: 报告记的不是写正文那一轮的模型
+    file: app/services/agent_ledger.py
+    from: '            model=result.model or self.model,'
+    to: '            model=self.model or result.model,'
+    expect_fail: test_reports.py
+
+  - id: M54
+    desc: 第一轮中途断开时报告没有模型名
+    file: app/services/agent.py
+    from: '    ledger = ledger.with_model(credentials.anthropic_complex_model)'
+    to: '    pass'
+    expect_fail: test_reports.py

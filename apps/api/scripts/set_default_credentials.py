@@ -20,6 +20,15 @@
         --embedding-key sk-... \
         --embedding-base-url https://dashscope.aliyuncs.com/compatible-mode/v1
 
+用非 Claude 模型时，地址和模型名要一起写（模型名在服务商的文档里查）：
+
+    .venv/bin/python scripts/set_default_credentials.py \
+        --anthropic-key ... \
+        --anthropic-base-url https://open.bigmodel.cn/api/anthropic \
+        --complex-model glm-5.3
+
+另外两个模型不写就跟着复杂任务模型。
+
 **只传要改的字段**——没传的字段保持原值（部分更新）。
 
 **清空某一项用 `--clear`**——例如 ``--clear tavily_key``。
@@ -51,6 +60,7 @@ import logging
 import os
 import sys
 from pathlib import Path
+from typing import Literal
 
 # 从仓库任意位置调用都能 import 到 app 包。
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -68,8 +78,11 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="写入共享默认凭据（加密存储，全库一行）",
     )
-    parser.add_argument("--anthropic-key", help="Anthropic API key")
-    parser.add_argument("--anthropic-base-url", help="Anthropic 中转站地址")
+    parser.add_argument("--anthropic-key", help="模型服务的 API key")
+    parser.add_argument("--anthropic-base-url", help="模型服务的 API 地址（要兼容 Anthropic 协议）")
+    parser.add_argument("--complex-model", help="复杂任务模型：检索、写报告")
+    parser.add_argument("--simple-model", help="简单任务模型：拆解问题、分析、写摘要")
+    parser.add_argument("--critic-model", help="引用核对模型")
     parser.add_argument("--tavily-key", help="Tavily API key")
     parser.add_argument("--firecrawl-key", help="Firecrawl API key（第二个联网搜索 provider）")
     parser.add_argument("--embedding-key", help="嵌入服务 API key")
@@ -80,19 +93,25 @@ def parse_args() -> argparse.Namespace:
         default=[],
         metavar="FIELD",
         help="清空某个字段（可重复）。FIELD: anthropic_key / anthropic_base_url / "
+        "complex_model / simple_model / critic_model / "
         "tavily_key / firecrawl_key / embedding_key / embedding_base_url",
     )
     return parser.parse_args()
 
 
-# 参数名 → (模型列名, 是否是 secret)
-_FIELD_MAP = {
-    "anthropic_key": ("anthropic_api_key", True),
-    "anthropic_base_url": ("anthropic_base_url", False),
-    "tavily_key": ("tavily_api_key", True),
-    "firecrawl_key": ("firecrawl_api_key", True),
-    "embedding_key": ("embedding_api_key", True),
-    "embedding_base_url": ("embedding_base_url", False),
+_Kind = Literal["secret", "url", "text"]
+
+# 参数名 → (模型列名, 值的种类)
+_FIELD_MAP: dict[str, tuple[str, _Kind]] = {
+    "anthropic_key": ("anthropic_api_key", "secret"),
+    "anthropic_base_url": ("anthropic_base_url", "url"),
+    "complex_model": ("anthropic_complex_model", "text"),
+    "simple_model": ("anthropic_default_model", "text"),
+    "critic_model": ("anthropic_critic_model", "text"),
+    "tavily_key": ("tavily_api_key", "secret"),
+    "firecrawl_key": ("firecrawl_api_key", "secret"),
+    "embedding_key": ("embedding_api_key", "secret"),
+    "embedding_base_url": ("embedding_base_url", "url"),
 }
 
 
@@ -110,10 +129,12 @@ def _cleared_columns(names: list[str]) -> list[str]:
     return [_FIELD_MAP[raw.strip()][0] for raw in names]
 
 
-def _stored_value(column: str, is_secret: bool, raw: str) -> str | None:
-    """传入的值 → 落库的值：key 加密；base_url 过 SSRF 校验。"""
-    if is_secret:
+def _stored_value(column: str, kind: _Kind, raw: str) -> str | None:
+    """传入的值 → 落库的值：key 加密；地址过 SSRF 校验；模型名原样。"""
+    if kind == "secret":
         return encrypt_secret(raw)
+    if kind == "text":
+        return raw
     # base_url 是服务端出站地址：与设置页的写入路径同一道 SSRF 校验
     # （协议白名单 + 拒内网/本机），否则这个脚本就是绕过校验的后门。
     try:
@@ -131,8 +152,8 @@ def _collect_updates(args: argparse.Namespace) -> dict[str, str | None]:
     """
     cleared = dict.fromkeys(_cleared_columns(args.clear))
     provided = {
-        column: _stored_value(column, is_secret, value)
-        for arg_name, (column, is_secret) in _FIELD_MAP.items()
+        column: _stored_value(column, kind, value)
+        for arg_name, (column, kind) in _FIELD_MAP.items()
         if column not in cleared and (value := (getattr(args, arg_name, None) or "").strip())
     }
     return {**cleared, **provided}
@@ -164,7 +185,7 @@ async def main() -> int:
     print(f"已写入共享默认凭据（{len(updates)} 项）：")
     for column in updates:
         print(f"  - {column}")
-    print("提示：这些值加密存储，主密钥在 apps/api/.credentials.key（与数据库一起备份）。")
+    print("提示：key 加密存储，主密钥在 apps/api/.credentials.key（与数据库一起备份）。")
     return 0
 
 
