@@ -1,6 +1,6 @@
 # UI 改版：进度与交接
 
-> 新会话接手先读这份。最后更新：2026-11-29（master `b064d0b` 之后的文档整理）。
+> 新会话接手先读这份。最后更新：2026-12-22（任意模型支持，本地分支 `feat/custom-models`）。
 > 过程细节都在 git 提交里（`git log --oneline 9d86a69..`），这里只留**现状、下一步、
 > 别踩的坑**。改版当时的计划与决策见 `IMPLEMENTATION-PLAN.md`（已完成，存档）。
 
@@ -10,6 +10,17 @@
 `/reports`、资料库 `/library`、设置 `/settings`，外壳 `components/shell/`。旧样式页只剩
 `/dashboard` `/notifications` 与登录页（设计稿没画）。主题订阅 `/topics`
 2026-11-29 已删除（功能暂不做）。
+
+## 2026-12-22：支持任意模型（本地分支 `feat/custom-models`，未推送）
+
+计划与进度表在 `docs/design/CUSTOM-MODELS-PLAN.md`。段 1–6 已完成，剩段 7（审查段 4–6 的代码）。
+
+- 用户可以在设置页选服务商、填任意 Anthropic 兼容接口的模型，并点「测试连接」逐个验证
+- 模型报错按 12 类提示；搜索结果先剔除打不开的链接
+- 报告记下写正文的模型，报告页显示；之前的报告没有这个值
+- 这个功能用户许可改 `apps/api`，不受下面「只做前端」的约定限制
+- **拉到新代码后要跑 `alembic upgrade head`**（两次迁移：搜索服务地址、`reports.model`），不跑的话读报告会报错
+- 用户用 OpenRouter 的免费模型实测过，其余服务商没有用真 key 测过
 
 ## 2026-11-29 这一轮做了什么
 
@@ -95,10 +106,8 @@
 - 全局门禁：`~/.claude/quality/node_modules/.bin/prek run -q -c ~/.claude/quality/prek.yaml --files <文件>`
   （项目 eslint 不含这套规则；编辑后 hook 会自动跑，用 Bash 改的文件要手动跑）
 - 后端：`ruff check app/ tests/ alembic/`、`uv run mypy app/`、相关 pytest
-- **后端测试基线**：全量约 97 个失败是既有的（需要真实 `ANTHROPIC_API_KEY`）；
-  `tests/test_reports.py` 里 agent 流程那几条（`test_report_persisted_with_citations`、
-  `test_crash_still_persists_partial_report` 等）也是既有失败。判断有没有引入新失败，
-  先 `git stash` 跑一遍基线再对比
+- **后端测试基线**（2026-12-22）：1467 过、1 跳过、0 失败，约 13 秒。命令见 `CUSTOM-MODELS-PLAN.md` §6；
+  在沙箱里跑会多 1 条失败（`test_tavily_client_is_cached`，读不到证书），与代码无关
 - **判门禁基线**：改之前先对旧文件跑一遍全局门禁，只修自己新增的那几条
 
 ## Agent 环境里的坑（Claude Code 会话）

@@ -379,7 +379,6 @@ cd "$TMPDIR" && env -i PATH="$PATH" HOME="$HOME" TMPDIR="$TMPDIR" PYTHONDONTWRIT
 
 - **基线（2026-12-21 实测）**：1258 过、1 跳过、1 失败，约 13 秒。失败的是 `test_llm_client.py::test_tavily_client_is_cached`，
   沙箱不让读 certifi 的 `.pem`，和代码无关。
-- `PROGRESS.md` 写的「全量约 97 个失败是既有的」，按这条命令跑不成立。
 - 开发时把最后的 `"$A/tests"` 换成这一段涉及的测试文件。
 
 后端静态检查（在 `apps/api` 里，基线都是干净的）：
@@ -414,8 +413,8 @@ pnpm --filter web test:e2e
 
 ## 7. 容易踩的坑
 
-1. `faithfulness.py:443` 的 `max_tokens = max(2048, expected_count * 300)` 被 `tests/mutations.yaml:141` **逐字匹配**，
-   改了那一行变异测试就找不到目标。
+1. `tests/mutations.yaml` **逐字匹配**代码：改了被它匹配的行，变异测试就找不到目标、CI 会红。
+   段 3 改 `faithfulness.py` 时就漏了 M14、M29。改完代码跑一遍 `uv run python -m tests.mutation`。
 2. 测试连接会访问外网。不加进 `tests/test_api_fuzz.py:33` 的排除规则，CI 的接口随机测试可能真的往外发请求。
 3. 引用核对模型的名字写错时，研究照常完成，报告标「无法校验」，不会报错。靠测试连接发现，第一期不改这个行为。
 4. 域名解析到内网的地址仍然放行，`validate_base_url`（`credentials.py:347`）只挡字面上的内网地址。
@@ -434,7 +433,7 @@ pnpm --filter web test:e2e
 | 3 | 完成（2026-12-22） | 本地分支 `feat/custom-models`，`feat: 模型报错按 12 类……` 等，未推送 | | 全量 1462 过、1 跳过、1 失败（§6 那条证书用例）；ruff、mypy、tsc、eslint 干净；浏览器测试 40 条全过。用户用 OpenRouter 免费模型试跑过 2 个，能跑完研究；其余各家没有用真 key 试过；智谱、百炼、MiniMax 走 Claude 兼容接口时的返回体格式 `[未核实]` |
 | 4 | 完成（2026-12-22） | 本地分支 `feat/custom-models`，`feat(api): 测试连接接口……`，未推送 | | 全量结果同段 3；ruff、mypy 干净；改坏 8 处都会红。没有用真 key 试过；页面入口在段 5 |
 | 5 | 完成（2026-12-22） | 本地分支 `feat/custom-models`，`feat(web): 设置页可选服务商……`，未推送 | | 浏览器测试 46 条全过（接口是假的）；tsc、eslint 干净；改坏 7 处都会红。没有用真 key 在页面上测过 |
-| 6 | 未开始 | | | |
+| 6 | 完成（2026-12-22） | 本地分支 `feat/custom-models`，`feat: 报告记下写正文的模型……` 等，未推送 | | 全量 1467 过、1 跳过、0 失败（沙箱外）；浏览器测试 48 条全过；ruff、mypy、tsc、eslint、前端构建干净；变异测试 54 条都有效（M14、M29 的目标代码在段 3 改过，已改指向新代码） |
 | 7 | 段 1–3 已审（2026-12-22） | 同上 | | 首审 8 条，全部修完并复审。段 4–6 的代码做完后再审 |
 
 ## 9. 等用户定的事
@@ -448,7 +447,7 @@ pnpm --filter web test:e2e
 
 **还没定、不挡开工的**：
 
-1. 报告里要不要记录用了哪个模型。建议记，放段 6，需要一个可空列和一次迁移。
+1. ~~报告里要不要记录用了哪个模型~~：用户 2026-12-22 定「要记」，段 6 已做。
 2. 有没有必须直连的 OpenAI、Gemini 或 xAI 官方接口。有才需要第二期。
 3. 设置接口会把用户自己的 key 明文回显（`gateway/credentials.py` 的 `_echo`），和根 `CLAUDE.md` §6 的「永不回显」冲突，
    以哪边为准。

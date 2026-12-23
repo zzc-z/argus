@@ -1,6 +1,6 @@
 # Argus 项目结构
 
-> 最后更新：2026-11-29（按磁盘现状核对：mock 状态、services 拆分、docs 清单）
+> 最后更新：2026-12-22（补任意模型支持的新文件，核对 `app/services/` 清单与测试文件数）
 > ⚠️ 2026-09 之前本文档描述的是**实施计划**（大量 "W1/W2 待写"），实际早已实现。
 > 现已按磁盘现状重写。
 
@@ -43,9 +43,9 @@ argus/
 
 | 路径 | 作用 |
 |---|---|
-| `app/gateway/` | HTTP 路由。`auth` / `dashboard` / `sources` / `reports` / `research` / `users` / `health` / `deps`（鉴权依赖） |
-| `app/services/` | 业务逻辑。34 个模块，见下表 |
-| `app/models/` | SQLAlchemy ORM。`user` / `source` / `report` |
+| `app/gateway/` | HTTP 路由。`auth` / `credentials`（设置页的凭据与测试连接）/ `dashboard` / `sources` / `reports` / `research` / `users` / `health` / `deps`（鉴权依赖） |
+| `app/services/` | 业务逻辑。46 个模块，见下表 |
+| `app/models/` | SQLAlchemy ORM。`user` / `source` / `report` / `credentials` |
 | `app/schemas/` | Pydantic 出入参。**改 API 前必读**（前端 `lib/api/*.ts` 的类型与之对应） |
 
 `app/services/` 按职责分组：
@@ -54,10 +54,11 @@ argus/
 |---|---|
 | agent 主循环 | `agent`（主循环）、`agent_nodes`（Stage 枚举 / NodeTracker）、`agent_turn`（单轮请求）、`agent_tools`（工具执行与检索上下文）、`agent_ledger`（用量记账）、`agent_failures`、`stages`（Supervisor / Analyst） |
 | 检索 | `retriever` `bm25` `embedder` `vectorstore`（sqlite-vec）`chunker` |
-| 摄取 | `ingest` `parser` `fetcher` `storage` `web_sources` `urls` |
-| 引用与校验 | `citation` `faithfulness`（Critic 引用校验） |
-| 错误分类 | `errors_base` `errors` `errors_tavily` `errors_search` |
-| 联网搜索 | `search`（provider 选择 + Firecrawl）`server_search`（模型自带搜索） |
+| 摄取 | `ingest` `parser` `fetcher` `storage` `web_sources` `urls` `grouping` `source_versions`（资料版本归组） |
+| 凭据与模型 | `credentials`（凭据与模型名解析，唯一入口）`secret_store`（加密）`model_params`（按模型名决定请求参数）`model_check`（测试连接） |
+| 引用与校验 | `citation` `faithfulness`（Critic 引用校验）`numeric_check`（数字与日期）`doubt_fix`（修正存疑句）`prune`（剪角标）`preamble`（剥开场白） |
+| 错误分类 | `errors_base` `errors` `errors_llm`（模型服务的 12 类报错）`errors_tavily` `errors_search` |
+| 联网搜索 | `search`（provider 选择 + Firecrawl）`server_search`（模型自带搜索）`link_check`（剔除已失效的链接） |
 | 其他 | `llm` `stream`（SSE 编码）`persistence` `runs` `tasks` `auth` `token`（JWT）`tools` |
 
 > **agent 编排是手写的**，`agent.py` 的 docstring 明确「不用 LangGraph」。
@@ -69,8 +70,9 @@ argus/
 |---|---|
 | `alembic/` `alembic.ini` | DB 迁移。**改了 `app/models/` 必须生成迁移** |
 | `eval/` | agent 评测：`calibrate_judge.py`（judge 一致率校准）、`golden.py` + `datasets/golden_v1.jsonl`、`injection_probe.py`、`reports/`（校准与注入探测结果） |
-| `tests/` | pytest，48 个文件 |
+| `tests/` | pytest，61 个测试文件；`mutations.yaml` + `mutation.py` 是变异测试 |
 | `scripts/dev_login.py` | 本地造 session（绕过 GitHub OAuth） |
+| `scripts/set_default_credentials.py` | 写共享默认凭据（key、地址、模型名） |
 | `uploads/` | 摄取的原文件落地目录 |
 | `argus.db` | SQLite 数据库文件 |
 
@@ -90,9 +92,9 @@ argus/
 
 | 路径 | 后端状态 |
 |---|---|
-| `explore/` | ✅ 已接真接口（run / SSE 流 / 引用校验面板）。**改版页**（Tailwind + 设计 token） |
+| `explore/` | ✅ 已接真接口（run / SSE 流 / 引用校验面板）。模型报错由 `ErrorBanner` 显示。**改版页**（Tailwind + 设计 token） |
 | `library/` | ✅ 已接真接口（资料分组 / 版本 / 引用数 / 摄取队列轮询）。**改版页** |
-| `settings/` | ✅ 已接真接口（凭据 / 模型 / 检索 / 联网搜索分组）。**改版页** |
+| `settings/` | ✅ 已接真接口（凭据 / 模型 / 检索 / 联网搜索分组）。`providers.ts` 是服务商预设，`ProviderPicker` 选服务商，`ConnectionTest` 测试连接。**改版页** |
 | `report/[id]/` | ✅ 已接真接口（报告详情）。**改版页**：按「研究完成」画板重写，复用研究页的正文 / 来源卡 / 来源清单 / 追问框 |
 | `reports/` | ✅ 已接真接口（`fetchReports` / `deleteReports`）。**改版页**：「研究记录」——按日期分段、多轮追问归组、悬停菜单删除（重命名与全量搜索等后端，见 `docs/TODO-backend.md` BE-1 / BE-2）。设计稿没画，按改版页设计语言做 |
 | `overview/` | ✅ 已接真接口（`fetchAllReports` + `fetchSources`，前端汇总；汇总接口见 BE-11）。**改版页**：「概览」，手写 SVG 柱状图 |
